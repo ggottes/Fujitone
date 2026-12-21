@@ -74,7 +74,7 @@
     </queries>
 
     <application
-        android:name=".BitChordApplication"
+        android:name=".FujitoneApplication"
         android:allowBackup="true"
         android:appCategory="audio"
         android:usesCleartextTraffic="true"
@@ -804,7 +804,7 @@
         <!-- Where the Cast framework asks how this app wants to cast. -->
         <meta-data
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
-            android:value="com.music.bitchord.playback.cast.CastOptionsProvider" />
+            android:value="app.fujitone.playback.cast.CastOptionsProvider" />
     </application>
 
 </manifest>
