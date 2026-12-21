@@ -1,11 +1,13 @@
 package app.fujitone.ui
 
 import android.app.Application
+import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.fujitone.R
 import app.fujitone.auth.AuthStore
 import app.fujitone.auth.SignedIn
+import app.fujitone.core.FujitoneCore
 import app.fujitone.data.AppUpdateChecker
 import app.fujitone.data.LocalMediaRepository
 import app.fujitone.data.LikeState
@@ -1570,6 +1572,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             loadLibrary()
             loadAccount()
             loadPlaylists()
+        }
+        // Signing in again after a sign-out lands in this same view model (it is
+        // activity-scoped), so the account's shelves are re-read here rather than
+        // left as the signed-out home the sign-out left behind.
+        viewModelScope.launch {
+            _signedIn.drop(1).collect { signed ->
+                if (signed) reloadForAccount()
+            }
         }
         viewModelScope.launch {
             BoundedContextRequests.snapshot.collect { snapshot ->
@@ -3351,10 +3361,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun signOut() {
+        val ctx = getApplication<Application>()
+        // Playback stops first: nothing should keep streaming on a session that
+        // is on its way out. Stopping the service cancels the player and the
+        // notification in one go.
+        runCatching { ctx.stopService(Intent(ctx, app.fujitone.playback.PlaybackService::class.java)) }
         viewModelScope.launch { runCatching { app.fujitone.data.listentogether.ListenTogether.leaveParty() } }
         authStore.signOut()
         listenerCache.clear()
-        _signedIn.value = false
         _account.value = null
         _library.value = UiState.Loading
         // Ratings and playlists belong to the account that just left; keeping
@@ -3365,7 +3379,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _playlistOwned.value = emptyMap()
         ownershipInFlight.clear()
         _songMenu.value = null
-        loadHome()
+        // The Go session goes, the audio cache goes, and the gate hears about
+        // it from [SignedIn.refresh] once both have actually happened.
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching { FujitoneCore.get(ctx).signOut(accountId = "", force = true) }
+                SignedIn.refresh(ctx)
+            }
+            AudioCache.clear()
+            loadHome()
+        }
     }
 
     private fun Throwable.friendly(): String = when {

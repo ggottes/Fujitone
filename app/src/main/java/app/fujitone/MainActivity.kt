@@ -1,15 +1,20 @@
 package app.fujitone
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
+import android.view.Window
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,10 +26,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
@@ -367,7 +369,9 @@ import app.fujitone.ui.screens.LibraryScreen
 import app.fujitone.ui.screens.MoodGenrePlaylistsScreen
 import app.fujitone.ui.screens.SearchScreen
 import app.fujitone.data.settings.SongSort
-import app.fujitone.ui.onboarding.OnboardingScreen
+import app.fujitone.auth.SignedIn
+import app.fujitone.ui.signin.SessionSplash
+import app.fujitone.ui.signin.SignInScreen
 import app.fujitone.ui.replay.ReplayScreen
 import app.fujitone.ui.replay.cards
 import app.fujitone.ui.replay.ReplayShareSheet
@@ -493,7 +497,7 @@ class MainActivity : AppCompatActivity() {
                 // A measured constraint cannot be stale — it is the very width
                 // the split is about to be laid out in.
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    BitChordApp(
+                    FujitoneGate(
                         darkTheme = darkTheme,
                         windowWidth = maxWidth,
                         windowHeight = maxHeight,
@@ -550,6 +554,75 @@ class MainActivity : AppCompatActivity() {
         JamInviteLink.consume(intent)
         MusicLink.consume(intent)
     }
+}
+
+/** How long the session splash stays up at least, so a fast check doesn't flash. */
+private const val SESSION_SPLASH_MIN_MS = 600L
+
+/**
+ * The one gate into the app. On a cold start it asks the Go core whether an
+ * Apple Account session already exists — showing the splash with the Fujitone
+ * logo while it does — and then either opens the app or only the sign-in
+ * screen. There is no anonymous or guest path: signed out means sign-in and
+ * nothing else. The same flow flips back to the sign-in screen when the
+ * session is signed out from Settings.
+ */
+@Composable
+private fun FujitoneGate(
+    darkTheme: Boolean,
+    windowWidth: Dp,
+    windowHeight: Dp,
+    appBackdrop: LayerBackdrop,
+) {
+    val context = LocalContext.current
+    val signedInFlow = remember(context) { SignedIn.state(context) }
+    val signedIn by signedInFlow.collectAsStateWithLifecycle()
+    // Not rememberSaveable: after process death the in-memory flow is freshly
+    // false, so the check has to run again rather than restoring "checked".
+    var checked by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (checked) return@LaunchedEffect
+        val started = SystemClock.elapsedRealtime()
+        withContext(Dispatchers.IO) { SignedIn.refresh(context) }
+        val remaining = SESSION_SPLASH_MIN_MS - (SystemClock.elapsedRealtime() - started)
+        if (remaining > 0) delay(remaining)
+        checked = true
+    }
+
+    // The credential screens never reach the recent-apps thumbnail or a
+    // screenshot; the app proper is free of the flag again.
+    val secure = !checked || !signedIn
+    val view = LocalView.current
+    DisposableEffect(secure) {
+        val window = view.context.findActivityWindow()
+        if (window != null) {
+            if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        onDispose { }
+    }
+
+    when {
+        !checked -> SessionSplash()
+        !signedIn -> SignInScreen(onSignedIn = { signedInFlow.value = true })
+        else -> BitChordApp(
+            darkTheme = darkTheme,
+            windowWidth = windowWidth,
+            windowHeight = windowHeight,
+            appBackdrop = appBackdrop,
+        )
+    }
+}
+
+/** The activity window behind whatever context a Compose [LocalView] carries. */
+private fun Context.findActivityWindow(): Window? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current.window
+        current = current.baseContext
+    }
+    return null
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -664,11 +737,6 @@ private fun BitChordApp(
             PlayerDeepLink.handled()
         }
     }
-    /**
-     * What the in-app browser is open for, or null while it is closed —
-     * signing in, or picking a channel in YouTube Music's own Accounts list.
-     */
-    var signInRequested by remember { mutableStateOf(false) }
     // Replay: the page (a route on the back stack — see [AppNavigator]), the
     // stories over it, and the share sheet over those. Closing one has to
     // reveal what it was opened from.
@@ -838,13 +906,7 @@ private fun BitChordApp(
 
     // The modal player owns light status glyphs and its own contrast scrim.
     // Every other surface follows the theme; Replay's page and stories remain
-    // dark artwork either way. So is the welcome, drawn over all of it.
-    val onboardingComplete by AppSettings.onboardingComplete.collectAsStateWithLifecycle()
-    // Held through the slide away as well, so the glyphs don't turn dark over
-    // the mesh while it is still on its way off the screen.
-    val onboardingShown = remember { MutableTransitionState(!onboardingComplete) }
-    onboardingShown.targetState = !onboardingComplete
-    val onboardingVisible = onboardingShown.currentState || onboardingShown.targetState
+    // dark artwork either way.
 
     // ---- Navigation ----
     // One back stack for every page: the routes pushed over the tabs, and the
@@ -875,7 +937,7 @@ private fun BitChordApp(
     }
 
     SystemBarIcons(
-        dark = !darkTheme && !showNowPlaying && route != AppRoute.Replay && replayStory == null && !onboardingVisible,
+        dark = !darkTheme && !showNowPlaying && route != AppRoute.Replay && replayStory == null,
     )
 
     val homeState by viewModel.home.collectAsStateWithLifecycle()
@@ -964,7 +1026,6 @@ private fun BitChordApp(
         dismissPlayer()
         replayStory = null
         showReplayShare = false
-        signInRequested = false
         navigator.reset(AppRoute.Settings, AppRoute.ListenTogether)
         JamInviteLink.handled()
     }
@@ -3175,7 +3236,6 @@ private fun BitChordApp(
                                     channelName = account?.name,
                                     onSignIn = {
                                         navigator.clear()
-                                        signInRequested = true
                                     },
                                     onSwitchChannel = {
                                         // Account switching lands with the Apple account screen (Faz 5).
@@ -3222,7 +3282,6 @@ private fun BitChordApp(
                                     },
                                     onSignIn = {
                                         navigator.clear()
-                                        signInRequested = true
                                     },
                                     contentPadding = listPadding,
                                     onEditServer = { editingPartyServer = true },
@@ -3256,7 +3315,6 @@ private fun BitChordApp(
                                     account = account,
                                     onSignIn = {
                                         navigator.clear()
-                                        signInRequested = true
                                     },
                                     onSignOut = { viewModel.signOut() },
                                     onAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
@@ -3528,7 +3586,7 @@ private fun BitChordApp(
                                     isPlaying = player.isPlaying,
                                     title = stringResource(R.string.listen_now),
                                     signedIn = signedIn,
-                                    onSignIn = { signInRequested = true },
+                                    onSignIn = {},
                                     onItemClick = { item, shelfTitle ->
                                         val song = shelfSong(item)
                                         // Hoisted because ShelfItem lives in :shared, and
@@ -3833,7 +3891,7 @@ private fun BitChordApp(
                                     },
                                     onItemLongPress = onShelfLongPress,
                                     onRetry = viewModel::loadMixes,
-                                    onSignIn = { signInRequested = true },
+                                    onSignIn = {},
                                     refreshing = MainViewModel.Feed.MIXES in refreshing,
                                     onRefresh = { viewModel.refresh(MainViewModel.Feed.MIXES) },
                                     pullState = mixesPull,
@@ -3864,7 +3922,7 @@ private fun BitChordApp(
                                             },
                                         )
                                     },
-                                    onSignIn = { signInRequested = true },
+                                    onSignIn = {},
                                     onRetry = viewModel::loadLibrary,
                                     refreshing = MainViewModel.Feed.LIBRARY in refreshing,
                                     onRefresh = { viewModel.refresh(MainViewModel.Feed.LIBRARY) },
@@ -5627,29 +5685,8 @@ private fun BitChordApp(
             }
         }
 
-        // ---- Welcome (once; under the sign-in WebView it can open) ----
-        // There from the first frame, so no way in; on the way out it drops
-        // like a dismissed sheet onto the app it was standing in front of.
-        AnimatedVisibility(
-            visibleState = onboardingShown,
-            enter = EnterTransition.None,
-            exit = slideOutVertically(
-                tween<IntOffset>(durationMillis = 560, easing = OnboardingDismissEasing),
-            ) { it },
-        ) {
-            OnboardingScreen(
-                signedIn = signedIn,
-                initialName = remember {
-                    ListenTogether.nickname().ifBlank { account?.name.orEmpty() }
-                },
-                onNameChosen = ListenTogether::setNickname,
-                onSignIn = { signInRequested = true },
-                onFinish = AppSettings::setOnboardingComplete,
-            )
-        }
-
-        // ---- Update available (once per launch; held until the welcome is done) ----
-        if (showUpdateDialog && onboardingComplete) {
+        // ---- Update available (once per launch) ----
+        if (showUpdateDialog) {
             updateNotice?.let { update ->
                 UpdateDialogHost(update, hazeState, onClose = { showUpdateDialog = false })
             }
@@ -5902,9 +5939,6 @@ private fun BitChordApp(
 }
 
 private val explainedDownloadExclusions = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-
-/** UIKit's sheet curve: leaves at once, settles long — a sheet let go of, not pushed. */
-private val OnboardingDismissEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 private fun tween(durationMillis: Int) =
     androidx.compose.animation.core.tween<Float>(durationMillis)

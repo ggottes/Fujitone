@@ -1619,4 +1619,36 @@
     <string name="connect_addon_already">%1$s is already here</string>
     <string name="connect_addon_failed">Couldn\'t add %1$s</string>
     <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
+
+    <!-- Faz 2: single sign-in gate (Apple Account + two-factor verification). -->
+    <string translatable="false" name="signin_checking_session">Checking session…</string>
+    <string translatable="false" name="signin_account_title">Apple Account</string>
+    <string translatable="false" name="signin_account_subtitle">Sign in with your Apple Account to use Apple Music in Fujitone.</string>
+    <string translatable="false" name="signin_account_hint">Email or Phone Number</string>
+    <string translatable="false" name="signin_continue">Continue</string>
+    <string translatable="false" name="signin_password_title">Enter Password</string>
+    <string translatable="false" name="signin_password_subtitle">Signing in as %1$s</string>
+    <string translatable="false" name="signin_password_hint">Password</string>
+    <string translatable="false" name="signin_sign_in">Sign In</string>
+    <string translatable="false" name="signin_code_title">Verification Code</string>
+    <string translatable="false" name="signin_code_subtitle">Enter the 6-digit code sent to your devices to finish signing in.</string>
+    <string translatable="false" name="signin_code_hint">6-Digit Code</string>
+    <string translatable="false" name="signin_verify">Verify</string>
+    <string translatable="false" name="signin_didnt_get_code">Didn\'t get a code?</string>
+    <string translatable="false" name="signin_code_resent">A new code is on its way.</string>
+    <string translatable="false" name="signin_error_account_required">Enter your Apple Account email address or phone number.</string>
+    <string translatable="false" name="signin_error_password_required">Enter your Apple Account password.</string>
+    <string translatable="false" name="signin_error_credentials">Enter a valid Apple Account and password.</string>
+    <string translatable="false" name="signin_error_auth_failed">Your Apple Account or password was incorrect.</string>
+    <string translatable="false" name="signin_error_twofactor_off">Two-factor authentication is turned off for this Apple Account. Turn it on in your Apple Account settings, then try again.</string>
+    <string translatable="false" name="signin_error_code_wrong">The verification code was incorrect. Try again.</string>
+    <string translatable="false" name="signin_error_code_incomplete">Enter the 6-digit verification code.</string>
+    <string translatable="false" name="signin_error_expired">This sign-in expired. Start over.</string>
+    <string translatable="false" name="signin_error_busy">A sign-in is already in progress. Wait a moment and try again.</string>
+    <string translatable="false" name="signin_error_account_limit">Too many accounts are signed in on this device.</string>
+    <string translatable="false" name="signin_error_device_limit">This Apple Account has reached its device limit.</string>
+    <string translatable="false" name="signin_error_no_subscription">This Apple Account doesn\'t have an active Apple Music subscription.</string>
+    <string translatable="false" name="signin_error_timeout">The request timed out. Check your connection and try again.</string>
+    <string translatable="false" name="signin_error_offline">No internet connection. Check your network and try again.</string>
+    <string translatable="false" name="signin_error_core_unavailable">Fujitone\'s core could not start on this device.</string>
 </resources>
