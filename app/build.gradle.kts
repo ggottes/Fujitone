@@ -299,6 +299,8 @@ val newPipeExtractorStripped = tasks.register<org.gradle.api.tasks.bundling.Jar>
 dependencies {
     implementation(project(":shared"))
     implementation(project(":sharedUi"))
+    // Go core (Apple sign-in, catalogue, stream resolution, PCM decode) bound by gomobile; see core/fujitone.
+    implementation(files("libs/fujitone-core.aar"))
 
     // ---- Compose (Material 3) ----
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")

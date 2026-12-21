@@ -1,0 +1,242 @@
+package fujitone
+
+import (
+	"strings"
+
+	"github.com/SyngUp/amcore-hiro-go/ampapi/browse"
+	"github.com/SyngUp/amcore-hiro-go/amsdk"
+)
+
+// pageJSON is the bridge's shape for a browse page (Home, charts, editorial).
+type pageJSON struct {
+	Title       string        `json:"title,omitempty"`
+	Subtitle    string        `json:"subtitle,omitempty"`
+	Description string        `json:"description,omitempty"`
+	ImageURL    string        `json:"imageUrl,omitempty"`
+	WideURL     string        `json:"wideUrl,omitempty"`
+	Color       string        `json:"color,omitempty"`
+	Sections    []sectionJSON `json:"sections"`
+	Next        string        `json:"next,omitempty"`
+	Total       int           `json:"total,omitempty"`
+}
+
+type sectionJSON struct {
+	Kind     string     `json:"kind"` // browse.ShelfStyle: "hero", "portrait", "square", "tracks", "circle", "brick", "list"…
+	Title    string     `json:"title,omitempty"`
+	Subtitle string     `json:"subtitle,omitempty"`
+	Kicker   string     `json:"kicker,omitempty"`
+	MoreURL  string     `json:"moreUrl,omitempty"`
+	Items    []itemJSON `json:"items"`
+}
+
+type itemJSON struct {
+	Kind        string   `json:"kind"` // "song", "album", "playlist", "artist", "station", "musicVideo", "link", "curator", "folder"
+	ID          string   `json:"id"`
+	CatalogID   string   `json:"catalogId,omitempty"`
+	LibraryID   string   `json:"libraryId,omitempty"`
+	Title       string   `json:"title,omitempty"`
+	Subtitle    string   `json:"subtitle,omitempty"`
+	Artist      string   `json:"artist,omitempty"`
+	Album       string   `json:"album,omitempty"`
+	ArtistID    string   `json:"artistId,omitempty"`
+	AlbumID     string   `json:"albumId,omitempty"`
+	Artwork     string   `json:"artwork,omitempty"`
+	WideArt     string   `json:"wideArtwork,omitempty"`
+	TallArt     string   `json:"tallArtwork,omitempty"`
+	VideoURL    string   `json:"videoUrl,omitempty"`
+	Color       string   `json:"color,omitempty"`
+	TextColor   string   `json:"textColor,omitempty"`
+	DurationMs  int64    `json:"durationMs,omitempty"`
+	Track       int      `json:"track,omitempty"`
+	Disc        int      `json:"disc,omitempty"`
+	Explicit    bool     `json:"explicit,omitempty"`
+	IsLive      bool     `json:"isLive,omitempty"`
+	Uploaded    bool     `json:"uploaded,omitempty"`
+	InLibrary   bool     `json:"inLibrary,omitempty"`
+	InFavorites bool     `json:"inFavorites,omitempty"`
+	Traits      []string `json:"audioTraits,omitempty"`
+	URL         string   `json:"url,omitempty"`
+	// For "link" items Apple may point at an internal store target.
+	TargetKind string `json:"targetKind,omitempty"`
+	TargetID   string `json:"targetId,omitempty"`
+}
+
+func toItem(it browse.Item) itemJSON {
+	out := itemJSON{
+		Kind:        string(it.Kind),
+		ID:          it.ID,
+		CatalogID:   it.CatalogID,
+		LibraryID:   it.LibraryID,
+		Title:       it.Title,
+		Subtitle:    it.Subtitle,
+		Artist:      it.Artists,
+		Album:       it.AlbumName,
+		ArtistID:    it.ArtistID,
+		AlbumID:     it.AlbumID,
+		Artwork:     it.ImageURL,
+		WideArt:     it.WideURL,
+		TallArt:     it.TallURL,
+		VideoURL:    it.VideoURL,
+		Color:       it.Colors.BgColor,
+		TextColor:   it.Colors.TextColor1,
+		DurationMs:  it.DurationMS,
+		Track:       it.TrackNumber,
+		Disc:        it.DiscNumber,
+		Explicit:    it.Explicit,
+		IsLive:      it.IsLive,
+		Uploaded:    it.Uploaded,
+		InLibrary:   it.InLibrary,
+		InFavorites: it.InFavorites,
+		Traits:      it.AudioTraits,
+		URL:         it.URL,
+	}
+	if it.Target != nil {
+		out.TargetKind = string(it.Target.Kind)
+		out.TargetID = it.Target.ID
+	}
+	if out.Title == "" {
+		out.Title = it.AlbumName
+	}
+	if out.Subtitle == "" {
+		out.Subtitle = it.AlbumName
+		if out.Subtitle == out.Title {
+			out.Subtitle = ""
+		}
+	}
+	return out
+}
+
+func toSections(sections []browse.Section) []sectionJSON {
+	out := make([]sectionJSON, 0, len(sections))
+	for _, s := range sections {
+		items := make([]itemJSON, 0, len(s.Items))
+		for _, it := range s.Items {
+			items = append(items, toItem(it))
+		}
+		if len(items) == 0 {
+			continue
+		}
+		out = append(out, sectionJSON{
+			Kind:     string(s.Style),
+			Title:    s.Title,
+			Subtitle: s.Subtitle,
+			Kicker:   s.Kicker,
+			MoreURL:  s.MoreURL,
+			Items:    items,
+		})
+	}
+	return out
+}
+
+func toPage(p *browse.Page) pageJSON {
+	if p == nil {
+		return pageJSON{Sections: []sectionJSON{}}
+	}
+	return pageJSON{
+		Title:       p.Title,
+		Subtitle:    p.Subtitle,
+		Description: p.Description,
+		ImageURL:    p.ImageURL,
+		WideURL:     p.WideURL,
+		Color:       p.Colors.BgColor,
+		Sections:    toSections(p.Sections),
+		Next:        p.Next,
+		Total:       p.Total,
+	}
+}
+
+// Home returns the personalizsed Listen Now browse page for accountID (or the
+// default account when empty). Network call: run it off the main thread.
+func (c *Core) Home(accountID string) *Result {
+	cl, err := c.client()
+	if err != nil {
+		return fail(err)
+	}
+	ctx := accountCtx(accountID)
+	data, err := cl.Data(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	page, err := data.Home(ctx, browse.ListenNowOptions{})
+	if err != nil {
+		return fail(err)
+	}
+	return ok(toPage(page))
+}
+
+type searchJSON struct {
+	Term   string        `json:"term"`
+	Groups []searchGroup `json:"groups"`
+}
+
+type searchGroup struct {
+	Key        string     `json:"key"`
+	Name       string     `json:"name,omitempty"`
+	Style      string     `json:"style,omitempty"`
+	NextOffset int        `json:"nextOffset,omitempty"`
+	Items      []itemJSON `json:"items"`
+}
+
+// Search runs a catalog search across songs, albums, playlists and artists
+// for accountID (default when empty). Network call: run it off the main thread.
+func (c *Core) Search(accountID, term string) *Result {
+	term = strings.TrimSpace(term)
+	if term == "" {
+		return ok(searchJSON{Term: "", Groups: []searchGroup{}})
+	}
+	cl, err := c.client()
+	if err != nil {
+		return fail(err)
+	}
+	ctx := accountCtx(accountID)
+	data, err := cl.Data(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	res, err := data.Catalog().Search(ctx, term, browse.SearchOptions{})
+	if err != nil {
+		return fail(err)
+	}
+	out := searchJSON{Term: res.Term, Groups: make([]searchGroup, 0, len(res.Groups))}
+	for _, g := range res.Groups {
+		items := make([]itemJSON, 0, len(g.Items))
+		for _, it := range g.Items {
+			items = append(items, toItem(it))
+		}
+		out.Groups = append(out.Groups, searchGroup{
+			Key:        g.Key,
+			Name:       g.Name,
+			Style:      string(g.Style),
+			NextOffset: g.NextOffset,
+			Items:      items,
+		})
+	}
+	return ok(out)
+}
+
+// songJSON is the bridge's shape for one playable song reference.
+type songJSON struct {
+	ID         string   `json:"id"`
+	LibraryID  string   `json:"libraryId,omitempty"`
+	Title      string   `json:"title"`
+	Artist     string   `json:"artist"`
+	Album      string   `json:"album,omitempty"`
+	Artwork    string   `json:"artwork,omitempty"`
+	DurationMs int64    `json:"durationMs"`
+	Uploaded   bool     `json:"uploaded,omitempty"`
+	Traits     []string `json:"audioTraits,omitempty"`
+}
+
+func toSong(s amsdk.Song) songJSON {
+	return songJSON{
+		ID:         s.CatalogID,
+		LibraryID:  s.LibraryID,
+		Title:      s.Title,
+		Artist:     s.ArtistName,
+		Album:      s.AlbumName,
+		Artwork:    s.ArtworkURL,
+		DurationMs: s.Duration.Milliseconds(),
+		Uploaded:   s.Uploaded,
+		Traits:     s.Hints.Traits,
+	}
+}
