@@ -14,7 +14,7 @@ dependencyResolutionManagement {
         // See pluginManagement above.
         if (System.getenv("CI") != null) maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
-        // NewPipeExtractor is published via JitPack.
+        // SF Symbols and the Android libraries are published via JitPack.
         maven("https://jitpack.io")
     }
 }
@@ -39,7 +39,9 @@ val androidSdk: String? = file("local.properties")
 
 if (androidSdk != null && file(androidSdk).isDirectory) {
     include(":app")
-    include(":tv")
+    // :tv is kept in the tree untouched for now (its fate is decided in Faz 6), but it
+    // still points at the removed source layer and does not compile — so it is not part
+    // of the build until then.
     include(":wearos")
 } else {
     logger.lifecycle("No Android SDK found — building the desktop targets only.")

@@ -66,7 +66,6 @@ import app.fujitone.data.model.Song
 import app.fujitone.data.model.usesDeviceLikes
 import app.fujitone.data.model.artworkAt
 import app.fujitone.data.model.openableArtists
-import app.fujitone.data.webdav.WebDavUploads
 import app.fujitone.download.DownloadState
 import app.fujitone.download.Downloads
 import app.fujitone.playback.SleepTimer
@@ -365,7 +364,6 @@ fun SongActionsMenu(
                 onClick = it,
             )
         }
-        WebDavUploadRow(song, palette, song.localUri != null, onUploadToWebDav)
 
         if (startsGroup()) IosMenuSeparator()
         // Names where each one leads under it, as a menu's "Go to" does.
@@ -579,43 +577,6 @@ private fun DownloadRow(song: Song, palette: ArtworkPalette, isOffline: Boolean,
  * Shown only for readable local files. A track already on the server, or a
  * stream with no bytes on this device, has nothing to send up.
  */
-@Composable
-private fun WebDavUploadRow(
-    song: Song,
-    palette: ArtworkPalette,
-    isOffline: Boolean,
-    onUpload: (() -> Unit)?,
-) {
-    onUpload ?: return
-    if (!isOffline || !WebDavUploads.isUploadable(song)) return
-    val active by WebDavUploads.active.collectAsStateWithLifecycle()
-    when (val state = active[song.videoId]) {
-        is WebDavUploads.TrackState.Running -> ActionRow(
-            icon = SfIcons.Upload,
-            label = stringResource(R.string.upload_to_webdav),
-            value = "${(state.fraction * 100).toInt()}%",
-            tint = palette.accent,
-            accent = palette.accent,
-            // In flight already; there is no cancel, so the row only reports.
-            onClick = {},
-        )
-        is WebDavUploads.TrackState.Failed -> ActionRow(
-            icon = SfIcons.Upload,
-            label = state.reason,
-            value = stringResource(R.string.try_again),
-            tint = MaterialTheme.colorScheme.error,
-            accent = MaterialTheme.colorScheme.error,
-            onClick = onUpload,
-        )
-        else -> ActionRow(
-            icon = SfIcons.Upload,
-            label = stringResource(R.string.upload_to_webdav),
-            accent = palette.accent,
-            onClick = onUpload,
-        )
-    }
-}
-
 /** End of track or a duration, plus a way out once one is running. */
 @Composable
 private fun SleepTimerPicker(palette: ArtworkPalette, onBack: () -> Unit) {

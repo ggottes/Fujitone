@@ -1,7 +1,5 @@
 package app.fujitone.data
 
-import app.fujitone.data.sources.SourceTrackKeys
-import app.fujitone.data.sources.StreamFormat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentHashMap
@@ -345,7 +343,6 @@ object NerdStats {
     fun sourceFor(mediaId: String?): String? {
         val key = mediaId ?: return null
         return sources[key]
-            ?: SourceTrackKeys.parse(key)?.second?.let { sources[it] }
     }
 
     fun pickedBitrateKbps(videoId: String?): Int? = videoId?.let { picked[it] }
@@ -408,7 +405,6 @@ object NerdStats {
     fun declaredFormat(mediaId: String?): StreamFormat? {
         val key = mediaId ?: return null
         return declared[key]
-            ?: SourceTrackKeys.parse(key)?.second?.let { declared[it] }
     }
 
     /**

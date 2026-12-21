@@ -3,7 +3,6 @@ package app.fujitone.ui.player
 import app.fujitone.playback.karaoke.KaraokeDevice
 import app.fujitone.ui.components.AudioPipelineDialog as ComponentsAudioPipelineDialog
 import app.fujitone.ui.components.CastDialog as ComponentsCastDialog
-import app.fujitone.ui.components.rememberRemoteArtworkUrl as ComponentsRememberRemoteArtworkUrl
 import app.fujitone.ui.replay.year.BestPartStart
 import app.fujitone.ui.replay.year.BestParts
 import app.fujitone.wear.WatchOutputState
@@ -161,23 +160,11 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     @Composable
     override fun CanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) = AndroidCanvasVideo(spec, modifier)
 
-    override val musicVideoSupported: Boolean get() = true
+    // Music videos belonged to the YouTube pipeline; this host draws audio only.
+    override val musicVideoSupported: Boolean get() = false
 
     @Composable
-    override fun MusicVideo(videoId: String, fit: Boolean, onRenderedChanged: (Boolean) -> Unit, modifier: Modifier) =
-        AndroidMusicVideo(videoId, fit, onRenderedChanged, modifier)
-
-    override fun showsMusicVideoPicture(videoId: String): Boolean = MusicOnlyPlayback.showsPicture(videoId)
-
-    override val musicVideoAspect: StateFlow<Float> get() = MusicVideoEngine.aspect
-
-    override val musicVideoQuality: StateFlow<MusicVideoQualityUi> get() = MusicVideoEngine.quality
-
-    override fun setMusicVideoQuality(height: Int?) = MusicVideoEngine.setQuality(height)
-
-    @Composable
-    override fun rememberRemoteArtworkUrl(song: Song?): String? =
-        ComponentsRememberRemoteArtworkUrl(song)
+    override fun rememberRemoteArtworkUrl(song: Song?): String? = song?.thumbnailUrl
 
     // Lazy, all three: the player is not the first thing the process does, and
     // none of these objects should be woken for a launch that never opens it.

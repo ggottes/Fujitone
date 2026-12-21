@@ -36,6 +36,7 @@ keystore.properties
 *.keystore
 
 # Project scratch / debug artifacts
+.scratch/
 .shots/
 .tmp_verify/
 .debug/

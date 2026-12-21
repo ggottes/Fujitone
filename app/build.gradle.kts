@@ -53,28 +53,12 @@ val listenTogetherServer: String = (
         ?: "https://bitchord-listen-together.onrender.com"
     ).trim().trimEnd('/')
 
-/*
- * The service that checks this app's hardware key attestation and issues addon
- * tokens. See AddonAuth. Set ADDON_AUTH_SERVER in local.properties (CI: the
- * ADDON_AUTH_SERVER secret); left out, addons that ask for BitChord auth don't
- * work in the build. A fork that points this at its own server gains nothing:
- * addons only trust tokens signed by the official service's key.
- */
-val addonAuthServer: String = (
-    localProps.getProperty("ADDON_AUTH_SERVER")
-        ?: System.getenv("ADDON_AUTH_SERVER")
-        ?: ""
-    ).trim().trimEnd('/')
-if (addonAuthServer.isEmpty()) {
-    logger.warn("ADDON_AUTH_SERVER is not set (local.properties): addons that ask for BitChord auth won't work in this build.")
-}
-
 // See the root build.gradle.kts: one version for the phone and its watch app.
 val betaSuffix = rootProject.extra["fujitoneBetaSuffix"] as String
 
 android {
     namespace = "app.fujitone"
-    // InnerTubeX's AAR requires compiling against 37; targetSdk (runtime behaviour) stays 36.
+    // compileSdk 37 for the platform APIs the UI already targets; targetSdk stays 36.
     compileSdk = 37
 
     // Automix's models stay in src/main/assets (the desktop build and the
@@ -103,11 +87,6 @@ android {
             "String",
             "LISTEN_TOGETHER_SERVER",
             "\"${listenTogetherServer.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
-        )
-        buildConfigField(
-            "String",
-            "ADDON_AUTH_URL",
-            "\"${addonAuthServer.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
         )
         // Which release assets are this app's: the phone and TV APKs ship in
         // the same GitHub release, told apart by file name. See
@@ -262,40 +241,6 @@ kotlin {
     }
 }
 
-/*
- * NewPipeExtractor ships its own org.schabi.newpipe.extractor.utils.Utils, and
- * app/src/main/java carries a patched copy at the same package path (see that
- * file for why it exists). A debug build keeps project and library dex separate,
- * so the project copy simply wins at class-load time and the two coexist; a
- * release build merges every input into one dex set, where D8 rejects the
- * duplicate type outright ("Utils is defined multiple times"). So the library's
- * copy is stripped from its jar before it reaches dexing, leaving exactly one
- * definition of the class in the build.
- *
- * The artifact is resolved on its own and non-transitive purely to re-jar it;
- * the transitive dependencies it would otherwise have carried are declared by
- * hand in the dependencies block below, since dropping the module drops them too.
- */
-val newPipeExtractorRaw: Configuration by configurations.creating {
-    isTransitive = false
-    isCanBeConsumed = false
-}
-dependencies {
-    newPipeExtractorRaw("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
-}
-val newPipeExtractorStripped = tasks.register<org.gradle.api.tasks.bundling.Jar>(
-    "stripNewPipeExtractorUtils"
-) {
-    archiveFileName.set("NewPipeExtractor-v0.26.3-noutils.jar")
-    destinationDirectory.set(layout.buildDirectory.dir("stripped-libs"))
-    from(provider { newPipeExtractorRaw.map { zipTree(it) } }) {
-        // The class itself, plus any nested or synthetic siblings the upstream
-        // compiler emitted alongside it, so nothing from the jar's Utils survives.
-        exclude("org/schabi/newpipe/extractor/utils/Utils.class")
-        exclude("org/schabi/newpipe/extractor/utils/Utils\$*.class")
-    }
-}
-
 dependencies {
     implementation(project(":shared"))
     implementation(project(":sharedUi"))
@@ -327,9 +272,6 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
-    // Spotify's sign-in: client hints, the X-Requested-With allowlist and a
-    // document-start script, none of which the platform WebView API exposes.
-    implementation("androidx.webkit:webkit:1.14.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     // ---- Media playback: Media3 / ExoPlayer ----
@@ -396,9 +338,7 @@ dependencies {
     implementation("com.halilibo.compose-richtext:richtext-ui-material3:0.20.0")
     implementation("com.halilibo.compose-richtext:richtext-commonmark:0.20.0")
 
-    // ---- Innertube (YouTube Music) client: Ktor + kotlinx.serialization ----
-    // Ktor and serialization are held at InnerTubeX's versions (below) so the
-    // upgrade it forces is explicit rather than resolved behind our backs.
+    // ---- HTTP: Ktor + kotlinx.serialization (Discord, Connect, lyrics) ----
     implementation("io.ktor:ktor-client-core:3.5.2")
     implementation("io.ktor:ktor-client-okhttp:3.5.2")
     implementation("io.ktor:ktor-client-content-negotiation:3.5.2")
@@ -412,39 +352,11 @@ dependencies {
     implementation("io.ktor:ktor-server-cio:3.5.2")
     implementation("io.ktor:ktor-server-websockets:3.5.2")
 
-    // ---- YouTube stream extraction: live-benchmarked client catalog + cipher tiers ----
-    implementation("com.github.MetrolistGroup.innertubex:innertubex-android:v0.14.0")
-
-    // ---- Stream resolution: NewPipe solves YouTube's signature + `n` throttling ----
-    // Pinned to v0.26.3, not the newer v0.26.4: v0.26.4's player-JS parser fails with
-    // "Could not parse deobfuscation function" on the current player build, which blocks
-    // WEB_REMIX's ciphered formats entirely. v0.26.3 solves the same signatures cleanly
-    // against the same player JS — confirmed side by side against PixelMusic-ref, which
-    // pins v0.26.3 and doesn't hit the parse failure.
-    //
-    // Consumed as a stripped jar rather than as the module, so its own
-    // Utils.class does not reach dexing. See newPipeExtractorStripped above; the
-    // transitive dependencies the module would have brought are listed here
-    // because dropping its artifact drops them too. If the version changes,
-    // re-derive this list with
-    //   ./gradlew :app:dependencies --configuration prodReleaseRuntimeClasspath
-    implementation(files(newPipeExtractorStripped))
-    implementation("com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996")
-    implementation("org.jsoup:jsoup:1.22.2")
-    implementation("com.google.code.findbugs:jsr305:3.0.2")
+    // ---- protobuf-lite for the kept Spotify Canvas decoder ----
     implementation("com.google.protobuf:protobuf-javalite:4.35.0")
-    implementation("org.mozilla:rhino:1.8.1")
-    implementation("org.mozilla:rhino-engine:1.8.1")
 
     // ---- Auth/session storage ----
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
-
-    // ---- JS module execution: QuickJS VM for style source plugins ----
-    // Held at InnerTubeX's version; the same VM runs QuickJsExecutor's module sources.
-    implementation("io.github.dokar3:quickjs-kt-android:1.0.14")
-
-    // ---- SMB file shares: pure-Java SMB2/3 client (listing + streaming) ----
-    implementation("com.hierynomus:smbj:0.15.0")
 
     // ---- Automix: on-device beat/downbeat model (Beat This!, MIT-licensed) ----
     // onnxruntime-android 1.28.0 with libonnxruntime.so rebuilt from the same

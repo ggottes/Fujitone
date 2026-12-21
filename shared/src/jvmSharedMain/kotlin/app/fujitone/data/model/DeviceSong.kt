@@ -1,12 +1,9 @@
 package app.fujitone.data.model
 
-import app.fujitone.data.sources.SourceTrackKeys
-
 /** Device, remote-file and downloaded source tracks retain the device's like store. */
 fun Song.usesDeviceLikes(): Boolean = localUri != null &&
     (videoId.startsWith("content://") || videoId.startsWith("file://") ||
-        videoId.startsWith("webdav:") || videoId.startsWith("smb:") ||
-        SourceTrackKeys.parse(videoId) != null)
+        videoId.startsWith("webdav:") || videoId.startsWith("smb:"))
 
 /**
  * Which like store [this] song's heart reads and writes. An in-app YouTube

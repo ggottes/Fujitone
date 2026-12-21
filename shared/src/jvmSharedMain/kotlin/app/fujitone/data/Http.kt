@@ -125,28 +125,6 @@ object Http {
     }
     // ---- End temporary instrumentation ----------------------------------
 
-    /**
-     * Adds the WebDAV Basic credential to requests aimed at the configured
-     * server, so both PROPFIND listings and ExoPlayer's media fetches (which
-     * share this client via OkHttpDataSource) authenticate the same way.
-     *
-     * Read off [app.fujitone.data.webdav.WebDavAuth] rather than prefs
-     * so the network layer never touches storage: AppSettings publishes here.
-     */
-    private val webDavInterceptor = okhttp3.Interceptor { chain ->
-        val request = chain.request()
-        if (request.header("Authorization") == null &&
-            app.fujitone.data.webdav.WebDavAuth.shouldAuthorize(request.url.host)
-        ) {
-            val header = app.fujitone.data.webdav.WebDavAuth.authHeader
-            if (!header.isNullOrBlank()) {
-                return@Interceptor chain.proceed(
-                    request.newBuilder().header("Authorization", header).build(),
-                )
-            }
-        }
-        chain.proceed(request)
-    }
 
     /**
      * The dispatcher's thread pool, which nothing outside this object can shut down.
@@ -183,10 +161,6 @@ object Http {
         .retryOnConnectionFailure(true)
         .dispatcher(Dispatcher(dispatcherExecutor).apply { maxRequestsPerHost = 16 })
         .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
-        // YouTube on IPv4 only, on networks where the families split its link
-        // from its media; everything else resolves as the system does.
-        .dns(YouTubeAddressFamily.dns)
-        .addInterceptor(YouTubeAddressFamily.connectGuard)
         // The selector is asked once per connection, so a proxy change takes
         // effect for new connections without rebuilding every client that was
         // derived from this one.
@@ -210,9 +184,7 @@ object Http {
      * configured server. WebDAV listings, its media fetches and WebDAV cover
      * loads use this client; addon and module endpoints use [transportClient].
      */
-    val client: OkHttpClient = baseClient.newBuilder()
-        .addInterceptor(webDavInterceptor)
-        .build()
+    val client: OkHttpClient = baseClient
 
     /**
      * Drops pooled connections after a proxy change.

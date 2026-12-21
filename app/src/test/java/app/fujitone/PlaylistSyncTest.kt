@@ -1,6 +1,6 @@
 package app.fujitone
 
-import app.fujitone.data.YtMusicRepository.SongPage
+import app.fujitone.data.AppleRepository.SongPage
 import app.fujitone.data.model.Song
 import app.fujitone.download.Downloads
 import app.fujitone.download.PlaylistSync

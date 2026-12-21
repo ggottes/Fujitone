@@ -230,7 +230,7 @@ fun ResonanceLoginDialog(hazeState: HazeState, onClose: () -> Unit) {
                     // cleartextPermitted). Say so for any other server, rather
                     // than reporting the credentials as rejected.
                     if (server.startsWith("http://", ignoreCase = true) &&
-                        !app.fujitone.data.sources.cleartextPermitted(server)
+                        !app.fujitone.data.cleartextPermitted(server)
                     ) {
                         error = context.getString(R.string.resonance_https_required)
                         return@launch

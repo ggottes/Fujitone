@@ -168,7 +168,7 @@ import app.fujitone.playback.audio.bitperfect.BitPerfectOutput
 import app.fujitone.data.settings.AutomixPerformanceMode
 import app.fujitone.playback.smart.AutomixModels
 import app.fujitone.R
-import app.fujitone.data.sources.DeviceCodecs
+import app.fujitone.data.DeviceCodecs
 import app.fujitone.data.settings.AudioQuality
 import app.fujitone.data.settings.DownloadQuality
 import app.fujitone.data.settings.ThemeMode

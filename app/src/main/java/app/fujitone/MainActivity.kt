@@ -132,9 +132,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.fujitone.auth.DiscordLoginScreen
-import app.fujitone.auth.SpotifyLoginScreen
-import app.fujitone.auth.WebSessionMode
-import app.fujitone.auth.YtMusicLoginScreen
 import app.fujitone.data.AppUpdateChecker
 import app.fujitone.data.LocalMediaRepository
 import app.fujitone.data.listentogether.JamInviteLink
@@ -142,7 +139,6 @@ import app.fujitone.data.listentogether.ListenTogether
 import app.fujitone.data.listentogether.partyQueueIndexOf
 import app.fujitone.data.NerdStats
 import app.fujitone.data.TrackLog
-import app.fujitone.data.innertube.InnertubeParser
 import app.fujitone.data.model.BrowseType
 import app.fujitone.data.model.HomeLayout
 import app.fujitone.data.model.HomeSectionPref
@@ -169,10 +165,8 @@ import app.fujitone.data.scrobbling.LastFM
 import app.fujitone.data.scrobbling.ResonanceManager
 import app.fujitone.data.settings.AppSettings
 import app.fujitone.data.settings.BitPerfectMode
-import app.fujitone.ui.AddonBlockedAlert
 import app.fujitone.data.settings.LibrarySort
 import app.fujitone.data.settings.ThemeMode
-import app.fujitone.ui.components.AccountProfileSelector
 import app.fujitone.ui.components.DacVolumeHud
 import app.fujitone.ui.components.DacVolumeKeys
 import app.fujitone.ui.components.LocalPlayingBarsMotion
@@ -182,7 +176,6 @@ import app.fujitone.ui.navigation.AppDestination
 import app.fujitone.ui.navigation.AppRoute
 import app.fujitone.ui.screens.EqualizerPresetPage
 import app.fujitone.ui.screens.SettingsChoicePage
-import app.fujitone.ui.components.SpotifyImportAlert
 import app.fujitone.ui.screens.WearOsScreen
 import app.fujitone.ui.screens.DriveBackupScreen
 import app.fujitone.ui.screens.DriveDevicesScreen
@@ -203,14 +196,8 @@ import app.fujitone.ui.screens.ListenTogetherScreen
 import app.fujitone.ui.screens.PartyServerEditor
 import app.fujitone.ui.screens.SignatureApiEditor
 import app.fujitone.ui.components.GlobalProxyEditorAlert
-import app.fujitone.ui.components.SourceProxyEditorAlert
 import app.fujitone.ui.screens.SettingsScreen
-import app.fujitone.ui.screens.SourceEditorAlert
-import app.fujitone.ui.screens.SourcesScreen
-import app.fujitone.data.sources.TrackMatcher
 import app.fujitone.ui.screens.SpotifyCanvasAuthScreen
-import app.fujitone.ui.screens.SpotifyLibraryScreen
-import app.fujitone.data.spotify.SPOTIFY_PAGE_PREFIX
 import app.fujitone.playback.AudioCache
 import app.fujitone.playback.LinkRequest
 import app.fujitone.playback.MusicLink
@@ -273,7 +260,6 @@ import app.fujitone.ui.components.SongActionsMenu
 import app.fujitone.ui.components.HeldContextMenu
 import app.fujitone.ui.components.HeldItem
 import androidx.media3.session.MediaController
-import app.fujitone.playback.QualityUpgrade
 import app.fujitone.playback.rememberMediaController
 import app.fujitone.playback.rememberPlayerState
 import app.fujitone.playback.setQueueDragActive
@@ -297,9 +283,6 @@ import app.fujitone.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import app.fujitone.ui.components.backdrop.backdrops.rememberSnapshotBackdrop
 import app.fujitone.ui.components.backdrop.backdrops.snapshotBackdropSource
 import app.fujitone.ui.components.isGlassSupported
-import app.fujitone.data.sources.SourceConfig
-import app.fujitone.data.sources.SourceKind
-import app.fujitone.data.sources.SourceRegistry
 import app.fujitone.ui.components.ChoiceAlert
 import app.fujitone.ui.components.ListenBrainzTokenAlert
 import app.fujitone.ui.components.ResonanceLoginDialog
@@ -323,11 +306,10 @@ import app.fujitone.ui.components.HomeLayoutDialog
 import app.fujitone.ui.components.LyricsSourcesDialog
 import app.fujitone.ui.components.ServerEditorHost
 import app.fujitone.ui.components.UpdateAvailableDialog
-import app.fujitone.ui.components.WebDavConflictAlert
 import app.fujitone.ui.components.FieldConfig
 import app.fujitone.ui.icons.FujitoneIcons
 import androidx.media3.common.Player
-import app.fujitone.data.YtMusicRepository
+import app.fujitone.data.AppleRepository
 import app.fujitone.data.TopPicks
 import app.fujitone.data.model.TopPick
 import app.fujitone.data.model.TopPickKind
@@ -340,7 +322,6 @@ import app.fujitone.ui.player.rememberMiniAutoMixArtwork
 import app.fujitone.ui.player.QueueBulkAction
 import kotlinx.coroutines.CompletableDeferred
 import app.fujitone.ui.player.MixViewRequest
-import app.fujitone.ui.player.MusicVideoEngine
 import app.fujitone.ui.player.PlayerSheetMotion
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
@@ -687,7 +668,7 @@ private fun BitChordApp(
      * What the in-app browser is open for, or null while it is closed —
      * signing in, or picking a channel in YouTube Music's own Accounts list.
      */
-    var webSession by remember { mutableStateOf<WebSessionMode?>(null) }
+    var signInRequested by remember { mutableStateOf(false) }
     // Replay: the page (a route on the back stack — see [AppNavigator]), the
     // stories over it, and the share sheet over those. Closing one has to
     // reveal what it was opened from.
@@ -709,21 +690,11 @@ private fun BitChordApp(
     // and a haze effect sampling the layer it is itself part of renders with no
     // background at all. Hosting it here also puts the scrim over the tab bar
     // and the mini player, like every other alert in the app.
-    var editingSource by remember { mutableStateOf<SourceConfig?>(null) }
-    var editingSourceProxy by remember { mutableStateOf<SourceConfig?>(null) }
     var showProxyEditor by remember { mutableStateOf(false) }
-    var choosingSourceQuality by remember { mutableStateOf<SourceConfig?>(null) }
-    var confirmJioSaavn by remember { mutableStateOf(false) }
     var confirmBitPerfect by remember { mutableStateOf<BitPerfectMode?>(null) }
     var confirmFixedVolume by remember { mutableStateOf(false) }
     // Google Drive backup's questions, asked in the frosted alert like the rest.
     val driveAlerts = remember { DriveBackupAlerts() }
-    /** An addon search row tapped while the quality setting skips its addon; see [AddonBlockedAlert]. */
-    var blockedAddonSong by remember { mutableStateOf<app.fujitone.data.model.Song?>(null) }
-    /** An addon a download just went ahead without, and why; see [SourceRegistry.addonsLeftOutOfDownloads]. */
-    var addonLeftOutOfDownload by remember {
-        mutableStateOf<Pair<String, SourceRegistry.DownloadExclusion>?>(null)
-    }
     var editingPartyServer by remember { mutableStateOf(false) }
     var editingSignatureApi by remember { mutableStateOf(false) }
     var librarySortMenuOpen by remember { mutableStateOf(false) }
@@ -735,15 +706,12 @@ private fun BitChordApp(
     var showListenBrainzLogin by remember { mutableStateOf(false) }
     var showLastfmLogin by remember { mutableStateOf(false) }
     var showResonanceLogin by remember { mutableStateOf(false) }
-    var showWebDavEditor by remember { mutableStateOf(false) }
-    var showSmbEditor by remember { mutableStateOf(false) }
     // Discord Rich Presence: its own page under Account & integrations (a
     // route), its own full-screen sign-in, and one slot for whichever of its
     // alerts is open. The alerts live out here rather than on the page because
     // their scrim has to cover the tab bar and mini player, which are drawn
     // after it.
     var showDiscordLogin by remember { mutableStateOf(false) }
-    var showSpotifyLogin by remember { mutableStateOf(false) }
     var discordDialog by remember { mutableStateOf<DiscordDialog?>(null) }
     var songActions by remember { mutableStateOf<Song?>(null) }
     var showLyricsOffset by remember { mutableStateOf(false) }
@@ -823,7 +791,6 @@ private fun BitChordApp(
     // file on it, and for "New playlist" on Local Music's Playlists tab.
     var offlinePlaylistTarget by remember { mutableStateOf<Song?>(null) }
     var creatingOfflinePlaylist by remember { mutableStateOf(false) }
-    var showSpotifyImportDialog by remember { mutableStateOf(false) }
     // Which album or playlist the collection menu is open on, or null when it
     // is shut. One slot for every surface that can open it — the shelves on
     // three tabs, the search rows, the artist page's carousels, the release
@@ -923,7 +890,7 @@ private fun BitChordApp(
         val loaded = homeState as? UiState.Success
         if (loaded != null && (hideHomeVideos || hideRecents)) {
             var shelves = loaded.data
-            if (hideRecents) shelves = shelves.filterNot { it.title == YtMusicRepository.RECENT_TITLE }
+            if (hideRecents) shelves = shelves.filterNot { it.title == AppleRepository.RECENT_TITLE }
             if (hideHomeVideos) shelves = shelves.withoutVideos()
             UiState.Success(shelves)
         } else {
@@ -997,7 +964,7 @@ private fun BitChordApp(
         dismissPlayer()
         replayStory = null
         showReplayShare = false
-        webSession = null
+        signInRequested = false
         navigator.reset(AppRoute.Settings, AppRoute.ListenTogether)
         JamInviteLink.handled()
     }
@@ -1007,10 +974,6 @@ private fun BitChordApp(
         }
     }
     val account by viewModel.account.collectAsStateWithLifecycle()
-    val selectedChannelName by viewModel.selectedChannelName.collectAsStateWithLifecycle()
-    val googleAccounts by viewModel.googleAccounts.collectAsStateWithLifecycle()
-    val activeAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
-    val activeProfileId by viewModel.activeProfileId.collectAsStateWithLifecycle()
     val historyState by viewModel.history.collectAsStateWithLifecycle()
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     val lyricsSource by viewModel.lyricsSource.collectAsStateWithLifecycle()
@@ -1111,7 +1074,7 @@ private fun BitChordApp(
     }
     // Playlists imported without (or instead of) a YouTube Music account live
     // in the app's own store, and sit on the same shelf as the downloaded ones.
-    val localPlaylists by app.fujitone.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
+    val localPlaylists by app.fujitone.data.local.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
     val localPlaylistItems = localPlaylists.map { playlist ->
         ShelfItem(
             title = playlist.title,
@@ -1140,7 +1103,7 @@ private fun BitChordApp(
         val folder = LocalGroups.folderOf(open) ?: open
         if (openPage.songs !is UiState.Loading &&
             (folder == "local:downloads" || folder == CACHE_FOLDER_BROWSE_ID || Downloads.recordIdOf(open) != null ||
-                app.fujitone.data.spotify.LocalPlaylistStore.getPlaylist(open) != null)
+                app.fujitone.data.local.LocalPlaylistStore.getPlaylist(open) != null)
         ) {
             viewModel.reloadLocalDetail(open)
         }
@@ -1160,24 +1123,9 @@ private fun BitChordApp(
             viewModel.reloadLocalDetail(open!!)
         }
     }
-    LaunchedEffect(webdavUrl) {
-        if (topDetail?.browseId == app.fujitone.data.webdav.WebDavConfig.BROWSE_ID) {
-            viewModel.reloadLocalDetail(app.fujitone.data.webdav.WebDavConfig.BROWSE_ID)
-        }
-    }
-    LaunchedEffect(smbHost) {
-        if (topDetail?.browseId == app.fujitone.data.smb.SmbConfig.BROWSE_ID) {
-            viewModel.reloadLocalDetail(app.fujitone.data.smb.SmbConfig.BROWSE_ID)
-        }
-    }
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
     val queueUndo by QueueScreenUndo.notice.collectAsStateWithLifecycle()
-    // A music video's picture follows this controller's clock — see [MusicVideoEngine].
-    DisposableEffect(controller) {
-        MusicVideoEngine.attach(controller)
-        onDispose { MusicVideoEngine.attach(null) }
-    }
     // A resume in a party is performed on the instant the server schedules, not
     // when it was pressed, and nothing about the player moves in between — so
     // the transport spends that round trip drawn as though the tap never landed.
@@ -1451,30 +1399,6 @@ private fun BitChordApp(
 
     val scope = rememberCoroutineScope()
 
-    // Copies tracks to the WebDAV server, leaving the local files alone.
-    // A clash suspends the batch on WebDavUploads.conflict until the dialog
-    // above answers it, so this needs nothing more than the summary.
-    fun uploadToWebDav(songs: List<Song>) {
-        scope.launch {
-            val summary = app.fujitone.data.webdav.WebDavUploads.upload(context, songs)
-            if (summary.total > 0) {
-                showQueueNotice(
-                    context.getString(
-                        R.string.webdav_upload_summary,
-                        summary.uploaded,
-                        summary.skipped,
-                        summary.failed,
-                    ),
-                )
-            }
-            if (summary.uploaded > 0 &&
-                topDetail?.browseId == app.fujitone.data.webdav.WebDavConfig.BROWSE_ID
-            ) {
-                viewModel.reloadLocalDetail(app.fujitone.data.webdav.WebDavConfig.BROWSE_ID)
-            }
-        }
-    }
-
     /**
      * Resolve and apply the catalogue release without replacing the video row
      * up front. That makes the video's title/artwork visible immediately and
@@ -1500,7 +1424,7 @@ private fun BitChordApp(
         if (pauseWhileResolving) c.pause()
         try {
             TrackLog.d("Player", "audio switch requested for '${song.title}'", song.videoId)
-            val audio = runCatching { YtMusicRepository.resolveAudio(song) }.getOrNull()
+            val audio = runCatching { AppleRepository.resolveAudio(song) }.getOrNull()
             val stillCurrent = c.currentMediaItemIndex == index &&
                 c.currentMediaItem?.mediaId == song.videoId
 
@@ -1533,7 +1457,7 @@ private fun BitChordApp(
             )
             if (!holdUntilAligned ||
                 VersionAudioAligner.getCachedOffsetMs(song.videoId, target.videoId) != null ||
-                YtMusicRepository.versionTimeMap(song.videoId, target.videoId) != null
+                AppleRepository.versionTimeMap(song.videoId, target.videoId) != null
             ) {
                 optimisticVersionSong = target
             }
@@ -1574,7 +1498,7 @@ private fun BitChordApp(
         if (pauseWhileResolving) c.pause()
         try {
             TrackLog.d("Player", "video switch requested for '${song.title}'", song.videoId)
-            val video = runCatching { YtMusicRepository.resolveVideo(song) }.getOrNull()
+            val video = runCatching { AppleRepository.resolveVideo(song) }.getOrNull()
             val stillCurrent = c.currentMediaItemIndex == index &&
                 c.currentMediaItem?.mediaId == song.videoId
 
@@ -1606,7 +1530,7 @@ private fun BitChordApp(
             // make the switch look finished before it had begun.
             if (!holdUntilAligned ||
                 VersionAudioAligner.getCachedOffsetMs(song.videoId, target.videoId) != null ||
-                YtMusicRepository.versionTimeMap(song.videoId, target.videoId) != null
+                AppleRepository.versionTimeMap(song.videoId, target.videoId) != null
             ) {
                 optimisticVersionSong = target
             }
@@ -1964,7 +1888,7 @@ private fun BitChordApp(
      *
      * Searching for the name is what the user would do next anyway, and it is
      * what the app already does to find a video's catalogue release (see
-     * [YtMusicRepository.resolveAudio]). A search that finds nothing says so,
+     * [AppleRepository.resolveAudio]). A search that finds nothing says so,
      * which is at least an answer.
      */
     fun openByName(
@@ -1988,7 +1912,7 @@ private fun BitChordApp(
                 SearchFilter.ALBUMS
             }
             val query = listOfNotNull(name, subtitle).joinToString(" ")
-            val hit = YtMusicRepository.search(query, filter).getOrNull()
+            val hit = AppleRepository.search(query, filter).getOrNull()
                 ?.filterIsInstance<SearchResult.Browse>()
                 ?.firstOrNull()
                 ?.item
@@ -2099,7 +2023,7 @@ private fun BitChordApp(
         val session = controller ?: return@LaunchedEffect
         when (request) {
             is LinkRequest.Track -> {
-                val song = YtMusicRepository.trackLinks(request.videoId).getOrNull()
+                val song = AppleRepository.trackLinks(request.videoId).getOrNull()
                 if (song == null) {
                     Toast.makeText(
                         context,
@@ -2124,7 +2048,7 @@ private fun BitChordApp(
             }
             is LinkRequest.Search -> {
                 val songs = if (!request.play) null else {
-                    YtMusicRepository.search(request.query, SearchFilter.SONGS).getOrNull()
+                    AppleRepository.search(request.query, SearchFilter.SONGS).getOrNull()
                         ?.filterIsInstance<SearchResult.Track>()
                 }
                 val top = songs?.firstOrNull()?.song
@@ -2204,7 +2128,7 @@ private fun BitChordApp(
             Song(
                 videoId = videoId,
                 title = item.title,
-                artist = InnertubeParser.artistFromSubtitle(item.subtitle),
+                artist = artistFromSubtitle(item.subtitle),
                 thumbnailUrl = item.thumbnailUrl,
                 isVideo = item.isVideo,
             )
@@ -2433,15 +2357,6 @@ private fun BitChordApp(
                 songs.forEach { Downloads.enqueue(context, it, from?.title) }
                 if (from != null) Downloads.markRequested(from.id, songs.map { it.videoId })
             }
-            // Said once per addon and reason per session, and only for a batch
-            // that will reach the sources at all — a copy out of the song cache
-            // never asks them. Without it the addon was passed over in silence
-            // and the file simply arrived from JioSaavn or YouTube.
-            if (!songs.all { Downloads.servableFromCache(it.videoId) }) {
-                SourceRegistry.addonsLeftOutOfDownloads()
-                    .firstOrNull { (config, why) -> explainedDownloadExclusions.add("${config.id}:$why") }
-                    ?.let { (config, why) -> addonLeftOutOfDownload = config.displayName to why }
-            }
         }
         // Recorded for everything that was asked for, not just what still has to
         // be fetched: a release whose tracks are already on the device is still
@@ -2638,7 +2553,7 @@ private fun BitChordApp(
             return@LaunchedEffect
         }
         linksLoading = true
-        links = YtMusicRepository.trackLinks(current.videoId).getOrNull()
+        links = AppleRepository.trackLinks(current.videoId).getOrNull()
         linksLoading = false
     }
     val playerSong = player.song?.let { current ->
@@ -2670,8 +2585,8 @@ private fun BitChordApp(
     val nowPlaying: @Composable (Song) -> Unit = { song ->
         val effectiveSong = optimisticVersionSong?.takeIf {
             it.videoId == convertedAudioId || it.videoId == convertedVideoId || it.videoId == keepVideoId ||
-            it.videoId == YtMusicRepository.cachedAudioVersion(song.videoId)?.videoId ||
-            it.videoId == YtMusicRepository.cachedVideoVersion(song.videoId)?.videoId
+            it.videoId == AppleRepository.cachedAudioVersion(song.videoId)?.videoId ||
+            it.videoId == AppleRepository.cachedVideoVersion(song.videoId)?.videoId
         } ?: song
         val displayedSong = activeRadioSeed
             ?.takeIf { (videoId, _) -> effectiveSong.radioName == null && videoId == effectiveSong.videoId }
@@ -2921,7 +2836,7 @@ private fun BitChordApp(
                     )
                 } else {
                     scope.launch {
-                        val found = YtMusicRepository.findArtistPageId(name).getOrNull()
+                        val found = AppleRepository.findArtistPageId(name).getOrNull()
                         if (found != null) {
                             viewModel.openDetail(
                                 found,
@@ -3058,8 +2973,6 @@ private fun BitChordApp(
         BackHandler(enabled = showLastfmLogin) { showLastfmLogin = false }
         BackHandler(enabled = showResonanceLogin) { showResonanceLogin = false }
         BackHandler(enabled = discordDialog != null) { discordDialog = null }
-        BackHandler(enabled = editingSource != null) { editingSource = null }
-        BackHandler(enabled = choosingSourceQuality != null) { choosingSourceQuality = null }
         BackHandler(enabled = editingPartyServer) { editingPartyServer = false }
         BackHandler(enabled = editingSignatureApi) { editingSignatureApi = false }
 
@@ -3204,7 +3117,7 @@ private fun BitChordApp(
                                         onItemLongPress = onBrowseLongPress,
                                         // Only the Playlists shelf can grow one — see
                                         // [PlaylistShelf].
-                                        onNewPlaylist = if (shelf.title == YtMusicRepository.PLAYLISTS_SHELF) {
+                                        onNewPlaylist = if (shelf.title == AppleRepository.PLAYLISTS_SHELF) {
                                             { creatingPlaylist = true }
                                         } else {
                                             null
@@ -3246,21 +3159,6 @@ private fun BitChordApp(
                                     listState = replayListState,
                                     landingPage = replayLandingPage,
                                 )
-                            } else if (pageRoute == AppRoute.Spotify) {
-                                SpotifyLibraryScreen(
-                                    onOpenPlaylist = { playlist ->
-                                        viewModel.openDetail(
-                                            browseId = SPOTIFY_PAGE_PREFIX + playlist.id,
-                                            title = playlist.name,
-                                            subtitle = playlist.owner ?: context.getString(R.string.spotify),
-                                            thumbnailUrl = playlist.imageUrl,
-                                            type = BrowseType.PLAYLIST,
-                                        )
-                                    },
-                                    onOpenLogin = { showSpotifyLogin = true },
-                                    onOpenTokenSetup = { showSpotifyCanvasAuth = true },
-                                    contentPadding = listPadding,
-                                )
                             } else if (pageRoute == AppRoute.Discord) {
                                 DiscordScreen(
                                     song = player.song,
@@ -3274,14 +3172,13 @@ private fun BitChordApp(
                                 AccountAndScrobblingScreen(
                                     signedIn = signedIn,
                                     account = account,
-                                    channelName = selectedChannelName,
+                                    channelName = account?.name,
                                     onSignIn = {
                                         navigator.clear()
-                                        webSession = WebSessionMode.SIGN_IN
+                                        signInRequested = true
                                     },
                                     onSwitchChannel = {
-                                        viewModel.loadChannels()
-                                        showAccountSelector = true
+                                        // Account switching lands with the Apple account screen (Faz 5).
                                     },
                                     onSignOut = { viewModel.signOut() },
                                     onOpenListenBrainzLogin = { showListenBrainzLogin = true },
@@ -3290,16 +3187,6 @@ private fun BitChordApp(
                                     onOpenDiscord = { navigator.push(AppRoute.Discord) },
                                     onOpenSpotify = { navigator.push(AppRoute.Spotify) },
                                     contentPadding = listPadding,
-                                )
-                            } else if (pageRoute == AppRoute.Sources) {
-                                SourcesScreen(
-                                    contentPadding = listPadding,
-                                    onEditSource = { editingSource = it },
-                                    onChooseSourceQuality = { choosingSourceQuality = it },
-                                    onEditSourceProxy = { editingSourceProxy = it },
-                                    onEditWebDav = { showWebDavEditor = true },
-                                    onEditSmb = { showSmbEditor = true },
-                                    onConfirmJioSaavn = { confirmJioSaavn = true },
                                 )
                             } else if (pageRoute == AppRoute.Downloads) {
                                 DownloadManagerPage(
@@ -3335,7 +3222,7 @@ private fun BitChordApp(
                                     },
                                     onSignIn = {
                                         navigator.clear()
-                                        webSession = WebSessionMode.SIGN_IN
+                                        signInRequested = true
                                     },
                                     contentPadding = listPadding,
                                     onEditServer = { editingPartyServer = true },
@@ -3369,7 +3256,7 @@ private fun BitChordApp(
                                     account = account,
                                     onSignIn = {
                                         navigator.clear()
-                                        webSession = WebSessionMode.SIGN_IN
+                                        signInRequested = true
                                     },
                                     onSignOut = { viewModel.signOut() },
                                     onAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
@@ -3445,13 +3332,7 @@ private fun BitChordApp(
                                         } else {
                                             null
                                         },
-                                        onUpload = if (isDownloads &&
-                                            app.fujitone.data.webdav.WebDavConfig.isConfigured(webdavUrl)
-                                        ) {
-                                            { selected -> uploadToWebDav(selected) }
-                                        } else {
-                                            null
-                                        },
+                                        onUpload = null,
                                         onDownload = if (isCache) downloadFromCache else null,
                                         onRemoveFromCache = if (isCache) removeFromCache else null,
                                         tabs = if (isDevice) LocalFolderTab.DEVICE else LocalFolderTab.BASIC,
@@ -3647,7 +3528,7 @@ private fun BitChordApp(
                                     isPlaying = player.isPlaying,
                                     title = stringResource(R.string.listen_now),
                                     signedIn = signedIn,
-                                    onSignIn = { webSession = WebSessionMode.SIGN_IN },
+                                    onSignIn = { signInRequested = true },
                                     onItemClick = { item, shelfTitle ->
                                         val song = shelfSong(item)
                                         // Hoisted because ShelfItem lives in :shared, and
@@ -3721,7 +3602,7 @@ private fun BitChordApp(
                                                     Song(
                                                         videoId = videoId,
                                                         title = item.title,
-                                                        artist = InnertubeParser.artistFromSubtitle(item.subtitle),
+                                                        artist = artistFromSubtitle(item.subtitle),
                                                         thumbnailUrl = item.thumbnailUrl,
                                                         isVideo = item.isVideo,
                                                     ),
@@ -3902,11 +3783,8 @@ private fun BitChordApp(
                                     libraryResults = libraryResults,
                                     searchingAddons = searchSource == SearchSource.ADDONS,
                                     addonResults = addonResults,
-                                    isBlocked = { song ->
-                                        val configId = SourceRegistry.parseTrackKey(song.videoId)?.first
-                                        !SourceRegistry.permitsForPlayback(configId, addonCeiling)
-                                    },
-                                    onBlockedSongClick = { song -> blockedAddonSong = song },
+                                    isBlocked = { false },
+                                    onBlockedSongClick = {},
                                     addonHistory =viewModel.addonSearchHistory.collectAsStateWithLifecycle().value,
                                     onAddonHistoryClick = { term ->
                                         viewModel.onQueryChange(term)
@@ -3955,7 +3833,7 @@ private fun BitChordApp(
                                     },
                                     onItemLongPress = onShelfLongPress,
                                     onRetry = viewModel::loadMixes,
-                                    onSignIn = { webSession = WebSessionMode.SIGN_IN },
+                                    onSignIn = { signInRequested = true },
                                     refreshing = MainViewModel.Feed.MIXES in refreshing,
                                     onRefresh = { viewModel.refresh(MainViewModel.Feed.MIXES) },
                                     pullState = mixesPull,
@@ -3972,7 +3850,7 @@ private fun BitChordApp(
                                     // does nothing; see [onBrowseLongPress].
                                     onShelfItemLongPress = onBrowseLongPress,
                                     onNewPlaylist = { creatingPlaylist = true },
-                                    onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
+                                    onImportSpotifyPlaylist = {},
                                     onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
                                     replay = {
                                         LibraryReplayEntry(
@@ -3986,7 +3864,7 @@ private fun BitChordApp(
                                             },
                                         )
                                     },
-                                    onSignIn = { webSession = WebSessionMode.SIGN_IN },
+                                    onSignIn = { signInRequested = true },
                                     onRetry = viewModel::loadLibrary,
                                     refreshing = MainViewModel.Feed.LIBRARY in refreshing,
                                     onRefresh = { viewModel.refresh(MainViewModel.Feed.LIBRARY) },
@@ -4411,12 +4289,9 @@ private fun BitChordApp(
                                 if (!isReleaseDetail) TopBarAccountButton(
                                     account = account,
                                     onClick = {
-                                        if (signedIn) {
-                                            viewModel.loadChannels()
-                                            showAccountSelector = true
-                                        } else navigator.push(AppRoute.Settings)
+                                        showAccountSelector = true
                                     },
-                                    onSwipeProfile = { forward -> viewModel.stepProfile(forward) },
+                                    onSwipeProfile = { false },
                                 )
                             }
                         },
@@ -4608,7 +4483,7 @@ private fun BitChordApp(
             LaunchedEffect(heldSong.videoId, needsLinks) {
                 if (!needsLinks) return@LaunchedEffect
                 menuLinksLoading = true
-                menuLinks = YtMusicRepository.trackLinks(heldSong.videoId).getOrNull()
+                menuLinks = AppleRepository.trackLinks(heldSong.videoId).getOrNull()
                 menuLinksLoading = false
             }
             val song = menuLinks?.takeIf { needsLinks && it.videoId == heldSong.videoId }?.let { extra ->
@@ -4660,13 +4535,13 @@ private fun BitChordApp(
             // becoming current, not the one about to be left.
             val versionEffectiveSong = optimisticVersionSong?.takeIf {
                 it.videoId == convertedAudioId || it.videoId == convertedVideoId || it.videoId == keepVideoId ||
-                    it.videoId == YtMusicRepository.cachedAudioVersion(song.videoId)?.videoId ||
-                    it.videoId == YtMusicRepository.cachedVideoVersion(song.videoId)?.videoId
+                    it.videoId == AppleRepository.cachedAudioVersion(song.videoId)?.videoId ||
+                    it.videoId == AppleRepository.cachedVideoVersion(song.videoId)?.videoId
             } ?: song
             fun versionAlignmentPending(targetId: String): Boolean =
                 AppSettings.smartVersionAlignment.value &&
                     VersionAudioAligner.getCachedOffsetMs(song.videoId, targetId) == null &&
-                    YtMusicRepository.versionTimeMap(song.videoId, targetId) == null
+                    AppleRepository.versionTimeMap(song.videoId, targetId) == null
             val menuIsAudioVersion = if (optimisticVersionSong != null) {
                 !optimisticVersionSong!!.isVideo
             } else {
@@ -4714,8 +4589,8 @@ private fun BitChordApp(
                             c.swapToVersion(originalAudio)
                         }
                         versionEffectiveSong.isVideo || song.isVideo -> {
-                            val cached = YtMusicRepository.cachedAudioVersion(song.videoId)
-                                ?: YtMusicRepository.cachedAudioVersion(versionEffectiveSong.videoId)
+                            val cached = AppleRepository.cachedAudioVersion(song.videoId)
+                                ?: AppleRepository.cachedAudioVersion(versionEffectiveSong.videoId)
                             if (cached != null && cached.videoId != song.videoId &&
                                 !versionAlignmentPending(cached.videoId)
                             ) {
@@ -4732,8 +4607,8 @@ private fun BitChordApp(
                             scope.launch { switchToMusicOnly(song, pauseWhileResolving = false) }
                         }
                         else -> {
-                            val cached = YtMusicRepository.cachedVideoVersion(song.videoId)
-                                ?: YtMusicRepository.cachedVideoVersion(versionEffectiveSong.videoId)
+                            val cached = AppleRepository.cachedVideoVersion(song.videoId)
+                                ?: AppleRepository.cachedVideoVersion(versionEffectiveSong.videoId)
                             if (cached != null && cached.videoId != song.videoId &&
                                 !versionAlignmentPending(cached.videoId)
                             ) {
@@ -4792,20 +4667,6 @@ private fun BitChordApp(
                         downloadSong(song)
                     }
                 },
-                // The other direction: a device file going up to the
-                // server. Closed first, unlike a download — progress and
-                // the summary notice live outside the sheet.
-                onUploadToWebDav =
-                    if (app.fujitone.data.webdav.WebDavConfig.isConfigured(webdavUrl) &&
-                        app.fujitone.data.webdav.WebDavUploads.isUploadable(song)
-                    ) {
-                        {
-                            songActions = null
-                            uploadToWebDav(listOf(song))
-                        }
-                    } else {
-                        null
-                    },
                 // The sheet stays up for a rating: it shows the new state
                 // in place, and people often thumb a song and then queue it.
                 onToggleLike = { toggleLikeOf(song) },
@@ -4848,7 +4709,7 @@ private fun BitChordApp(
                     ?.let { id ->
                         {
                             songActions = null
-                            app.fujitone.data.spotify.LocalPlaylistStore.removeSong(id, song)
+                            app.fujitone.data.local.LocalPlaylistStore.removeSong(id, song)
                             viewModel.reloadLocalDetail(id)
                         }
                     },
@@ -5467,34 +5328,6 @@ private fun BitChordApp(
             )
         }
 
-        if (showSpotifyImportDialog) {
-            BackHandler { showSpotifyImportDialog = false }
-            SpotifyImportAlert(
-                hazeState = hazeState,
-                signedIn = signedIn,
-                onImported = { title, privacy, songs ->
-                    viewModel.createPlaylistWithVideoIds(
-                        title,
-                        privacy,
-                        songs.map { it.videoId },
-                        songs,
-                    ) { browseId, pTitle, savedLocally ->
-                        showQueueNotice(
-                            context.getString(
-                                if (savedLocally && signedIn) R.string.spotify_import_local_fallback
-                                else R.string.spotify_import_done,
-                                pTitle,
-                            ),
-                        )
-                        browseId?.let { id ->
-                            viewModel.openDetail(id, pTitle, "${songs.size} songs", songs.firstOrNull()?.thumbnailUrl)
-                        }
-                    }
-                },
-                onDismiss = { showSpotifyImportDialog = false },
-            )
-        }
-
         // ---- Album / playlist actions ----
         // Opened by holding a card on any tab, or from the release page's own
         // overflow. What a track's long-press menu is to one song, this is to
@@ -5682,7 +5515,7 @@ private fun BitChordApp(
                 } ?: importEditable?.let { p ->
                     { name: String ->
                         browseActions = null
-                        app.fujitone.data.spotify.LocalPlaylistStore.renamePlaylist(p.browseId, name.trim())
+                        app.fujitone.data.local.LocalPlaylistStore.renamePlaylist(p.browseId, name.trim())
                         viewModel.retitleDetail(p.browseId, name.trim())
                     }
                 },
@@ -5729,7 +5562,7 @@ private fun BitChordApp(
                     {
                         browseActions = null
                         if (detail?.browseId == p.browseId) viewModel.closeDetail()
-                        app.fujitone.data.spotify.LocalPlaylistStore.deletePlaylist(p.browseId)
+                        app.fujitone.data.local.LocalPlaylistStore.deletePlaylist(p.browseId)
                     }
                 },
                 onDeleteDownload = target.downloadId?.let { id ->
@@ -5810,101 +5643,9 @@ private fun BitChordApp(
                     ListenTogether.nickname().ifBlank { account?.name.orEmpty() }
                 },
                 onNameChosen = ListenTogether::setNickname,
-                onSignIn = { webSession = WebSessionMode.SIGN_IN },
+                onSignIn = { signInRequested = true },
                 onFinish = AppSettings::setOnboardingComplete,
             )
-        }
-
-        // ---- Google sign-in (full screen WebView) ----
-        webSession?.let { mode ->
-            BackHandler { webSession = null }
-            // Raised by "Use this channel", read by the browser as "take the
-            // session from the page as it now stands". A counter rather than a
-            // flag so a second tap, after a failed first one, is still a new
-            // request rather than a value that was already true.
-            var captureRequest by remember(mode) { mutableIntStateOf(0) }
-            var captureFailed by remember(mode) { mutableStateOf(false) }
-            var pageReady by remember(mode) { mutableStateOf(false) }
-            var confirmingProfile by remember(mode) { mutableStateOf(false) }
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = { webSession = null }) {
-                            Icon(
-                                Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.close),
-                                tint = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = when (mode) {
-                                    WebSessionMode.SIGN_IN -> stringResource(R.string.sign_in_youtube_music)
-                                    WebSessionMode.SWITCH_CHANNEL -> stringResource(R.string.choose_profile)
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                            if (pageReady) {
-                                Text(
-                                    text = if (captureFailed) {
-                                         stringResource(R.string.profile_unavailable)
-                                     } else {
-                                         stringResource(R.string.switch_profile_hint)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                )
-                            }
-                        }
-                        if (pageReady) {
-                            TextButton(onClick = {
-                                captureFailed = false
-                                confirmingProfile = true
-                                captureRequest++
-                            }, enabled = !confirmingProfile) {
-                                Text(
-                                    if (confirmingProfile) stringResource(R.string.checking)
-                                    else stringResource(R.string.use_this_profile),
-                                )
-                            }
-                        }
-                    }
-                    YtMusicLoginScreen(
-                        mode = mode,
-                        initialCookie = if (mode == WebSessionMode.SWITCH_CHANNEL) {
-                            googleAccounts.firstOrNull { it.accountId == activeAccountId }?.cookie
-                        } else null,
-                        captureRequest = captureRequest,
-                        onPageReady = { pageReady = it },
-                        onCaptureUnavailable = {
-                            confirmingProfile = false
-                            captureFailed = true
-                        },
-                        onCaptured = { session ->
-                            viewModel.onWebSession(session, mode) { accepted ->
-                                confirmingProfile = false
-                                if (accepted) {
-                                    webSession = null
-                                    if (mode == WebSessionMode.SIGN_IN) {
-                                        navigator.clear()
-                                        selectedTab = TAB_LIBRARY
-                                    }
-                                } else {
-                                    captureFailed = true
-                                }
-                            }
-                        },
-                    )
-                }
-            }
         }
 
         // ---- Update available (once per launch; held until the welcome is done) ----
@@ -5988,30 +5729,6 @@ private fun BitChordApp(
             )
         }
 
-        if (showAccountSelector) {
-            BackHandler { showAccountSelector = false }
-            AccountProfileSelector(
-                accounts = googleAccounts,
-                activeAccountId = activeAccountId,
-                activeProfileId = activeProfileId,
-                hazeState = hazeState,
-                onSelect = { selected, profile -> viewModel.selectProfile(selected.accountId, profile.profileId) },
-                onAddAccount = {
-                    showAccountSelector = false
-                    webSession = WebSessionMode.SIGN_IN
-                },
-                onRemoveAccount = { selected ->
-                    viewModel.removeAccount(selected.accountId)
-                    showAccountSelector = false
-                },
-                onOpenSettings = {
-                    showAccountSelector = false
-                    navigator.push(AppRoute.Settings)
-                },
-                onDismiss = { showAccountSelector = false },
-            )
-        }
-
         if (showAppLanguage) {
             BackHandler { showAppLanguage = false }
             AppLanguageDialog(
@@ -6053,128 +5770,6 @@ private fun BitChordApp(
             LastfmSignInHost(hazeState = hazeState, onClose = { showLastfmLogin = false })
         }
 
-        if (showWebDavEditor) {
-            BackHandler { showWebDavEditor = false }
-            ServerEditorHost(
-                hazeState = hazeState,
-                title = stringResource(R.string.webdav),
-                description = stringResource(R.string.webdav_description),
-                fields = listOf(
-                    FieldConfig(
-                        initial = AppSettings.webdavUrl.value,
-                        placeholder = stringResource(R.string.webdav_server_url_hint),
-                        keyboardType = KeyboardType.Uri,
-                    ),
-                    FieldConfig(
-                        initial = AppSettings.webdavUsername.value,
-                        placeholder = stringResource(R.string.username),
-                    ),
-                    FieldConfig(
-                        initial = AppSettings.webdavPassword.value,
-                        placeholder = stringResource(R.string.password),
-                        keyboardType = KeyboardType.Password,
-                        isPassword = true,
-                    ),
-                ),
-                canSubmit = { it[0].isNotBlank() },
-                testFailedRes = R.string.webdav_test_failed,
-                onTest = { (url, username, password) ->
-                    app.fujitone.data.webdav.WebDavRepository.testConnection(
-                        url.trim(),
-                        username.trim(),
-                        password,
-                    )
-                },
-                onSave = { (url, username, password) ->
-                    AppSettings.setWebDavUrl(url.trim())
-                    AppSettings.setWebDavUsername(username.trim())
-                    AppSettings.setWebDavPassword(password)
-                    showWebDavEditor = false
-                },
-                onDismiss = { showWebDavEditor = false },
-            )
-        }
-
-        if (showSmbEditor) {
-            BackHandler { showSmbEditor = false }
-            ServerEditorHost(
-                hazeState = hazeState,
-                title = stringResource(R.string.smb),
-                description = stringResource(R.string.smb_description),
-                fields = listOf(
-                    FieldConfig(
-                        initial = AppSettings.smbHost.value,
-                        placeholder = stringResource(R.string.smb_server_hint),
-                        keyboardType = KeyboardType.Uri,
-                    ),
-                    FieldConfig(
-                        initial = AppSettings.smbShare.value,
-                        placeholder = stringResource(R.string.smb_share_hint),
-                    ),
-                    FieldConfig(
-                        initial = AppSettings.smbBasePath.value,
-                        placeholder = stringResource(R.string.smb_folder_hint),
-                    ),
-                    FieldConfig(
-                        initial = AppSettings.smbUsername.value,
-                        placeholder = stringResource(R.string.username),
-                    ),
-                    FieldConfig(
-                        initial = AppSettings.smbPassword.value,
-                        placeholder = stringResource(R.string.password),
-                        keyboardType = KeyboardType.Password,
-                        isPassword = true,
-                    ),
-                ),
-                canSubmit = { it[0].isNotBlank() && it[1].isNotBlank() },
-                testFailedRes = R.string.smb_test_failed,
-                onTest = { (host, share, folder, username, password) ->
-                    app.fujitone.data.smb.SmbRepository.testConnection(
-                        host.trim(),
-                        share.trim(),
-                        folder.trim(),
-                        username.trim(),
-                        password,
-                    )
-                },
-                onSave = { (host, share, folder, username, password) ->
-                    AppSettings.setSmbHost(host.trim())
-                    AppSettings.setSmbShare(share.trim())
-                    AppSettings.setSmbBasePath(folder.trim())
-                    AppSettings.setSmbUsername(username.trim())
-                    AppSettings.setSmbPassword(password)
-                    showSmbEditor = false
-                },
-                onDismiss = { showSmbEditor = false },
-            )
-        }
-
-        // A clash mid-upload, answered here so the scrim covers the tab bar
-        // and mini player like every other alert. Backing out is a skip —
-        // leaving the batch suspended on a dismissed dialog would hang the
-        // upload with no way to reach the question again.
-        val uploadConflict by app.fujitone.data.webdav.WebDavUploads.conflict.collectAsStateWithLifecycle()
-        uploadConflict?.let { req ->
-            var applyToAll by remember(req) { mutableStateOf(false) }
-            val answer: (app.fujitone.data.webdav.WebDavUploads.Choice) -> Unit = { choice ->
-                req.answer.complete(
-                    app.fujitone.data.webdav.WebDavUploads.Resolution(choice, applyToAll),
-                )
-            }
-            BackHandler { answer(app.fujitone.data.webdav.WebDavUploads.Choice.SKIP) }
-            WebDavConflictAlert(
-                hazeState = hazeState,
-                fileName = req.fileName,
-                showApplyToAll = req.remaining > 0,
-                applyToAll = applyToAll,
-                onApplyToAllChange = { applyToAll = it },
-                onOverwrite = { answer(app.fujitone.data.webdav.WebDavUploads.Choice.OVERWRITE) },
-                onKeepBoth = { answer(app.fujitone.data.webdav.WebDavUploads.Choice.KEEP_BOTH) },
-                onSkip = { answer(app.fujitone.data.webdav.WebDavUploads.Choice.SKIP) },
-                onDismiss = { answer(app.fujitone.data.webdav.WebDavUploads.Choice.SKIP) },
-            )
-        }
-
         // ---- Discord sign-in (full screen WebView) ----
         if (showDiscordLogin) {
             BackHandler { showDiscordLogin = false }
@@ -6204,44 +5799,6 @@ private fun BitChordApp(
                         onTokenCaptured = { token ->
                             AppSettings.setDiscordToken(token)
                             showDiscordLogin = false
-                        },
-                    )
-                }
-            }
-        }
-
-        // ---- Spotify sign-in (full screen WebView) ----
-        // Out here with Discord's rather than on the Spotify page itself: see
-        // SpotifyLoginScreen for what the blurred content tree does to a WebView.
-        if (showSpotifyLogin) {
-            BackHandler { showSpotifyLogin = false }
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = { showSpotifyLogin = false }) {
-                            Icon(
-                                Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.close),
-                                tint = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-                        Text(
-                            stringResource(R.string.spotify_sign_in),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                    }
-                    SpotifyLoginScreen(
-                        modifier = Modifier.navigationBarsPadding(),
-                        onConnected = { token ->
-                            AppSettings.setSpotifySpdcToken(token)
-                            showSpotifyLogin = false
                         },
                     )
                 }
@@ -6280,53 +5837,10 @@ private fun BitChordApp(
             )
         }
 
-        editingSource?.let { config ->
-            SourceEditorAlert(
-                hazeState = hazeState,
-                config = config,
-                onDismiss = { editingSource = null },
-                onSaved = { editingSource = null },
-                onDelete = {
-                    SourceRegistry.remove(config.id)
-                    editingSource = null
-                },
-                scope = scope,
-            )
-        }
-
         if (showProxyEditor) {
             GlobalProxyEditorAlert(
                 hazeState = hazeState,
                 onDismiss = { showProxyEditor = false },
-            )
-        }
-
-        editingSourceProxy?.let { config ->
-            SourceProxyEditorAlert(
-                hazeState = hazeState,
-                config = config,
-                onDismiss = { editingSourceProxy = null },
-                onSaved = { editingSourceProxy = null },
-            )
-        }
-
-        choosingSourceQuality?.let { config ->
-            ChoiceAlert(
-                hazeState = hazeState,
-                title = stringResource(R.string.audio_quality),
-                message = null,
-                options = config.qualityOptions,
-                selected = config.activeQuality,
-                label = { it?.label.orEmpty() },
-                onSelect = { option ->
-                    // Off the stored config, not the one this list opened with:
-                    // a probe may have refreshed it since.
-                    SourceRegistry.config(config.id)?.let {
-                        SourceRegistry.update(it.copy(pickedQuality = option?.value))
-                    }
-                    choosingSourceQuality = null
-                },
-                onDismiss = { choosingSourceQuality = null },
             )
         }
 
@@ -6342,22 +5856,6 @@ private fun BitChordApp(
                 confirmLabel = stringResource(R.string.connect_pair_accept),
                 onConfirm = app.fujitone.connect.LanConnect::acceptPairing,
                 onDismiss = app.fujitone.connect.LanConnect::declinePairing,
-            )
-        }
-
-        if (confirmJioSaavn) {
-            ConfirmationAlert(
-                hazeState = hazeState,
-                title = stringResource(R.string.enable_jiosaavn),
-                description = stringResource(R.string.jiosaavn_mismatch_warning),
-                confirmLabel = stringResource(R.string.enable_anyway),
-                onConfirm = {
-                    SourceRegistry.configs.value
-                        .firstOrNull { it.kind == SourceKind.JIOSAAVN }
-                        ?.let { SourceRegistry.setEnabled(it.id, true) }
-                    confirmJioSaavn = false
-                },
-                onDismiss = { confirmJioSaavn = false },
             )
         }
 
@@ -6400,40 +5898,9 @@ private fun BitChordApp(
         // Over the page and its frosted bars, under nothing but the alerts.
         DacVolumeHud(hazeState)
 
-        blockedAddonSong?.let { song ->
-            AddonBlockedAlert(
-                hazeState = hazeState,
-                song = song,
-                onDismiss = { blockedAddonSong = null },
-            )
-        }
-
-        addonLeftOutOfDownload?.let { (addon, why) ->
-            InfoAlert(
-                hazeState = hazeState,
-                title = stringResource(R.string.download_addon_left_out_title, addon),
-                description = when (why) {
-                    SourceRegistry.DownloadExclusion.DOWNLOADS_NOT_ALLOWED ->
-                        stringResource(R.string.download_addon_not_allowed, addon)
-                    SourceRegistry.DownloadExclusion.NEEDS_LOSSLESS_OUTPUT ->
-                        stringResource(R.string.download_addon_needs_lossless_output, addon)
-                },
-                onDismiss = { addonLeftOutOfDownload = null },
-                // A download can be asked for from the player or from either
-                // menu, and each is a window of its own over this one. Drawn
-                // here, the alert opened behind whichever it was.
-                inOwnWindow = playerRaised || songActions != null || browseActions != null,
-            )
-        }
-
     }
 }
 
-/**
- * The addon exclusions already explained this session, as `configId:reason` —
- * see [SourceRegistry.addonsLeftOutOfDownloads]. Process-wide rather than
- * remembered by the composition, so turning the phone doesn't say it again.
- */
 private val explainedDownloadExclusions = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
 /** UIKit's sheet curve: leaves at once, settles long — a sheet let go of, not pushed. */
@@ -6665,15 +6132,8 @@ private fun String?.isDeviceFolder(): Boolean =
  * the origin its cache entry was tagged with, and keeps the revert on offer
  * only when the entry has none.
  */
-private fun playingYouTubesOwn(videoId: String, controller: MediaController?): Boolean {
-    val item = controller?.currentMediaItem?.takeIf { it.mediaId == videoId } ?: return false
-    val uri = item.localConfiguration?.uri
-    return QualityUpgrade.isKnownToBePlayingYouTubesOwn(
-        videoId,
-        uri?.let(QualityUpgrade::cacheTag),
-        uri?.let(AudioCache::originOf),
-    )
-}
+@Suppress("UNUSED_PARAMETER")
+private fun playingYouTubesOwn(videoId: String, controller: MediaController?): Boolean = false
 
 /** `M:SS`/`H:MM:SS`, the same shape [String?.durationMillis] parses back. */
 private fun formatDurationText(ms: Long): String {
@@ -7030,7 +6490,7 @@ private fun homeSectionsFor(
         shelves.firstOrNull { shelf -> isSpeedDialSource(shelf.title) && shelf.items.isNotEmpty() }
     }
     shelves.forEachIndexed { index, shelf ->
-        val key = HomeLayout.keyForShelf(shelf.title, YtMusicRepository.RECENT_TITLE)
+        val key = HomeLayout.keyForShelf(shelf.title, AppleRepository.RECENT_TITLE)
         val title = when {
             key == HomeLayout.RECENTS -> recentsTitle
             shelf === speedDialShelf -> speedDialTitle
@@ -7045,3 +6505,23 @@ private fun homeSectionsFor(
         add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
     }
 }.distinctBy { it.key }
+
+
+private val SUBTITLE_TYPE_WORDS = setOf(
+    "song", "video", "album", "single", "ep", "artist",
+    "playlist", "podcast", "episode",
+)
+private val SUBTITLE_TALLY = Regex(
+    """[\d.,]+\s*[KMB]?\s+(plays|views|likes|songs|tracks|subscribers|""" +
+        """hours?|minutes?|seconds?)\b.*""",
+    RegexOption.IGNORE_CASE,
+)
+private val SUBTITLE_DURATION = Regex("""\d+:\d{2}""")
+
+/** The credit part of a shelf card's "Song • Artist" subtitle. */
+internal fun artistFromSubtitle(subtitle: String): String {
+    val parts = subtitle.split(" • ").map(String::trim).filter { it.isNotBlank() }
+    return parts.firstOrNull {
+        it.lowercase() !in SUBTITLE_TYPE_WORDS && !it.matches(SUBTITLE_TALLY) && !it.matches(SUBTITLE_DURATION)
+    } ?: subtitle
+}

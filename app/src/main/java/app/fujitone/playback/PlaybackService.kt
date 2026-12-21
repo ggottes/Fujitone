@@ -109,8 +109,9 @@ import app.fujitone.R
 import app.fujitone.data.LocalMediaRepository
 import app.fujitone.data.OfflinePlaylists
 import app.fujitone.data.canvas.CanvasRepository
-import app.fujitone.data.innertube.InnertubeParser
-import app.fujitone.data.YtMusicRepository
+import app.fujitone.artistFromSubtitle
+import app.fujitone.data.AppleRepository
+import app.fujitone.data.StreamFormat
 import app.fujitone.data.lyrics.EmbeddedLyrics
 import app.fujitone.data.lyrics.LyricLine
 import app.fujitone.data.lyrics.LyricsRepository
@@ -125,7 +126,6 @@ import app.fujitone.data.model.BrowseType
 import app.fujitone.data.model.ShelfItem
 import app.fujitone.data.model.artworkAt
 import app.fujitone.data.model.QueueTier
-import app.fujitone.data.sources.SourceRegistry
 import app.fujitone.download.Downloads
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
@@ -137,15 +137,11 @@ import app.fujitone.data.NerdStats
 import app.fujitone.data.TrackLog
 import app.fujitone.data.discord.DiscordRPC
 import app.fujitone.data.discord.discordAudioQualityLine
-import app.fujitone.data.innertube.PlaybackTracker
 import app.fujitone.data.stats.ListeningRecorder
-import app.fujitone.data.innertube.PlayerClient
-import app.fujitone.data.innertube.StreamResolver
 import app.fujitone.data.model.LikeStatus
 import app.fujitone.data.model.Song
 import app.fujitone.data.model.usesDeviceLikes
 import app.fujitone.data.model.isUnresolvedSpotify
-import app.fujitone.data.remote.RemoteArtworkStore
 import app.fujitone.data.scrobbling.LastFM
 import app.fujitone.data.scrobbling.ListenBrainzManager
 import app.fujitone.data.scrobbling.ResonanceManager
@@ -154,14 +150,8 @@ import app.fujitone.data.scrobbling.ScrobbleManager
 import app.fujitone.data.settings.AppSettings
 import app.fujitone.data.settings.AudioQuality
 import app.fujitone.data.settings.BitPerfectMode
-import app.fujitone.data.settings.permits
 import app.fujitone.data.settings.EqualizerMode
 import app.fujitone.data.settings.OutputPcmMode
-import app.fujitone.data.sources.SourceKind
-import app.fujitone.data.sources.SourceResolver
-import app.fujitone.data.sources.SourceStream
-import app.fujitone.data.sources.StreamFormat
-import app.fujitone.data.sources.TrackMatcher
 import app.fujitone.playback.smart.AutomixAnalysisSource
 import app.fujitone.playback.smart.VersionAudioAligner
 import app.fujitone.ui.player.KaraokeStatus
@@ -360,7 +350,7 @@ class PlaybackService : MediaLibraryService() {
     private val songCache = ConcurrentHashMap<String, Song>()
 
     /**
-     * [YtMusicRepository.home] cached briefly for Android Auto's browse tree.
+     * [AppleRepository.home] cached briefly for Android Auto's browse tree.
      *
      * Recents and Quick Picks each read the same home feed, and Auto re-runs
      * `onGetChildren` every time either folder is opened — including just
@@ -371,7 +361,7 @@ class PlaybackService : MediaLibraryService() {
      * never has to wait this long for it.
      */
     /**
-     * [YtMusicRepository.recents] cached for Android Auto's browse tree.
+     * [AppleRepository.recents] cached for Android Auto's browse tree.
      */
     private var cachedRecents: Pair<Long, List<Song>>? = null
     private var cachedRecentsCookie: String? = null
@@ -379,35 +369,10 @@ class PlaybackService : MediaLibraryService() {
     private val RECENTS_CACHE_TTL_MS = 30_000L
 
     /** Null when the fetch failed or timed out, which the car must not show as "no songs". */
-    private suspend fun cachedRecentsSongs(): List<Song>? = recentsMutex.withLock {
-        val cookie = app.fujitone.data.innertube.Innertube.identity
-        cachedRecents?.let { (at, songs) ->
-            if (SystemClock.elapsedRealtime() - at < RECENTS_CACHE_TTL_MS && songs.isNotEmpty() &&
-                cachedRecentsCookie == cookie
-            ) return songs
-        }
-        val songs = try {
-            withTimeoutOrNull(4000L) {
-                // history(), not recents(): recents() turns a failed fetch into an
-                // empty success, which read as "nothing played" on weak car data.
-                // The tab is signed-in only, which is all recents() adds.
-                YtMusicRepository.history().getOrNull()
-            }
-        } catch (_: Exception) {
-            null
-        }
-        // Fetched for an account that's no longer signed in: neither kept nor shown.
-        if (cookie != app.fujitone.data.innertube.Innertube.identity) return null
-        if (!songs.isNullOrEmpty()) {
-            cachedRecents = SystemClock.elapsedRealtime() to songs
-            cachedRecentsCookie = cookie
-            songs.forEach { songCache[it.videoId] = it }
-        }
-        songs
-    }
+    private suspend fun cachedRecentsSongs(): List<Song>? = null
 
     /**
-     * [YtMusicRepository.quickPicks] cached for Android Auto's browse tree.
+     * [AppleRepository.quickPicks] cached for Android Auto's browse tree.
      * Excludes listening history songs to guarantee strictly unique data.
      */
     private var cachedQuickPicks: Pair<Long, List<Song>>? = null
@@ -417,48 +382,14 @@ class PlaybackService : MediaLibraryService() {
     @Volatile private var quickPicksFailedAt = Long.MIN_VALUE / 2
 
     /** Null when the fetch failed or timed out, as with [cachedRecentsSongs]. */
-    private suspend fun cachedQuickPicksSongs(): List<Song>? = quickPicksMutex.withLock {
-        val cookie = app.fujitone.data.innertube.Innertube.identity
-        cachedQuickPicks?.let { (at, songs) ->
-            if (SystemClock.elapsedRealtime() - at < QUICK_PICKS_CACHE_TTL_MS && songs.isNotEmpty() &&
-                cachedQuickPicksCookie == cookie
-            ) return songs
-        }
-        // The root's prewarm and the tab's own open would otherwise each wait out
-        // a full timeout on a dead connection before the downloads fallback shows.
-        if (SystemClock.elapsedRealtime() - quickPicksFailedAt < FAILURE_MEMO_MS) return null
-        val recentsIds = snapshotRecents().mapTo(HashSet()) { it.videoId }
-        val songs = try {
-            withTimeoutOrNull(4000L) {
-                // The FEmusic_home page the root's prewarm has just fetched, rather than a second
-                // copy; without one, quickPicks fetches it. Inside the timeout, so a dead
-                // connection still falls back to downloads after 4 s, not 4 s plus home's 2.5.
-                val home = cachedHomeFeed()?.shelves
-                YtMusicRepository.quickPicks(excludeSongIds = recentsIds, shelves = home).getOrNull()
-            }
-        } catch (_: Exception) {
-            null
-        }?.takeUnless {
-            // quickPicks() hides a failed home fetch as an empty success, and a real
-            // home feed is never empty: so empty is a failure, whatever the network says.
-            it.isEmpty()
-        }
-        if (songs == null) quickPicksFailedAt = SystemClock.elapsedRealtime()
-        if (cookie != app.fujitone.data.innertube.Innertube.identity) return null
-        if (!songs.isNullOrEmpty()) {
-            cachedQuickPicks = SystemClock.elapsedRealtime() to songs
-            cachedQuickPicksCookie = cookie
-            songs.forEach { songCache[it.videoId] = it }
-        }
-        songs
-    }
+    private suspend fun cachedQuickPicksSongs(): List<Song>? = null
 
     /**
-     * [YtMusicRepository.browseSongs] for Liked Music cached for Android Auto's browse tree.
+     * [AppleRepository.browseSongs] for Liked Music cached for Android Auto's browse tree.
      */
     private var cachedLiked: Pair<Long, List<Song>>? = null
     private var cachedLikedCookie: String? = null
-    private var cachedLikedPage: YtMusicRepository.SongPage? = null
+    private var cachedLikedPage: AppleRepository.SongPage? = null
 
     private class ExpiredBrowseContextException :
         IllegalArgumentException("Browse context expired; reopen the folder")
@@ -473,7 +404,7 @@ class PlaybackService : MediaLibraryService() {
     private class PlayedInPlaceException : IllegalStateException("Already queued; playing in place")
 
     private data class AutoBrowseContext(
-        val page: YtMusicRepository.SongPage,
+        val page: AppleRepository.SongPage,
         val cookie: String?,
         val source: QueueSource,
     )
@@ -485,11 +416,11 @@ class PlaybackService : MediaLibraryService() {
         songs: List<Song>,
         source: QueueSource,
         continuation: String? = null,
-        cookie: String? = app.fujitone.data.innertube.Innertube.identity,
+        cookie: String? = null,
         withShuffle: Boolean = false,
     ): List<MediaItem> {
         if (songs.isEmpty()) return emptyList()
-        val context = AutoBrowseContext(YtMusicRepository.SongPage(songs, continuation), cookie, source)
+        val context = AutoBrowseContext(AppleRepository.SongPage(songs, continuation), cookie, source)
         val token = synchronized(autoBrowseContexts) {
             val existing = autoBrowseContexts.entries.firstOrNull { it.value == context }
             if (existing != null) {
@@ -517,10 +448,9 @@ class PlaybackService : MediaLibraryService() {
 
     /** Null when the fetch failed or timed out, as with the other car lists. */
     private suspend fun cachedExploreSections(): List<app.fujitone.data.model.MoodGenreSection>? {
-        val identity = app.fujitone.data.innertube.Innertube.identity
-        cachedExplore?.takeIf { it.first == identity }?.let { return it.second }
-        val sections = withTimeoutOrNull(4000L) { YtMusicRepository.moodAndGenres().getOrNull() } ?: return null
-        if (identity == app.fujitone.data.innertube.Innertube.identity && sections.isNotEmpty()) cachedExplore = identity to sections
+        cachedExplore?.let { return it.second }
+        val sections = withTimeoutOrNull(4000L) { AppleRepository.moodAndGenres().getOrNull() } ?: return null
+        if (sections.isNotEmpty()) cachedExplore = null to sections
         return sections
     }
 
@@ -549,56 +479,7 @@ class PlaybackService : MediaLibraryService() {
     private val likedMutex = Mutex()
     private val LIKED_CACHE_TTL_MS = 60_000L
 
-    private suspend fun cachedLikedSongs(): List<Song>? = likedMutex.withLock {
-        val cookie = app.fujitone.data.innertube.Innertube.identity
-        if (cookie == null) {
-            cachedLiked = null
-            cachedLikedPage = null
-            cachedLikedCookie = null
-            return null
-        }
-        if (cachedLikedCookie != null && cachedLikedCookie != cookie) {
-            cachedLikedPage = null
-            cachedLiked = null
-        }
-        cachedLiked?.let { (at, songs) ->
-            if (SystemClock.elapsedRealtime() - at < LIKED_CACHE_TTL_MS && songs.isNotEmpty()) return songs
-        }
-        val page = try {
-            withTimeoutOrNull(4000L) {
-                val liked = YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC)
-                liked.getOrNull()?.takeIf { it.songs.isNotEmpty() }
-                    ?: YtMusicRepository.browseSongs("LM").getOrNull()?.takeIf { it.songs.isNotEmpty() }
-                    ?: run {
-                        val libPlaylists = YtMusicRepository.libraryPlaylists().getOrNull()
-                        val likedCard = libPlaylists?.firstOrNull {
-                            it.browseId == "VLLM" || it.title.contains("liked", ignoreCase = true)
-                        }
-                        val likedBrowseId = likedCard?.browseId
-                        if (likedBrowseId != null) {
-                            YtMusicRepository.browseSongs(likedBrowseId).getOrNull()?.takeIf { it.songs.isNotEmpty() }
-                        } else null
-                    }
-                    ?: YtMusicRepository.browseSongs("FEmusic_liked_videos").getOrNull()?.takeIf { it.songs.isNotEmpty() }
-                    // Every route came back empty. If the main one failed outright that is
-                    // "couldn't load" (null), not "no liked songs".
-                    ?: if (liked.isFailure) null else YtMusicRepository.SongPage(emptyList(), null)
-            }
-        } catch (_: Exception) {
-            null
-        }
-        // Fetched for an account that's no longer signed in: neither cached, seeded nor shown.
-        if (cookie != app.fujitone.data.innertube.Innertube.identity) return null
-        val songs = page?.songs ?: return null
-        if (songs.isNotEmpty()) {
-            cachedLikedPage = page
-            cachedLiked = SystemClock.elapsedRealtime() to songs
-            cachedLikedCookie = cookie
-            songs.forEach { songCache[it.videoId] = it }
-            LikeState.seedLiked(songs.mapTo(HashSet()) { it.videoId })
-        }
-        songs
-    }
+    private suspend fun cachedLikedSongs(): List<Song>? = null
 
     private var cachedHome: Pair<Long, app.fujitone.data.model.HomeFeed>? = null
     private var cachedHomeCookie: String? = null
@@ -606,23 +487,7 @@ class PlaybackService : MediaLibraryService() {
     private val HOME_CACHE_TTL_MS = 60_000L
     private val HOME_NETWORK_TIMEOUT_MS = 2_500L
 
-    private suspend fun cachedHomeFeed(): app.fujitone.data.model.HomeFeed? = homeMutex.withLock {
-        val cookie = app.fujitone.data.innertube.Innertube.identity
-        cachedHome?.let { (at, feed) ->
-            if (SystemClock.elapsedRealtime() - at < HOME_CACHE_TTL_MS && cachedHomeCookie == cookie) return feed
-        }
-        val feed = try {
-            withTimeoutOrNull(HOME_NETWORK_TIMEOUT_MS) {
-                YtMusicRepository.home().getOrNull()
-            }
-        } catch (_: Exception) {
-            null
-        } ?: return null
-        if (cookie != app.fujitone.data.innertube.Innertube.identity) return null
-        cachedHome = SystemClock.elapsedRealtime() to feed
-        cachedHomeCookie = cookie
-        feed
-    }
+    private suspend fun cachedHomeFeed(): app.fujitone.data.model.HomeFeed? = null
 
     private var cachedPlaylistCards: Pair<Long, List<ShelfItem>>? = null
     private var cachedPlaylistCookie: String? = null
@@ -630,58 +495,18 @@ class PlaybackService : MediaLibraryService() {
     private val PLAYLISTS_CACHE_TTL_MS = 60_000L
 
     /** Null when the fetch failed or timed out, as with [cachedRecentsSongs]. */
-    private suspend fun fetchPlaylistCards(): List<ShelfItem>? = try {
-        withTimeoutOrNull(3_000L) {
-            YtMusicRepository.libraryPlaylists().getOrNull()
-                ?: YtMusicRepository.userPlaylists().getOrNull()?.map {
-                    ShelfItem(
-                        title = it.title,
-                        subtitle = it.subtitle,
-                        thumbnailUrl = it.thumbnailUrl,
-                        videoId = null,
-                        browseId = "VL${it.playlistId}",
-                    )
-                }
-        }
-    } catch (_: Exception) {
-        null
-    }
+    private suspend fun fetchPlaylistCards(): List<ShelfItem>? = null
 
-    private suspend fun cachedPlaylistCards(): List<ShelfItem>? = playlistsMutex.withLock {
-        val cookie = app.fujitone.data.innertube.Innertube.identity
-        if (cookie == null) {
-            cachedPlaylistCards = null
-            cachedPlaylistCookie = null
-            return null
-        }
-        if (cachedPlaylistCookie != null && cachedPlaylistCookie != cookie) {
-            cachedPlaylistCards = null
-        }
-        cachedPlaylistCards?.let { (at, cards) ->
-            if (SystemClock.elapsedRealtime() - at < PLAYLISTS_CACHE_TTL_MS && cards.isNotEmpty()) return cards
-        }
-        val cards = fetchPlaylistCards()
-        if (cookie != app.fujitone.data.innertube.Innertube.identity) return null
-        if (!cards.isNullOrEmpty()) {
-            cachedPlaylistCards = SystemClock.elapsedRealtime() to cards
-            cachedPlaylistCookie = cookie
-        }
-        cards
-    }
+    private suspend fun cachedPlaylistCards(): List<ShelfItem>? = null
 
     // After an account switch the old account's lists are not shown, even briefly.
-    private fun snapshotRecents(): List<Song> =
-        ofAccount(cachedRecents?.second, cachedRecentsCookie, app.fujitone.data.innertube.Innertube.identity).orEmpty()
-    private fun snapshotQuickPicks(): List<Song> =
-        ofAccount(cachedQuickPicks?.second, cachedQuickPicksCookie, app.fujitone.data.innertube.Innertube.identity).orEmpty()
+    private fun snapshotRecents(): List<Song> = emptyList()
+    private fun snapshotQuickPicks(): List<Song> = emptyList()
     // Signed out has no Liked songs or playlists of its own.
-    private fun snapshotLiked(): List<Song> =
-        app.fujitone.data.innertube.Innertube.identity?.let { ofAccount(cachedLiked?.second, cachedLikedCookie, it) }.orEmpty()
-    private fun snapshotPlaylistCards(): List<ShelfItem> =
-        app.fujitone.data.innertube.Innertube.identity?.let { ofAccount(cachedPlaylistCards?.second, cachedPlaylistCookie, it) }.orEmpty()
+    private fun snapshotLiked(): List<Song> = emptyList()
+    private fun snapshotPlaylistCards(): List<ShelfItem> = emptyList()
     // Any age is fine for an offline fallback; another account's feed is not.
-    private fun snapshotHome(): app.fujitone.data.model.HomeFeed? =
-        ofAccount(cachedHome?.second, cachedHomeCookie, app.fujitone.data.innertube.Innertube.identity)
+    private fun snapshotHome(): app.fujitone.data.model.HomeFeed? = null
 
     private fun isFresh(at: Long, ttlMs: Long): Boolean =
         SystemClock.elapsedRealtime() - at < ttlMs
@@ -1485,12 +1310,6 @@ class PlaybackService : MediaLibraryService() {
             val exoPlayer = player ?: return
             if (state == Player.STATE_ENDED) {
                 SleepTimer.cancel()
-                // The queue ran dry, so no transition will ever close the last
-                // track out. Without this its history entry keeps whatever
-                // watchtime the 30-second sampler happened to have reported and
-                // is never marked finished — so the one play most likely to be
-                // a full, deliberate listen is the one recorded as abandoned.
-                PlaybackTracker.onPlaybackFinished(lastPositionSeconds)
                 lastPositionSeconds = 0
                 // The last track finished with nothing after it, so no
                 // transition will ever close it out. Scrobble it now.
@@ -1713,10 +1532,6 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
 
-        if (app.fujitone.data.innertube.Innertube.cookie == null) {
-            app.fujitone.data.innertube.Innertube.cookie = app.fujitone.auth.AuthStore(this).cookie
-        }
-
         // First, because everything below assumes it is standing up fresh and
         // one of the two ways this service starts does not give it that.
         //
@@ -1733,7 +1548,6 @@ class PlaybackService : MediaLibraryService() {
         NerdStats.forgetLastSession()
         localBitrateCache.clear()
         measuredBitrateCache.clear()
-        QualityUpgrade.forgetLastSession()
 
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this)
@@ -1825,340 +1639,11 @@ class PlaybackService : MediaLibraryService() {
                 .distinctUntilChanged()
                 .collect { requestOutputReconfiguration() }
         }
-        scope.launch {
-            // Every resolve reads the ceiling afresh, but not everything that
-            // plays is resolved afresh — see [onCeilingLowered].
-            var previous = AppSettings.effectiveAudioQuality
-            combine(
-                AppSettings.audioQualityWifi,
-                AppSettings.audioQualityCellular,
-                AppSettings.meteredConnection,
-                AppSettings.streamCeilingOverride,
-            ) { _, _, _, _ -> AppSettings.effectiveAudioQuality }
-                .distinctUntilChanged()
-                .collect { ceiling ->
-                    val lost = SourceKind.entries.filter { previous.permits(it) && !ceiling.permits(it) }
-                    previous = ceiling
-                    if (lost.isNotEmpty()) onCeilingLowered(ceiling, lost)
-                }
-        }
-
-        val streamResolver = ResolvingDataSource.Resolver { dataSpec ->
-            // Which track everything below is for, said once, because none of
-            // it would otherwise know: this runs on ExoPlayer's loader thread
-            // with a DataSpec and nothing else, and the work it starts — the
-            // source ladder, the module sandbox, a client walk — logs from
-            // places several layers deep that have no idea whose bytes they
-            // are fetching. Read-ahead means the track being resolved here is
-            // usually *not* the one playing, which is exactly why the lines
-            // have to say. See [TrackLog.about].
-            val about = TrackLog.about(mediaIdIn(dataSpec.uri))
-            // A source-backed track is resolved by whichever source can serve
-            // it, which is not necessarily the one it was queued from — see
-            // [SourceResolver.resolve]. Handled ahead of the YouTube path
-            // because these carry no `v` parameter and would otherwise fall
-            // straight through unresolved.
-            if (dataSpec.uri.authority == "source") {
-                // Direct Source Stream: an addon row is held until it is about
-                // to play, the same as a YouTube one — see [DirectSourceGate].
-                mediaIdIn(dataSpec.uri)?.let { id -> runBlocking(about) { DirectSourceGate.awaitOpen(id) } }
-                val directYouTube =
-                    dataSpec.uri.getQueryParameter(DIRECT_YOUTUBE_PARAMETER) == "1"
-                val stream = runBlocking(about) {
-                    withTimeout(RESOLVE_TIMEOUT_MS) {
-                        if (directYouTube) {
-                            SourceResolver.youtubeFallback(SourceResolver.targetIn(dataSpec.uri))
-                        } else {
-                            SourceResolver.resolve(dataSpec.uri)
-                        }
-                    }
-                } ?: throw java.io.IOException(
-                    if (directYouTube) {
-                        "No YouTube audio fallback matched ${dataSpec.uri.getQueryParameter("n")}"
-                    } else {
-                        "No enabled source could serve ${dataSpec.uri.getQueryParameter("n")}"
-                    },
-                )
-                val configId = dataSpec.uri.getQueryParameter("s")
-                val sourceName = if (directYouTube) {
-                    "YouTube"
-                } else {
-                    stream.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
-                        ?: configId?.let { SourceRegistry.config(it)?.displayName }
-                        ?: "Source"
-                }
-                val trackParam = dataSpec.uri.getQueryParameter("t")
-                val fullMediaId = mediaIdIn(dataSpec.uri)
-                NerdStats.onSourceStream(fullMediaId ?: trackParam, stream.format, sourceName)
-                if (fullMediaId != null) {
-                    NerdStats.recordSource(fullMediaId, sourceName)
-                }
-                NerdStats.recordSource(trackParam, sourceName)
-                return@Resolver dataSpec.buildUpon()
-                    .setUri(Uri.parse(stream.url))
-                    .setHttpRequestHeaders(
-                        if (directYouTube) StreamResolver.mediaHeadersFor(stream.url)
-                        else stream.headers,
-                    )
-                    .build()
-            }
-            val videoId = dataSpec.uri.getQueryParameter("v")
-                ?: return@Resolver dataSpec
-            // Direct Source Stream holds every playback open of a track that
-            // is neither playing nor next inside the window: read-ahead and
-            // ExoPlayer's own early preparation of the next item alike. Not
-            // Automix's Opus reads, which measure the next track ahead of time
-            // on purpose and never touch an addon.
-            val analysisRead = AutomixAnalysisSource.requestsYouTubeOpus(
-                dataSpec.uri.getQueryParameter(AutomixAnalysisSource.OPUS_QUERY_PARAMETER),
-            )
-            if (!analysisRead) runBlocking(about) { DirectSourceGate.awaitOpen(videoId) }
-            // An explicit rollback is not a preference for a different
-            // candidate: it means this exact YouTube rendition, immediately.
-            // Answer it before StreamChoice, the module race and a pending
-            // upgrade can put another source back under the listener.
-            if (dataSpec.uri.getQueryParameter(DIRECT_YOUTUBE_PARAMETER) == "1") {
-                QualityUpgrade.forget(videoId)
-                StreamChoice.forget(videoId)
-                NerdStats.clearDeclared(videoId)
-                NerdStats.recordSource(videoId, "YouTube")
-                val streamUrl = try {
-                    runBlocking(about) {
-                        withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId) }
-                    }
-                } catch (e: TimeoutCancellationException) {
-                    throw java.io.IOException("Direct YouTube resolution timed out for $videoId", e)
-                }
-                val headers = StreamResolver.mediaHeadersFor(streamUrl)
-                TrackLog.d("BitChord", "serving original YouTube version for $videoId", about = videoId)
-                return@Resolver dataSpec.buildUpon()
-                    .setUri(Uri.parse(streamUrl))
-                    .setHttpRequestHeaders(headers)
-                    .build()
-            }
-            // Automix owns a base-cache Opus rendition. It must bypass the
-            // playback race winner (JioSaavn, a module, or a lossless upgrade)
-            // and resolve directly to YouTube for this analysis-only request.
-            if (analysisRead) {
-                NerdStats.recordSource(videoId, "YouTube")
-                val streamUrl = try {
-                    runBlocking(about) {
-                        withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId) }
-                    }
-                } catch (e: TimeoutCancellationException) {
-                    throw java.io.IOException("Automix Opus resolution timed out for $videoId", e)
-                }
-                val headers = StreamResolver.mediaHeadersFor(streamUrl)
-                return@Resolver dataSpec.buildUpon()
-                    .setUri(Uri.parse(streamUrl))
-                    .setHttpRequestHeaders(headers)
-                    .build()
-            }
-            // An upgraded item carries a marker and its stream has already
-            // been found — see [QualityUpgrade]. Answered before anything
-            // else, and without re-resolving: this exact URL is what the
-            // player was told it was getting when it agreed to the swap.
-            QualityUpgrade.forcedStream(dataSpec.uri)?.let { upgraded ->
-                // An audition opens this same stream before a note of the one
-                // playing has been touched — see [auditionUpgrade] — so what it
-                // is about to be handed describes a swap that has not happened
-                // and may never. Recording it here would light "Lossless" over
-                // the lossy stream still coming out of the speaker. The real
-                // open, moments later, records it.
-                val proving = QualityUpgrade.isAuditioning(videoId)
-                val sourceName = upgraded.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
-                    ?: "Upgrade"
-                if (!proving) {
-                    NerdStats.onSourceStream(videoId, upgraded.format, sourceName)
-                    NerdStats.recordSource(videoId, sourceName)
-                }
-                // Logged because the alternative — a swap that silently never
-                // reached its stream — is indistinguishable in the logs from
-                // one that reached it and got nothing back, and the two have
-                // opposite fixes.
-                TrackLog.d(
-                    "BitChord",
-                    "${if (proving) "auditioning" else "serving"} upgraded $videoId " +
-                        "from ${Uri.parse(upgraded.url).host} " +
-                        "at ${dataSpec.position} (${upgraded.format.summary})",
-                    about = videoId,
-                )
-                return@Resolver dataSpec.buildUpon()
-                    .setUri(Uri.parse(upgraded.url))
-                    .setHttpRequestHeaders(upgraded.headers)
-                    .build()
-            }
-            // A downloaded copy is *not* substituted here, deliberately. This
-            // point is inside the HTTP-only half of the chain — below
-            // DefaultDataSource, which has already given up on dispatching by
-            // scheme, and below the cache bypass that keeps local files from
-            // being written to disk a second time. A content:// URI returned
-            // from here reaches OkHttp, which refuses it as a malformed URL.
-            // Which copy of a track to play is settled where the item is built
-            // instead: see [Song.toMediaItem].
-            // Whoever is already filling this track's cache entry keeps it.
-            // Everything below decides between servers holding *different
-            // files*, and this method is called again for every re-open of a
-            // track — including the continuation fetch when playback runs off
-            // the end of the cached bytes. Deciding afresh each time is how
-            // the middle of an MP4 ended up appended to a WebM. See
-            // [StreamChoice].
-            StreamChoice.of(videoId)?.let { serving ->
-                // What the stream claims to be, restated on every open rather
-                // than only on the one that chose it.
-                //
-                // The race below is what used to report this, and it was enough
-                // while the race was the only way a substitution could be made.
-                // Read-ahead now pins one before the track is reached, so a
-                // warmed track arrives *here* on its very first open and never
-                // reaches the race at all — leaving the player with a 320kbps
-                // stream and nothing on record saying so, and the quality badge
-                // reading blank until the decoder got far enough to measure it
-                // for itself.
-                //
-                // Only when the format states something. A plain YouTube choice
-                // is remembered with an empty one, and writing that over a
-                // claim some other path made would be worse than saying nothing.
-                val sourceName = serving.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
-                    ?: if (StreamChoice.isSubstitute(videoId)) "Module" else "YouTube"
-                if (serving.format != StreamFormat()) {
-                    NerdStats.onSourceStream(videoId, serving.format, sourceName)
-                }
-                NerdStats.recordSource(videoId, sourceName)
-                // Read-ahead can pin JioSaavn's quick 320kbps answer before
-                // this track becomes current.  It is the right answer for an
-                // immediate start, but it is not the final quality verdict:
-                // returning here used to bypass [resolveWithModulePriority],
-                // the only path which calls [QualityUpgrade.settledForLess].
-                // Consequently a warmed track displayed its high-quality
-                // source but never kept the upgrading state or asked the
-                // module for its lossless copy.
-                //
-                // Only substituted, non-lossless choices need this. A pinned
-                // YouTube URL has no source result to promote, and a lossless
-                // module result already satisfies the request.
-                // Direct Source Stream plays the addon's answer as final: no
-                // second look, no mid-song swap.
-                if (!DirectSourceGate.isActive() &&
-                    StreamChoice.isSubstitute(videoId) &&
-                    serving.format.isLossless != true &&
-                    QualityUpgrade.couldStillUpgrade(videoId, dataSpec.uri)
-                ) {
-                    val pending = QualityUpgrade.settledForLess(
-                        mediaId = videoId,
-                        target = SourceResolver.targetIn(dataSpec.uri),
-                        playing = serving.format,
-                        servedBy = serving.sourceConfigId,
-                    )
-                    if (!pending) NerdStats.onLosslessRaceEnd(videoId)
-                }
-                return@Resolver dataSpec.buildUpon()
-                    .setUri(Uri.parse(serving.url))
-                    .setHttpRequestHeaders(serving.headers)
-                    .build()
-            }
-            // A track queued from YouTube may be held by a source the user
-            // ranked above it — see [SourceResolver.substituteForYouTube] and
-            // [raceYouTubeOrModule]. Only worth the extra lookup when
-            // something actually outranks YouTube; otherwise this is the
-            // plain resolve every build before this one made.
-            if (!SourceResolver.canSubstituteForYouTube()) {
-                val streamUrl = try {
-                    runBlocking(about) {
-                        withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId) }
-                    }
-                } catch (e: TimeoutCancellationException) {
-                    throw java.io.IOException("Stream resolution timed out for $videoId", e)
-                }
-                // googlevideo names the client that minted the URL inside the
-                // URL itself, and compares it against the request that comes
-                // back for the bytes. A mismatch is answered with a throttled
-                // trickle or a 403 rather than an error worth the name, so the
-                // fetch is dressed as whatever the URL says it should be.
-                val headers = StreamResolver.mediaHeadersFor(streamUrl)
-                // Recorded even though only one server can answer here: a
-                // source enabled from Settings mid-track flips the branch
-                // above under a half-filled cache entry, and the entry would
-                // then be finished by a different file.
-                NerdStats.recordSource(videoId, "YouTube")
-                StreamChoice.remember(videoId, SourceStream(streamUrl, headers = headers), substituted = false)
-                return@Resolver dataSpec.buildUpon()
-                    .setUri(Uri.parse(streamUrl))
-                    .setHttpRequestHeaders(headers)
-                    .build()
-            }
-            // The entry already holds YouTube's own bytes, from a play nothing in
-            // this process remembers — a restart, or a [StreamChoice] that has
-            // expired. This open is where those bytes run out, so it is
-            // YouTube's to finish: the race below can hand the rest of the file
-            // to a module, streamed into the middle of a WebM. See
-            // [AudioCache.heldByYouTube].
-            //
-            // The better copy still gets its hearing, the way every other
-            // YouTube start does: marked for the second look, which swaps it in
-            // under the music. Direct Source Stream has settled this before the
-            // cache was read — see [AudioCache.playbackFactory].
-            if (AudioCache.heldByYouTube(dataSpec.key ?: AudioCache.cacheKeyOf(dataSpec.uri))) {
-                val streamUrl = try {
-                    runBlocking(about) {
-                        withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId) }
-                    }
-                } catch (e: TimeoutCancellationException) {
-                    throw java.io.IOException("Stream resolution timed out for $videoId", e)
-                }
-                val headers = StreamResolver.mediaHeadersFor(streamUrl)
-                NerdStats.recordSource(videoId, "YouTube")
-                StreamChoice.remember(videoId, SourceStream(streamUrl, headers = headers), substituted = false)
-                if (QualityUpgrade.couldStillUpgrade(videoId, dataSpec.uri)) {
-                    val pending = QualityUpgrade.settledForLess(
-                        mediaId = videoId,
-                        target = SourceResolver.targetIn(dataSpec.uri),
-                        playing = NerdStats.pickedBitrateKbps(videoId)?.let { StreamFormat(kbps = it) },
-                    )
-                    if (!pending) NerdStats.onLosslessRaceEnd(videoId)
-                }
-                return@Resolver dataSpec.buildUpon()
-                    .setUri(Uri.parse(streamUrl))
-                    .setHttpRequestHeaders(headers)
-                    .build()
-            }
-            val won = runBlocking(about) {
-                resolveWithModulePriority(
-                    videoId = videoId,
-                    target = SourceResolver.targetIn(dataSpec.uri),
-                )
-            }
-            when (won) {
-                is Resolved.Module -> {
-                    val sourceName = won.stream.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
-                        ?: "Module"
-                    NerdStats.onSourceStream(videoId, won.stream.format, sourceName)
-                    NerdStats.recordSource(videoId, sourceName)
-                    StreamChoice.remember(videoId, won.stream, substituted = true)
-                    dataSpec.buildUpon()
-                        .setUri(Uri.parse(won.stream.url))
-                        .setHttpRequestHeaders(won.stream.headers)
-                        .build()
-                }
-                // A module could have served this and didn't — it missed, its
-                // server was slow, or the lookup ran out of budget. The last
-                // of those is worth chasing rather than accepting: measured
-                // here, a module's stream URL arrived 66ms after the live path
-                // gave up on it, and the difference between a FLAC and a
-                // YouTube Opus stream came down to that. The second look has
-                // no such deadline, so what was nearly in hand is asked for
-                // again while the fallback plays.
-                is Resolved.YouTube -> {
-                    NerdStats.recordSource(videoId, "YouTube")
-                    val headers = StreamResolver.mediaHeadersFor(won.url)
-                    StreamChoice.remember(videoId, SourceStream(won.url, headers = headers), substituted = false)
-                    dataSpec.buildUpon()
-                        .setUri(Uri.parse(won.url))
-                        .setHttpRequestHeaders(headers)
-                        .build()
-                }
-            }
-        }
+        // Stream resolution hook. The player's data source asks here for the
+        // URL a queued item should open; resolution against the rebuilt core
+        // will be wired in at this seam. Until then items pass through
+        // unchanged, so local and already-resolved URIs open as-is.
+        val streamResolver = ResolvingDataSource.Resolver { dataSpec -> dataSpec }
 
         this.streamResolver = streamResolver
 
@@ -2168,52 +1653,27 @@ class PlaybackService : MediaLibraryService() {
         // factory's agent after the request's, and the fetch would go out
         // carrying two contradictory User-Agent headers.
         fun resolvingFactory(reopenManifests: Boolean) = ResolvingDataSource.Factory(
-            // Innermost, so it chunks the real googlevideo URL the resolver
-            // above has already substituted in — see [ChunkedDataSource] for
-            // why an open-ended read of one is worth avoiding.
+            // Innermost, so it chunks the real stream URL the resolver above
+            // has already substituted in — see [ChunkedDataSource] for why an
+            // open-ended read of one is worth avoiding.
             ChunkedDataSource.Factory(OkHttpDataSource.Factory(Http.client), STREAM_CHUNK_BYTES),
         ) { dataSpec ->
-            // Wrapped rather than folded into the resolver above so the record
-            // is made in one place for every branch of it, and made from what
-            // the resolver *returned* rather than from what each branch meant
-            // to return. Nothing above this line knows what is really on the
-            // end of a `bitchord://` URI and nothing below it knows which
-            // track's bytes it is fetching; this is the seam where both are in
-            // hand. See [StreamContainer].
             streamResolver.resolveDataSpec(dataSpec).also { resolved ->
-                val resolvedUrl = resolved.uri.toString()
-                mediaIdIn(dataSpec.uri)?.let { mediaId ->
-                    StreamContainer.served(mediaId, resolvedUrl)
-                    if (reopenManifests && DirectSourceGate.isActive() &&
-                        dataSpec.uri.scheme == "bitchord" && dataSpec.uri.host == "watch" &&
-                        QualityUpgrade.cacheTag(dataSpec.uri) == null &&
-                        !StreamContainer.hasManifestReopenMarker(dataSpec.uri.toString()) &&
-                        StreamContainer.isManifest(resolvedUrl)
-                    ) {
-                        // Media3 has already chosen the source for the virtual URI.
-                        // Rebuild it with the declared MIME before opening the URL.
-                        throw ManifestSourceRequired()
-                    }
-                }
                 // The same seam tells the cache whose file it is writing, which
                 // decides whether the entry outlives the track — see
                 // [AudioCache.Origin].
-                AudioCache.recordServed(dataSpec, resolvedUrl)
+                AudioCache.recordServed(dataSpec, resolved.uri.toString())
             }
         }
         // Read-ahead resolves streams through the same chain the player does.
         // smb:// tracks read straight off the share below the cache (so they
         // cache and seek like HTTP); everything else flows as before, and the
         // YouTube resolver never sees a scheme it cannot answer.
-        val defaultDataSourceFactory = SmbDataSource.RoutingFactory(
-            DefaultDataSource.Factory(this, resolvingFactory(reopenManifests = false)),
-        )
+        val defaultDataSourceFactory = DefaultDataSource.Factory(this, resolvingFactory(reopenManifests = false))
         AudioCache.setUpstream(defaultDataSourceFactory)
         // DsdExtractorsFactory: the stock extractors plus DSF/DFF, which Media3
         // cannot open at all. A DSD file leaves the extractor as float PCM.
-        val playbackDataSourceFactory = SmbDataSource.RoutingFactory(
-            DefaultDataSource.Factory(this, resolvingFactory(reopenManifests = true)),
-        )
+        val playbackDataSourceFactory = DefaultDataSource.Factory(this, resolvingFactory(reopenManifests = true))
         mediaSourceFactory = DefaultMediaSourceFactory(
             MusicOnlyPlayback.holdingFactory(AudioCache.playbackFactory(playbackDataSourceFactory)),
             DsdExtractorsFactory(),
@@ -2448,8 +1908,7 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun resolveForCast(item: MediaItem): CastStream? = withContext(Dispatchers.IO) {
         val uri = item.localConfiguration?.uri ?: return@withContext null
         val resolver = streamResolver ?: return@withContext null
-        // Ungated: the receiver plays items this player is not on.
-        val resolved = DirectSourceGate.ungated { resolver.resolveDataSpec(DataSpec(uri)) }.uri
+        val resolved = resolver.resolveDataSpec(DataSpec(uri)).uri
         if (resolved.scheme == "http" || resolved.scheme == "https") {
             CastStream(resolved.toString(), CastPlayback.mimeTypeOf(resolved))
         } else {
@@ -2466,7 +1925,7 @@ class PlaybackService : MediaLibraryService() {
             } else null
             if (fallback != null) {
                 runCatching {
-                    DirectSourceGate.ungated { resolver.resolveDataSpec(DataSpec(fallback.toUri())) }.uri
+                    resolver.resolveDataSpec(DataSpec(fallback.toUri())).uri
                         .takeIf { it.scheme == "http" || it.scheme == "https" }
                 }.getOrNull()?.let { url ->
                     CastStream(url.toString(), CastPlayback.mimeTypeOf(url))
@@ -2510,13 +1969,7 @@ class PlaybackService : MediaLibraryService() {
             }
 
             try {
-                val artUrl = song.thumbnailUrl ?: if (
-                    song.videoId.startsWith("webdav:") || song.videoId.startsWith("smb:")
-                ) {
-                    withContext(Dispatchers.IO) { RemoteArtworkStore.resolveArt(this@PlaybackService, song) }
-                } else {
-                    null
-                }
+                val artUrl = song.thumbnailUrl
                 if (artUrl != null) {
                     prefetchAutoMixArtwork(
                         this@PlaybackService, artUrl, coverGeneration,
@@ -2599,8 +2052,7 @@ class PlaybackService : MediaLibraryService() {
             // promises a blend that could start late or not at all.
             // The same for a next track still waiting to become its audio version.
             nextStreamReady = { item ->
-                !MusicOnlyPlayback.wants(item) &&
-                    (!DirectSourceGate.isActive() || DirectSourceGate.isStreamReady(item))
+                !MusicOnlyPlayback.wants(item)
             },
             mixWaveform = { item, durationMs, from, to, bins ->
                 item.localConfiguration?.uri?.let { uri ->
@@ -2928,7 +2380,7 @@ class PlaybackService : MediaLibraryService() {
         // YouTube's own map for an officially paired cut, which needs nothing
         // fetched or measured — so it is used whether or not smart alignment
         // is on, and the measurement is skipped.
-        val officialMap = YtMusicRepository.versionTimeMap(sourceSong.videoId, targetSong.videoId)
+        val officialMap = AppleRepository.versionTimeMap(sourceSong.videoId, targetSong.videoId)
         val measureAlignment = officialMap == null && AppSettings.smartVersionAlignment.value
         // The bar's sheen still covers the whole swap — standby buffering and
         // the fade — for a mapped cut. Switching back to the version a switch
@@ -3394,7 +2846,6 @@ class PlaybackService : MediaLibraryService() {
         // The new item has a different id, so the transition callback must be
         // told to treat it as the same listen, not a new track to record.
         swappingMediaId = targetVideoId
-        PlaybackTracker.onVersionSwapped(song.videoId, targetVideoId)
 
         // Create the target song with the appropriate flags
         val targetSong = song.copy(
@@ -3425,7 +2876,7 @@ class PlaybackService : MediaLibraryService() {
             window = boundedContextWindow?.snapshot(),
             edits = boundedEditState,
             source = boundedContextSource,
-            sourceConfigs = SourceRegistry.configs.value.toList(),
+            sourceConfigs = emptyList<Any?>(),
             routeRevision = queueUndoRouteRevision,
             castActive = castPlayback.active,
             watchActive = watchSpeaker.active,
@@ -4103,7 +3554,7 @@ class PlaybackService : MediaLibraryService() {
             while (isActive && boundedContextToken == contextToken) {
                 val request = boundedContextRegistry.claimContinuation(contextToken) ?: return@launch
                 val page = withContext(Dispatchers.IO) {
-                    YtMusicRepository.moreSongs(request.continuationToken).getOrNull()
+                    AppleRepository.moreSongs(request.continuationToken).getOrNull()
                 }
                 if (page == null) {
                     // fail() leaves the token claimable. A single dropped
@@ -4632,7 +4083,7 @@ class PlaybackService : MediaLibraryService() {
         app.fujitone.connect.LanConnect.announceLike(videoId, target)
         refreshCustomLayouts()
         favoriteActionJob = scope.launch {
-            YtMusicRepository.rate(videoId, target)
+            AppleRepository.rate(videoId, target)
                 .onFailure {
                     LikeState.set(videoId, previous)
                     app.fujitone.connect.LanConnect.announceLike(videoId, previous)
@@ -4809,7 +4260,8 @@ class PlaybackService : MediaLibraryService() {
     )
 
     private fun registerCurrentPlay() {
-        player?.currentMediaItem?.mediaId?.let(PlaybackTracker::onPlaying)
+        // Play registration will be wired to the Apple Music resolve seam;
+        // nothing to record for now.
     }
 
     /**
@@ -4948,25 +4400,12 @@ class PlaybackService : MediaLibraryService() {
         // And the same instant on the wall clock, which is the one
         // logcat stamps its lines with — see [TrackLog].
         mediaItem?.mediaId?.let(TrackLog::onTrackStarted)
-        // A play beginning is what ends the last one's upgrade verdict. Here
-        // rather than in [QualityUpgrade.forget] because that runs on the
-        // failure and rollback paths, where a previous "no" is exactly what
-        // should be kept.
-        mediaItem?.mediaId?.let {
-            QualityUpgrade.onPlaybackStarted(
-                it,
-                mediaItem.localConfiguration?.uri?.let(QualityUpgrade::cacheTag),
-            )
-        }
         TrackLog.d(
             "BitChord",
             "TIMING track selected: ${mediaItem?.mediaId} (reason=$reason)",
             about = mediaItem?.mediaId,
         )
 
-        // currentPosition already belongs to the new item by now, so
-        // the outgoing track is closed out on the last sampled value.
-        PlaybackTracker.onTrackChanged(lastPositionSeconds)
         lastPositionSeconds = 0
 
         // Scrobbling: stop old song, start new song
@@ -5071,7 +4510,6 @@ class PlaybackService : MediaLibraryService() {
      * short — that is the whole of what this used to do unconditionally.
      */
     private fun cancelStaleUpgradeJob() {
-        if (QualityUpgrade.isAuditioning(upgradeFor)) return
         upgradeJob?.cancel()
     }
 
@@ -5118,15 +4556,8 @@ class PlaybackService : MediaLibraryService() {
             return super.getRetryDelayMsFor(loadErrorInfo)
         }
 
-        private fun isPermanent(error: Throwable?): Boolean {
-            var cause = error
-            var depth = 0
-            while (cause != null && depth++ < CAUSE_DEPTH) {
-                if (cause is StreamResolver.PermanentlyUnplayableException) return true
-                cause = cause.cause?.takeIf { it !== cause }
-            }
-            return false
-        }
+        @Suppress("UNUSED_PARAMETER")
+        private fun isPermanent(error: Throwable?): Boolean = false
 
         private companion object {
             /** Media3 and the coroutine machinery both wrap; nothing nests deeper than this. */
@@ -5240,12 +4671,6 @@ class PlaybackService : MediaLibraryService() {
         ) {
             return
         }
-        // An addon/JioSaavn stream gets one chance. If it fails after selection,
-        // retrying the ordinary item only lets the same deterministic lookup win
-        // again. Rebuild it as an explicit YouTube request instead. This also
-        // clears a DASH/HLS MIME left on an upgraded item, which otherwise makes
-        // Media3 parse YouTube's WebM bytes as a manifest forever.
-        if (fallbackFailedAlternativeToYouTube(item, uri, position, error)) return
         // Giving up on the *retry*, not on everything below it.
         //
         // A track that has exhausted its attempts is not finished with.
@@ -5285,9 +4710,6 @@ class PlaybackService : MediaLibraryService() {
         } else if (givingUp) {
             TrackLog.w("BitChord", "$mediaId has failed $attempts times; leaving it alone", about = mediaId)
         }
-        // The upgraded rendition goes with the cache entry it lived in, so the
-        // marker on the URI would otherwise point at nothing.
-        QualityUpgrade.forget(mediaId)
         // A track that died on an upgraded URI died on the *upgrade*, and it
         // must not be offered that same swap again the moment it recovers.
         // Left unrecorded, the second look starts over on the retry, finds the
@@ -5308,11 +4730,6 @@ class PlaybackService : MediaLibraryService() {
         // nothing had ever told it to stop. Observed on a Tidal DASH manifest
         // that came back malformed 23 times in two minutes, once for every
         // tap of the play button.
-        val diedOnModuleStream = uri?.let(QualityUpgrade::cacheTag)
-            ?.let { it == "hifi" || it.startsWith("hifi-") } == true
-        if (diedOnModuleStream) {
-            QualityUpgrade.refuseUpgrades(mediaId)
-        }
         // Whatever failed took its claimed format with it. The stream that
         // recovers is a different one and has not promised anything yet, so
         // leaving the old claim behind is how a badge earned by a FLAC ends up
@@ -5328,21 +4745,6 @@ class PlaybackService : MediaLibraryService() {
         // The same reasoning as [QualityUpgrade.refuseUpgrades] above, for the
         // substitution that happens *before* the first note rather than after.
         // Read before the forget below, which is what clears the evidence.
-        uri?.getQueryParameter("v")
-            ?.takeIf { diedOnModuleStream || StreamChoice.isSubstitute(it) }
-            ?.let { videoId ->
-                StreamChoice.refuseSubstitutes(videoId)
-                TrackLog.w(
-                    "BitChord",
-                    "$videoId broke on a substituted stream; YouTube serves it for now",
-                    about = mediaId,
-                )
-                // And no swapping back to it mid-song either: the second look asks
-                // the same catalogues the same question and would cut the audio that
-                // just recovered to land on the same refusal.
-                QualityUpgrade.refuseUpgrades(videoId)
-            }
-        uri?.getQueryParameter("v")?.let(StreamChoice::forget)
         // Read now, not after the delay: it describes the failure, and the
         // connection may be back by then.
         val networkFault = isNetworkFault(error)
@@ -5382,82 +4784,6 @@ class PlaybackService : MediaLibraryService() {
                 player.prepare()
             }
         }
-    }
-
-    /**
-     * Replaces a failed addon/JioSaavn/quality-upgrade rendition with YouTube
-     * audio and never offers the failed source again during this playback.
-     */
-    private fun fallbackFailedAlternativeToYouTube(
-        item: MediaItem,
-        uri: Uri?,
-        position: Long,
-        error: PlaybackException,
-    ): Boolean {
-        val playbackUri = uri ?: return false
-        // A track the listener picked from an addon is that addon's or nothing:
-        // a YouTube Opus copy under it is a different, lesser recording they
-        // did not ask for. Let the ordinary retry/skip path deal with it.
-        if (playbackUri.authority == "source") return false
-        val videoId = playbackUri.getQueryParameter("v")
-        val substituted = videoId?.let(StreamChoice::isSubstitute) == true
-        if (!PlaybackFallback.isAlternative(playbackUri.toString(), substituted)) return false
-        return replaceWithYouTube(
-            item = item,
-            playbackUri = playbackUri,
-            position = position,
-            keepComplete = isNetworkFault(error),
-            why = "failed on a higher-quality source",
-        )
-    }
-
-    /**
-     * Puts [item] back on YouTube's own audio at [position], and never offers
-     * the source it was on again during this playback. Shared by a stream that
-     * failed and one that opened fine and turned out to be the wrong length —
-     * see [checkSubstituteLength].
-     *
-     * @param keepComplete see [AudioCache.discard]: true only when the fault
-     *   was the network's, so the bytes on disk are not to blame.
-     */
-    private fun replaceWithYouTube(
-        item: MediaItem,
-        playbackUri: Uri,
-        position: Long,
-        keepComplete: Boolean,
-        why: String,
-    ): Boolean {
-        val videoId = playbackUri.getQueryParameter("v")
-        val fallback = item.toYouTubeFallbackMediaItem() ?: return false
-        val mediaId = item.mediaId
-
-        QualityUpgrade.forget(mediaId)
-        QualityUpgrade.refuseUpgrades(mediaId)
-        videoId?.let {
-            StreamChoice.refuseSubstitutes(it)
-            StreamChoice.forget(it)
-        }
-        NerdStats.clearDeclared(mediaId)
-        recoveries.remove(mediaId)
-        TrackLog.w(
-            "BitChord",
-            "$mediaId $why; falling back to YouTube audio",
-            about = mediaId,
-        )
-
-        scope.launch(TrackLog.about(mediaId)) {
-            delay(RECOVERY_DELAY_MS)
-            withContext(Dispatchers.IO) { AudioCache.discard(playbackUri, keepComplete = keepComplete) }
-            withContext(Dispatchers.Main) {
-                val live = this@PlaybackService.player ?: return@withContext
-                if (live.currentMediaItem?.mediaId != mediaId) return@withContext
-                swappingMediaId = mediaId
-                live.replaceMediaItem(live.currentMediaItemIndex, fallback)
-                live.seekTo(live.currentMediaItemIndex, position)
-                live.prepare()
-            }
-        }
-        return true
     }
 
     /**
@@ -5708,17 +5034,8 @@ class PlaybackService : MediaLibraryService() {
      * what the resolver actually threw. A shallow `is` check sees only the
      * outermost of those three.
      */
-    private fun permanentReason(error: Throwable?): String? {
-        var cause = error
-        var depth = 0
-        while (cause != null && depth++ < PERMANENT_CAUSE_DEPTH) {
-            if (cause is StreamResolver.PermanentlyUnplayableException) {
-                return cause.message ?: "This track cannot be played"
-            }
-            cause = cause.cause?.takeIf { it !== cause }
-        }
-        return null
-    }
+    @Suppress("UNUSED_PARAMETER")
+    private fun permanentReason(error: Throwable?): String? = null
 
     /**
      * The track whose item this service is about to replace under it, so that
@@ -5773,98 +5090,8 @@ class PlaybackService : MediaLibraryService() {
      * instead — see [adoptCachedTrack] and [QualityUpgrade.adoptUnresolved].
      */
     private fun lookForBetterCopy(player: ExoPlayer) {
-        val item = player.currentMediaItem ?: return
-        val mediaId = item.mediaId
-        val uri = item.localConfiguration?.uri
-        val alreadyPending = QualityUpgrade.isPending(mediaId)
-        val shelved = QualityUpgrade.shelvedFor(mediaId)
-        if (shelved == null && !alreadyPending && !QualityUpgrade.couldStillUpgrade(mediaId, uri)) return
-        if (upgradeJob?.isActive == true) {
-            // Already hunting for this track. One left over from a track the
-            // queue has moved past is a different matter: it can only come
-            // back with an answer about a song nobody is listening to, and
-            // until it does it holds the slot the current track needs.
-            //
-            // Unless it is proving a stream it already found, which
-            // [cancelStaleUpgradeJob] leaves alone — the fields below are then
-            // handed to this track while that one runs on unreferenced, which
-            // is all it needs: it carries its own media id and ends itself by
-            // shelving what it proved.
-            if (upgradeFor == mediaId) return
-            cancelStaleUpgradeJob()
-        }
-        upgradeFor = mediaId
-        if (alreadyPending) {
-            TrackLog.d("BitChord", "looking again for a better copy of $mediaId", about = mediaId)
-        }
-        upgradeJob = scope.launch(TrackLog.about(mediaId)) {
-            // A previous visit to this track already did all the expensive
-            // parts and lost the swap to a skip. Nothing about the answer has
-            // gone stale — the stream is still parked and its bytes are still
-            // on disk — so this goes straight to the swap and skips the ten
-            // seconds of catalogue searching it would otherwise repeat.
-            if (shelved != null) {
-                TrackLog.d("BitChord", "re-offering the upgrade already proved for $mediaId")
-                NerdStats.onLosslessRaceStart(mediaId)
-                try {
-                    swapIn(mediaId, shelved)
-                } finally {
-                    NerdStats.onLosslessRaceEnd(mediaId)
-                }
-                return@launch
-            }
-            // The runtime the decoder reports is the only measured evidence
-            // about what is playing, and everything downstream weighs
-            // candidates against it — so it is worth a short wait rather than
-            // a null. It is genuinely not known yet at some of the moments
-            // this is called from: a queue advance runs its transition before
-            // the item it moved onto has finished preparing.
-            val playingSeconds = withTimeoutOrNull(DURATION_SETTLE_MS) {
-                while (true) {
-                    val ms = withContext(Dispatchers.Main) {
-                        this@PlaybackService.player
-                            ?.takeIf { it.currentMediaItem?.mediaId == mediaId }
-                            ?.duration
-                            ?: 0L
-                    }
-                    // Rounded, not truncated: catalogue runtimes are whole
-                    // seconds, and truncating a 225.9s stream to 225 spent up to
-                    // a second of the length tolerance before any candidate was
-                    // weighed.
-                    if (ms > 0) return@withTimeoutOrNull ((ms + 500) / 1000).toInt()
-                    delay(UPGRADE_PROVE_STEP_MS)
-                }
-                @Suppress("UNREACHABLE_CODE") null
-            }
-            // Re-asked rather than carried down from above, because the wait
-            // is long enough for the answer to have changed: the resolver runs
-            // on the loader thread and marks a track pending as it opens the
-            // source, which for a track being fetched is precisely what has to
-            // happen before the decoder can report the runtime waited for just
-            // above. Reading the flag from before the wait meant a freshly
-            // resolved track arrived here looking un-resolved, was handed to
-            // the cached-track path, was refused by it for being pending, and
-            // lost its upgrade until the next progress sample came round.
-            if (!QualityUpgrade.isPending(mediaId) &&
-                (uri == null || !adoptCachedTrack(mediaId, uri, playingSeconds))
-            ) {
-                return@launch
-            }
-            val better = withContext(Dispatchers.IO) {
-                QualityUpgrade.lookAgain(mediaId, playingSeconds)
-            } ?: return@launch
-            try {
-                swapIn(mediaId, better)
-            } finally {
-                // The badge comes down when the upgrade is done, not when the
-                // search that found it was — including the deliberate wait in
-                // [swapIn] before the audio is allowed to be cut. See
-                // [QualityUpgrade.lookAgain]. In `finally` because a queue
-                // that moves on cancels this job, and a cancelled swap has to
-                // put the badge out as surely as a completed one.
-                NerdStats.onLosslessRaceEnd(mediaId)
-            }
-        }
+        // The better-copy hunt will be wired to the Apple Music resolve seam;
+        // nothing to look for until then.
     }
 
     /**
@@ -5923,8 +5150,6 @@ class PlaybackService : MediaLibraryService() {
         // of the addon's upstreams was unavailable or reuse an earlier stream
         // URL. Running calls are retained and joined; only completed track
         // answers are discarded. The manifest is intentionally unaffected.
-        SourceRegistry.clearCompletedAddonTrackCalls()
-        QualityUpgrade.askByHand(mediaId)
         TrackLog.d("BitChord", "upgrade asked for by hand for $mediaId", about = mediaId)
         lookForBetterCopy(player)
     }
@@ -5955,34 +5180,7 @@ class PlaybackService : MediaLibraryService() {
      *   caller — needed here to turn the size of the cache entry into a
      *   bitrate. See [cachedFloor].
      */
-    private suspend fun adoptCachedTrack(mediaId: String, uri: Uri, durationSec: Int?): Boolean {
-        val format = withContext(Dispatchers.Main) {
-            player
-                ?.takeIf { it.currentMediaItem?.mediaId == mediaId && audioFormatFor == mediaId }
-                ?.audioFormat
-        } ?: return false
-        val mime = format.sampleMimeType ?: return false
-        val videoId = uri.getQueryParameter("v") ?: return false
-        val downloaded = app.fujitone.download.Downloads.savedUri(this, videoId) != null
-        if (downloaded) return false
-        val target = SourceResolver.targetIn(uri)
-        val expectedSec = target.durationSec
-        if (TrackMatcher.isSevereMismatch(expectedSec, durationSec)) {
-            TrackLog.w(
-                "BitChord",
-                "cached rendition duration mismatch: playing ${durationSec}s vs catalogue ${expectedSec}s for $videoId; discarding cache rendition",
-                about = mediaId,
-            )
-            withContext(Dispatchers.IO) { AudioCache.discardRendition(uri) }
-        }
-        return QualityUpgrade.adoptUnresolved(
-            mediaId = mediaId,
-            uri = uri,
-            target = target,
-            playingMime = mime,
-            playing = withContext(Dispatchers.IO) { cachedFloor(uri, format, durationSec) },
-        )
-    }
+    private suspend fun adoptCachedTrack(mediaId: String, uri: Uri, durationSec: Int?): Boolean = false
 
     /**
      * How good the bytes already on disk are, in the only terms a track nothing
@@ -6022,917 +5220,6 @@ class PlaybackService : MediaLibraryService() {
         return StreamFormat(kbps = (bytes * 8 / seconds / 1000).toInt())
     }
 
-    /** Where the playing track stands, read off the player in one hop. */
-    private class SwapPoint(
-        val item: MediaItem,
-        val uri: String,
-        val position: Long,
-        val duration: Long,
-    )
-
-    /**
-     * Replaces the playing track's audio with [stream], keeping the position.
-     *
-     * The break this causes is the whole cost of the feature, so the guards
-     * are worth more than the swap is:
-     *
-     *  - The track must still be the one the search was started for. A skip
-     *    during the lookup makes the answer worthless, not merely late.
-     *  - There has to be enough of it left to be worth interrupting. Cutting
-     *    the last few seconds of a song to improve the last few seconds of a
-     *    song is a straight loss.
-     *  - **The replacement has to be ready before anything is taken away.**
-     *    See [auditionUpgrade]; this is what the break costs, so it is what
-     *    the cut is bought against.
-     *
-     * The mechanism is [MediaItem.buildUpon] with a marked URI rather than a
-     * new item: Media3 only rebuilds a media source when the replacement's
-     * playback URI differs, so an item rebuilt identically would be accepted
-     * and quietly keep playing the old stream.
-     */
-    private suspend fun swapIn(mediaId: String, stream: SourceStream) {
-        // A search or a shelved proof can outlive the ceiling it was made
-        // under — see [onCeilingLowered]. Asked again here, where it decides
-        // whether the audio is cut, rather than only where it was found.
-        if (!SourceRegistry.permitsForPlayback(stream.sourceConfigId)) {
-            TrackLog.d("BitChord", "upgrade dropped: the quality ceiling no longer allows its source", about = mediaId)
-            return
-        }
-        val at = withContext(Dispatchers.Main) { swapPointFor(mediaId) } ?: return
-        if (at.duration > 0 && at.duration - at.position < UPGRADE_MIN_REMAINING_MS) {
-            TrackLog.d("BitChord", "upgrade abandoned: only ${at.duration - at.position}ms of the track left")
-            return
-        }
-
-        val upgradedUri = QualityUpgrade.upgradedUri(at.uri)
-        // Whether the rendition entry already holds *this* stream's bytes,
-        // asked before [force] overwrites the record of what filled it. True
-        // only for a shelved upgrade being re-offered, where throwing the entry
-        // away would mean paying for the same megabytes twice — and where
-        // keeping it is safe for the one reason the discard exists: the file
-        // under that key came from this very URL.
-        val alreadyFilled = QualityUpgrade.forcedStream(Uri.parse(upgradedUri))?.url == stream.url
-        // Parked before the audition rather than at the swap: the silent player
-        // reaches its bytes through the same resolving data source the real one
-        // does, and that is where a marked URI is turned back into a stream.
-        QualityUpgrade.force(mediaId, stream)
-        val warmedThrough = auditionUpgrade(mediaId, at, upgradedUri, stream, alreadyFilled)
-            // The audition takes seconds, long enough for the ceiling to drop
-            // under it; treated as a failed one, so nothing is cut.
-            ?.takeIf { SourceRegistry.permitsForPlayback(stream.sourceConfigId) }
-        if (warmedThrough == null) {
-            // Nothing was cut, so there is nothing to put back: the listener
-            // keeps the stream they already had and never learns this
-            // happened. Which is the point — this is the failure that used to
-            // arrive as a break in the audio followed by the same lossy stream
-            // returning a few seconds later. Dropping the parked stream stops
-            // [QualityUpgrade.forcedStream] serving a URL that has just failed
-            // to prove itself.
-            QualityUpgrade.forget(mediaId)
-            withContext(Dispatchers.IO) { AudioCache.discardRendition(Uri.parse(upgradedUri)) }
-            return
-        }
-
-        // There used to be an unconditional five-second hold here, keyed off the
-        // track's own position, so that an upgrade arriving with the first note
-        // could not cut the song a millisecond in. Its own reasoning said it was
-        // "almost always already past by now", and that turned out to be the
-        // whole story: by the time this line is reached the search, the stream
-        // lookup and the audition have all run, and the audition alone spends
-        // seconds on the network. So the guard was not usually deciding to wait
-        // — it was adding its five seconds to whatever the swap had already
-        // cost, on exactly the tracks that had been quickest to find a better
-        // copy. Removed rather than shortened: it is the crossfade grace below
-        // that protects the case an upgrade can genuinely spoil, and it does so
-        // by asking whether a transition actually happened rather than assuming
-        // one might have.
-        //
-        // Never cut into a crossfade in flight. `replaceMediaItem` tears the
-        // session player's source down and rebuilds it — CrossfadeController
-        // is either syncing its tail player's position against that same
-        // source (arming), riding a ~90ms handoff between the two (lapping),
-        // or ramping volume off the incoming track's own position (fading),
-        // and all three read a session-player discontinuity as either an
-        // unrecognised seek (bail, with an audible ramp-out) or a progress
-        // calculation reset to whatever position the new source opens at.
-        // Either way the blend breaks rather than merely waits.
-        //
-        // Bounded so a stuck flag can never leave the upgrade waiting forever;
-        // past the timeout this falls through to the same check made again,
-        // authoritatively, below — so an unusually long-running crossfade
-        // still gets one more look rather than being forced through.
-        //
-        // This loop is only the coarse wait. [crossfade] is read again inside
-        // the `withContext` below with no suspension between that read and
-        // `replaceMediaItem` — both run on the same single-threaded Main
-        // dispatcher [scope] does — so that second check is the one this
-        // logic actually depends on for correctness, not this one.
-        var waitedForCrossfade = 0L
-        while (withContext(Dispatchers.Main) { crossfade?.isTransitioning() } == true &&
-            waitedForCrossfade < UPGRADE_CROSSFADE_WAIT_TIMEOUT_MS
-        ) {
-            delay(UPGRADE_CROSSFADE_POLL_MS)
-            waitedForCrossfade += UPGRADE_CROSSFADE_POLL_MS
-        }
-
-        // Nor the instant one ends. The loop above releases on the tick the
-        // blend completes, and a swap made there lands its cut a few hundred
-        // milliseconds after the incoming track finally stood alone: the
-        // listener hears the mix land and the music stop, in that order, which
-        // reads as the transition having broken rather than as a track quietly
-        // getting better. This is the one delay on this path, and it is why the
-        // blanket one above it could go: a hold measured from the track's own
-        // start never covered this case anyway, since an Automix hands over at a
-        // cue point that can be well past it.
-        //
-        // Keyed off when a transition last ended rather than off whether the
-        // loop above actually waited, so the same grace covers an upgrade
-        // shelved by the check below and re-offered moments later — the same
-        // swap, the same few seconds after the same blend, arriving by a
-        // different route. And nothing is held back on a track nowhere near a
-        // transition: the reading is then already long past the grace.
-        withContext(Dispatchers.Main) { crossfade?.msSinceTransition() }?.let { since ->
-            if (since < UPGRADE_AFTER_CROSSFADE_MS) {
-                val settle = UPGRADE_AFTER_CROSSFADE_MS - since
-                TrackLog.d("BitChord", "upgrade for $mediaId holding ${settle}ms; a transition just ended")
-                delay(settle)
-            }
-        }
-
-        withContext(Dispatchers.Main) {
-            val now = swapPointFor(mediaId)
-            if (crossfade?.isTransitioning() == true) {
-                // Caught right before the swap that would have broken it —
-                // everything spent proving this stream is still worth keeping
-                // for next time rather than throwing away, exactly like the
-                // "queue moved on" case just below.
-                QualityUpgrade.shelve(mediaId, stream)
-                TrackLog.d("BitChord", "upgrade for $mediaId shelved: a crossfade was still running")
-                return@withContext
-            }
-            if (now == null) {
-                // The queue moved on between the upgrade being proved and the
-                // swap being made — a skip, or a track that ran out. Everything
-                // this cost is still in hand, so it goes on the shelf rather
-                // than in the bin; see [QualityUpgrade.shelve]. Logged because
-                // this used to be the one exit here that left no trace at all,
-                // and from the logs "found a FLAC, cached it, swapped nothing"
-                // was indistinguishable from never having looked.
-                QualityUpgrade.shelve(mediaId, stream)
-                TrackLog.d("BitChord", "upgrade for $mediaId proved but the queue moved on; shelved")
-                return@withContext
-            }
-            val player = player ?: return@withContext
-            if (now.duration > 0 && now.duration - now.position < UPGRADE_MIN_REMAINING_MS) {
-                TrackLog.d("BitChord", "upgrade abandoned: only ${now.duration - now.position}ms of the track left")
-                QualityUpgrade.forget(mediaId)
-                return@withContext
-            }
-            // The parked stream can be taken away underneath a swap in flight:
-            // a playback failure on the *old* stream runs [recoverFrom], which
-            // forgets the pending upgrade along with everything else it clears.
-            // Swapping onto a marked URI with nothing parked behind it would
-            // send the resolver off to find a stream of its own and write it
-            // into the rendition entry the audition just filled — two files,
-            // one key, which is the corruption the audition exists to avoid.
-            if (QualityUpgrade.forcedStream(Uri.parse(upgradedUri)) == null) {
-                TrackLog.d("BitChord", "upgrade abandoned: its stream was dropped while it was being proved")
-                return@withContext
-            }
-            // Not fatal, just slower than intended, and worth being able to see
-            // in a log: the audition buffers ahead of a moving target and can
-            // only lose that race on a connection that is barely keeping up.
-            if (now.position > warmedThrough) {
-                TrackLog.d(
-                    "BitChord",
-                    "upgrade landing at ${now.position}ms, past the ${warmedThrough}ms warmed for it",
-                )
-            }
-
-            // Read before the swap overwrites it — see [watchUpgrade]'s
-            // NerdStats cleanup for why the pre-upgrade claim has to be
-            // captured here rather than looked up again on revert.
-            val previousFormat = NerdStats.declaredFormat(mediaId)
-            swappingMediaId = mediaId
-            swapCutAt = SystemClock.elapsedRealtime()
-            val upgradedMetadata = now.item.mediaMetadata.buildUpon()
-                .setExtras(Bundle(now.item.mediaMetadata.extras ?: Bundle()).apply {
-                    putBoolean(EXTRA_QUALITY_UPGRADED, true)
-                })
-                .build()
-            player.replaceMediaItem(
-                player.currentMediaItemIndex,
-                now.item.buildUpon()
-                    .setUri(upgradedUri)
-                    .setMediaMetadata(upgradedMetadata)
-                    .withResolvedStreamType(stream.url)
-                    .build(),
-            )
-            val upgradedSourceName = stream.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
-                ?: "Upgrade"
-            NerdStats.onSourceStream(mediaId, stream.format, upgradedSourceName)
-            NerdStats.recordSource(mediaId, upgradedSourceName)
-            player.seekTo(player.currentMediaItemIndex, now.position)
-            player.prepare()
-            QualityUpgrade.unshelve(mediaId)
-            TrackLog.d("BitChord", "upgraded to ${stream.format.summary} at ${now.position}ms ($upgradedSourceName)")
-            watchUpgrade(mediaId, now.uri, now.position, now.duration, previousFormat)
-            if (QualityUpgrade.continueAfterLossySwap(mediaId)) {
-                // The immediate JioSaavn improvement stays audible while a
-                // slower lossless source is checked against its higher-quality
-                // floor. Wait for this pass to release `upgradeJob`; otherwise
-                // the second pass would see the first one as still active and
-                // return without starting its lookup.
-                val firstPass = upgradeJob
-                scope.launch {
-                    firstPass?.join()
-                    lookForBetterCopy(player)
-                }
-            }
-            // The opening again, this time sized for Automix rather than for
-            // a container header.
-            //
-            // An upgraded rendition is only ever fetched from the swap point
-            // onward, so its first seconds are the one region nothing downloads
-            // on its own — [UPGRADE_HEADER_BYTES] covers the header and stops
-            // well short of enough *audio* to measure. A megabyte of lossless is
-            // four seconds, against the twelve the analyzer needs, so a track
-            // that upgrades early could never be analysed from any rendition:
-            // the lossless copy had no audio at its head and the copy it
-            // replaced was discarded.
-            //
-            // After the swap and off the main thread, because nothing waits on
-            // it — the upgrade is already audible and this only decides whether
-            // the *next* transition can be a real mix.
-            //
-            // Which in a party it cannot be: the transition there is the plain
-            // one everybody moves through together, and nothing is analysed for
-            // it — see [CrossfadeController] and
-            // [app.fujitone.playback.smart.TrackAnalyzer]. This is the one
-            // fetch Automix makes that neither of those two gates, and a
-            // megabyte pulled for an analysis that will not run is a megabyte
-            // taken off the connection the party is syncing over.
-            if (!ListenTogether.state.value.inParty) {
-                launch(Dispatchers.IO) {
-                    AudioCache.warmRange(Uri.parse(upgradedUri), 0, ANALYSIS_HEAD_BYTES)
-                }
-            }
-        }
-    }
-
-    /** Main thread. Null unless [mediaId] is still current and has another upgrade slot. */
-    private fun swapPointFor(mediaId: String): SwapPoint? {
-        val player = player ?: return null
-        val item = player.currentMediaItem ?: return null
-        if (item.mediaId != mediaId) return null
-        val uri = item.localConfiguration?.uri?.toString() ?: return null
-        // One mid-track lossy improvement (typically Opus → JioSaavn) must not
-        // prevent the requested lossless copy from replacing it. Two marked
-        // URIs get distinct cache entries through [QualityUpgrade.upgradedUri].
-        if (uri.contains("${QualityUpgrade.MARKER}=hifi-")) return null
-        // A track the listener is holding on YouTube's own upload is not a
-        // candidate for anything, whatever was already in flight for it. The
-        // revert can land in the middle of a hunt — that is when the "Upgrading
-        // quality" badge makes it most tempting to press — and the search
-        // behind it neither knows nor can be told.
-        //
-        // The pin is the test rather than the item's `direct_youtube`, because
-        // those two come apart in exactly the case this must not block: an
-        // upgrade asked for by hand leaves the reverted item in place and
-        // unpins the track, and swapping against that item is the whole point.
-        // See [OriginalVersion] and [QualityUpgrade.askByHand].
-        if (OriginalVersion.isPinned(mediaId)) {
-            TrackLog.d("BitChord", "no swap for $mediaId: it is held on the original", about = mediaId)
-            return null
-        }
-        return SwapPoint(item, uri, player.currentPosition, player.duration)
-    }
-
-    /**
-     * Proves the upgraded stream on a second, silent player before a note of
-     * the one playing is touched.
-     *
-     * This is the difference between a swap that is heard and one that is not.
-     * `replaceMediaItem` + `prepare` tears the old source down first and builds
-     * the new one from nothing: a connection to the CDN, a container header, a
-     * range request for wherever the seek lands, a decoder configured, and only
-     * then audio. Measured on this device that ran to about a second of silence
-     * every time, and the whole of it was spent doing work that had no reason to
-     * wait for the music to stop.
-     *
-     * So it doesn't. A throwaway player opens the same upgraded URI, seeked to
-     * where the listener is, and fills the *same on-disk cache entry* the real
-     * player will read from — [QualityUpgrade.MARKER] keys that entry apart from
-     * the rendition being replaced, which is what makes this safe. When the swap
-     * finally happens the bytes are already local, the container is already
-     * known to parse, and what is left is a decoder init. The old stream plays
-     * through all of it.
-     *
-     * The second thing it buys is that a failed upgrade stops costing anything.
-     * Every way this can go wrong — a dead URL, a 403, a truncated body, a
-     * catalogue that matched the wrong cut of the song, a source that promised
-     * FLAC and serves Opus — now happens to a player nobody is listening to, and
-     * the answer is simply that no swap occurs. Before, all of them were
-     * discovered *after* the audio had been cut, and cost a break, several
-     * seconds of silence in `STATE_BUFFERING`, and a second break putting the
-     * old stream back. See [watchUpgrade], which is now the backstop for this
-     * rather than the first line of defence.
-     *
-     * Silent by construction rather than by volume: with `playWhenReady` false
-     * the renderers are enabled and decode — which is all the proof needed —
-     * but nothing is started and no second `AudioTrack` is ever opened. It takes
-     * no audio focus and backs no session, so nothing else in the app can see it.
-     *
-     * @return how far into the track the upgrade is buffered and ready, or null
-     *   if it never got there.
-     */
-    private suspend fun auditionUpgrade(
-        mediaId: String,
-        at: SwapPoint,
-        upgradedUri: String,
-        stream: SourceStream,
-        renditionAlreadyFilled: Boolean,
-    ): Long? {
-        val startedAt = SystemClock.elapsedRealtime()
-        // Bytes actually read, since bufferedPosition can run far ahead of them on DASH.
-        val meter = CountingBandwidthMeter(DefaultBandwidthMeter.getSingletonInstance(this))
-        val manifestMime = StreamContainer.manifestMimeOf(stream.url)
-        var audition: ExoPlayer? = null
-        var rejected = false
-        var waitingFor = "first_poll"
-        QualityUpgrade.beginAudition(mediaId)
-        val warmedThrough = try {
-            withContext(Dispatchers.IO) {
-                // A clean entry first, because `#hifi` names a *slot* and not a
-                // file. Every audition is a fresh candidate — a different catalogue,
-                // a different master, a different length — and anything left under
-                // that key by an earlier attempt at the same track belongs to a
-                // different one of those. Media3 will happily read the two as one
-                // stream, which is how a whole contiguous 32MB entry ended up
-                // decoding to this:
-                //
-                // ```
-                //   Target buffer size reached with less than 500ms of buffered media
-                //   IllegalStateException: Playback stuck buffering and not loading
-                // ```
-                //
-                // — a spliced file that cost the swap, the recovery, and seven
-                // seconds of silence. The cost of being wrong the other way is one
-                // re-download of a track being upgraded twice in a session, which
-                // is why a re-offered upgrade is exempt: there the bytes under the
-                // key are known to have come from the URL about to be used again.
-                if (!renditionAlreadyFilled) AudioCache.discardRendition(Uri.parse(upgradedUri))
-                // Only progressive extractors need a cached byte-zero header.
-                // Let the manifest source fetch its own index and segments.
-                if (manifestMime == null) {
-                    AudioCache.warmRange(Uri.parse(upgradedUri), 0, UPGRADE_HEADER_BYTES)
-                }
-            }
-            val candidate = withContext(Dispatchers.Main) {
-                buildAuditionPlayer(meter).also { audition = it }.apply {
-                    setMediaItem(
-                        at.item.buildUpon()
-                            .setUri(upgradedUri)
-                            .setMimeType(manifestMime)
-                            .build(),
-                    )
-                    seekTo(at.position)
-                    prepare()
-                }
-            }
-            val result = withTimeoutOrNull(UPGRADE_AUDITION_MS) {
-                while (true) {
-                    val verdict = withContext(Dispatchers.Main) {
-                        auditionVerdict(candidate, at.duration, stream, meter.bytes.get())
-                    }
-                    when (verdict) {
-                        is Audition.Ready -> return@withTimeoutOrNull verdict.bufferedTo
-                        is Audition.Rejected -> {
-                            rejected = true
-                            TrackLog.w("BitChord", "upgrade dropped before it was heard: ${verdict.why}")
-                            return@withTimeoutOrNull null
-                        }
-                        is Audition.Waiting -> {
-                            waitingFor = verdict.reason
-                            delay(UPGRADE_PROVE_STEP_MS)
-                        }
-                    }
-                }
-                @Suppress("UNREACHABLE_CODE") null
-            }
-            if (result == null && !rejected) withContext(Dispatchers.Main) {
-                TrackLog.w(
-                    "BitChord",
-                    "upgrade timeout for $mediaId: source=${manifestMime ?: "progressive"} " +
-                        "waitingFor=$waitingFor state=${candidate.playbackState} loading=${candidate.isLoading} " +
-                        "durationMs=${candidate.duration} bufferedToMs=${candidate.bufferedPosition} " +
-                        "wantedThroughMs=${(player?.currentPosition ?: 0L) + UPGRADE_PREBUFFER_MS} " +
-                        "sampleMime=${candidate.audioFormat?.sampleMimeType} " +
-                        "bytes=${meter.bytes.get()} minBytes=$MIN_PROVEN_LOAD_BYTES " +
-                        "error=${candidate.playerError?.errorCodeName ?: "none"}",
-                    about = mediaId,
-                )
-            }
-            result
-        } catch (cancelled: CancellationException) {
-            TrackLog.d("BitChord", "upgrade cancelled for $mediaId", about = mediaId)
-            throw cancelled
-        } finally {
-            try {
-                withContext(NonCancellable + Dispatchers.Main) { audition?.release() }
-            } finally {
-                QualityUpgrade.endAudition(mediaId)
-            }
-        }
-        val took = SystemClock.elapsedRealtime() - startedAt
-        if (warmedThrough == null) {
-            TrackLog.d("BitChord", "upgrade for $mediaId never proved itself in ${took}ms")
-            return null
-        }
-        TrackLog.d(
-            "BitChord",
-            "upgrade to ${stream.format.summary} proved in ${took}ms, buffered through ${warmedThrough}ms",
-        )
-        // Media3 locks a cache entry to one writer, and the audition lets go of
-        // its hold as the sources are released rather than as `release()`
-        // returns. Swapping onto a key still held would have the real player
-        // stream bytes it has already paid to cache, or block behind the lock —
-        // the stall [AudioCache]'s key factory documents. Free to wait for: the
-        // old stream is still playing.
-        delay(AUDITION_RELEASE_MS)
-        TrackLog.d("BitChord", AudioCache.cachedSummary(Uri.parse(upgradedUri)))
-        return warmedThrough
-    }
-
-    /**
-     * Tells Media3 the type of a stream found behind one of our virtual
-     * `bitchord://` playback URIs.
-     *
-     * The resolver replaces that URI with the real URL only after
-     * [DefaultMediaSourceFactory] has selected a source implementation. A
-     * Tidal upgrade is a manifest, but its virtual URI has no manifest suffix,
-     * so the factory otherwise locks it into a progressive source and fails to
-     * parse the manifest as audio bytes.
-     *
-     * Which manifest kind arrives is the backend's choice and it has already
-     * changed once — see [StreamContainer], which holds that reasoning and the
-     * test itself now that three paths need it rather than this one.
-     */
-    private fun MediaItem.Builder.withResolvedStreamType(streamUrl: String): MediaItem.Builder =
-        StreamContainer.manifestMimeOf(streamUrl)?.let(::setMimeType) ?: this
-
-    /** How an audition in progress is coming along — see [auditionUpgrade]. */
-    private sealed interface Audition {
-        class Waiting(val reason: String) : Audition
-
-        /** Good, and buffered through this position in the track. */
-        class Ready(val bufferedTo: Long) : Audition
-
-        class Rejected(val why: String) : Audition
-    }
-
-    /** User-selected duration tolerance, exposed in seconds and applied here in milliseconds. */
-    private val upgradeLengthSlackMs: Long
-        get() = AppSettings.upgradeLengthSlackSeconds.value * 1_000L
-
-    /**
-     * Main thread. Everything that has to be true before the audio is cut,
-     * asked of the audition player rather than of the catalogue that made the
-     * claims.
-     */
-    private fun auditionVerdict(
-        audition: ExoPlayer,
-        previousDuration: Long,
-        stream: SourceStream,
-        bytesLoaded: Long,
-    ): Audition {
-        audition.playerError?.let {
-            return Audition.Rejected("${it.errorCodeName} opening ${stream.format.summary}")
-        }
-        // The failure a mid-track swap cannot survive, and the one that never
-        // raises an error: a replacement that came up short does not fail, it
-        // reaches the end of what it has and reports the track as over. Caught
-        // here it costs nothing at all; caught after the swap it costs the
-        // listener their song. See [watchUpgrade].
-        if (audition.playbackState == Player.STATE_ENDED) {
-            return Audition.Rejected("replacement ended immediately")
-        }
-        if (audition.playbackState != Player.STATE_READY) return Audition.Waiting("player_ready")
-        val length = audition.duration
-        if (length <= 0) return Audition.Waiting("known_duration")
-        if (previousDuration > 0 && abs(length - previousDuration) > upgradeLengthSlackMs) {
-            return Audition.Rejected("replacement is ${length}ms against ${previousDuration}ms")
-        }
-        // What the decoder was actually configured with, against what the
-        // source said it was sending. The one failure mode a claim cannot
-        // catch, because the claim is the thing that is wrong: a catalogue
-        // advertising FLAC and serving a transcode buys a break in the audio
-        // for no gain whatsoever.
-        val mime = audition.audioFormat?.sampleMimeType
-        if (mime != null && stream.format.isLossless == true && !NerdStats.isLosslessMime(mime)) {
-            return Audition.Rejected("promised ${stream.format.summary}, decoder was handed $mime")
-        }
-        val buffered = audition.bufferedPosition
-        // Aimed at where the listener will be, not where they were when this
-        // started: the audition buffers ahead of a track that is still playing,
-        // so the window it has to cover keeps moving. On any connection worth
-        // upgrading over, buffering outruns playback and this converges in a
-        // couple of seconds; on one where it doesn't, the swap would have
-        // stalled anyway and the timeout is the right answer.
-        val wantedThrough = (player?.currentPosition ?: 0L) + UPGRADE_PREBUFFER_MS
-        // The only reason to settle for less: there is no more track to buffer.
-        //
-        // `isLoading` was tried here as a second escape — "the loader has
-        // stopped of its own accord, so this is as good as it gets" — and it
-        // was wrong every single time. [ChunkedDataSource] closes and reopens
-        // the upstream every two megabytes, and `isLoading` goes false in the
-        // gap between one range finishing and the next being asked for. A poll
-        // landing in that gap read it as a full buffer, so every upgrade was
-        // declared ready with roughly one chunk in hand and the swap then
-        // landed seconds past the end of it, back on the network:
-        //
-        // ```
-        //   upgrade to FLAC proved in 8701ms, buffered through 32496ms
-        //   upgrade landing at 39889ms, past the 32496ms warmed for it
-        // ```
-        if (buffered >= wantedThrough || audition.bufferedPercentage >= 100) {
-            // Measured: "buffered through 23466ms" with 2.7kB actually cached, and the swap then looped.
-            if (bytesLoaded < MIN_PROVEN_LOAD_BYTES) return Audition.Waiting("transferred_bytes")
-            return Audition.Ready(buffered)
-        }
-        return Audition.Waiting("buffer_coverage")
-    }
-
-    /**
-     * The throwaway player an upgrade is proved on.
-     *
-     * Shares the media source factory, and therefore the disk cache, with the
-     * real one — which is the entire point: what this fetches is what the real
-     * player reads a moment later. Deliberately plainer than the two players
-     * [buildPlayer] builds, because nothing here is ever heard: stock
-     * renderers plus the FFmpeg fallback, no spatial processor, no audio
-     * session, no focus, no session. The fallback is not optional: without it
-     * a rendition only FFmpeg is given (ALAC) can never leave
-     * `STATE_BUFFERING`, and every upgrade to one times out unproven.
-     *
-     * The one thing it does not share is the load control. [farBufferingLoadControl]
-     * stops at [FAR_BUFFER_BYTES], which is sized for a player that only has to
-     * stay ahead of itself; this one has to buffer past a *moving* target —
-     * [UPGRADE_PREBUFFER_MS] beyond wherever the listener has got to by the time
-     * it finishes — and eight megabytes is under fifteen seconds of hi-res FLAC,
-     * which the drift alone can eat. Held for seconds and then released with the
-     * player.
-     */
-    private fun buildAuditionPlayer(meter: BandwidthMeter): ExoPlayer = ExoPlayer.Builder(this)
-        .setRenderersFactory(FfmpegFallbackRenderersFactory(this))
-        .setMediaSourceFactory(requireNotNull(mediaSourceFactory))
-        .setBandwidthMeter(meter)
-        .setLoadControl(
-            DefaultLoadControl.Builder()
-                .setBufferDurationsMs(
-                    /* minBufferMs = */ AUDITION_BUFFER_MS,
-                    /* maxBufferMs = */ AUDITION_BUFFER_MS,
-                    /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
-                    /* bufferForPlaybackAfterRebufferMs = */ START_PLAYBACK_MS,
-                )
-                .setTargetBufferBytes(AUDITION_BUFFER_BYTES)
-                .build(),
-        )
-        .build()
-        .apply {
-            playWhenReady = false
-            volume = 0f
-        }
-
-    /**
-     * Puts the old stream back if the upgraded one turns out to be broken.
-     *
-     * Learned the hard way: a swapped-in source that comes up short — a
-     * truncated body, a CDN that answers a range request with something other
-     * than the file — does not raise an error. It reports no duration, plays
-     * for a few seconds and hits end-of-stream, and ExoPlayer does the correct
-     * thing with a track that has ended, which is to advance to the next one.
-     * The listener's song simply vanishes eight seconds in. That is a far worse
-     * outcome than the lossy stream this was trying to improve on, so the new
-     * source has to prove itself against the length the old one already knew
-     * before it is allowed to keep the track.
-     */
-    private fun watchUpgrade(
-        mediaId: String,
-        previousUri: String,
-        position: Long,
-        previousDuration: Long,
-        previousFormat: StreamFormat?,
-    ) {
-        if (previousDuration <= 0) return
-        scope.launch(TrackLog.about(mediaId)) {
-            val agreed = withTimeoutOrNull(UPGRADE_PROVE_MS) {
-                while (true) {
-                    val current = player?.takeIf { it.currentMediaItem?.mediaId == mediaId }
-                        ?: return@withTimeoutOrNull false
-                    val now = current.duration
-                    if (now > 0) return@withTimeoutOrNull abs(now - previousDuration) <= upgradeLengthSlackMs
-                    // The failure this whole check exists for, caught when it
-                    // happens rather than at the ceiling: a replacement that
-                    // came up short does not raise an error, it reaches the
-                    // end of what it has and reports the track as over. That
-                    // is a decisive no, and waiting out the rest of the window
-                    // for it only delays the old stream coming back.
-                    if (current.playbackState == Player.STATE_ENDED) return@withTimeoutOrNull false
-                    delay(UPGRADE_PROVE_STEP_MS)
-                }
-                @Suppress("UNREACHABLE_CODE") false
-            }
-            if (agreed == true) return@launch
-            val player = player ?: return@launch
-            val item = player.currentMediaItem ?: return@launch
-            if (item.mediaId != mediaId) return@launch
-            // State and buffered position alongside the length: a replacement
-            // that loaded and disagreed about the track looks identical here
-            // to one that never loaded at all, and only the second is a fault
-            // in the stream rather than a wrong match.
-            TrackLog.w(
-                "BitChord",
-                "upgrade reverted: replacement reports ${player.duration}ms against " +
-                    "${previousDuration}ms (state=${player.playbackState}, " +
-                    "buffered=${player.bufferedPosition}ms)",
-            )
-            QualityUpgrade.forget(mediaId)
-            // The FLAC/whatever claim recorded when the swap went out is no
-            // longer what's playing — restore what was declared before it
-            // (or clear it, if nothing was), so "stats for nerds" doesn't
-            // keep calling the fallback lossless after the upgrade it
-            // borrowed that claim from got reverted.
-            if (previousFormat != null) {
-                val prevSource = StreamChoice.of(mediaId)?.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
-                    ?: if (StreamChoice.isSubstitute(mediaId)) "Module" else "YouTube"
-                NerdStats.onSourceStream(mediaId, previousFormat, prevSource)
-            } else {
-                NerdStats.clearDeclared(mediaId)
-            }
-            swappingMediaId = mediaId
-            val abandoned = item.localConfiguration?.uri
-            player.replaceMediaItem(
-                player.currentMediaItemIndex,
-                item.buildUpon()
-                    .setUri(previousUri)
-                    // The item being reverted may have declared DASH/HLS for
-                    // its upgrade. The previous stream must be sniffed afresh.
-                    .setMimeType(null)
-                    .build(),
-            )
-            player.seekTo(player.currentMediaItemIndex, position)
-            player.prepare()
-            // Whatever the replacement wrote is a prefix of a file nothing will
-            // ever finish, under a key the *next* upgrade of this track would
-            // key to as well — see [AudioCache.discardRendition]. Off the main
-            // thread and behind the same pause a recovery takes, because the
-            // source just released still holds the entry for a moment.
-            abandoned?.let {
-                launch(Dispatchers.IO) {
-                    delay(RECOVERY_DELAY_MS)
-                    AudioCache.discardRendition(it)
-                }
-            }
-        }
-    }
-
-    /** What [resolveWithModulePriority] settled on. */
-    private sealed interface Resolved {
-        data class Module(val stream: SourceStream) : Resolved
-        data class YouTube(val url: String) : Resolved
-    }
-
-    /**
-     * Resolves a YouTube-queued track by racing the higher-ranked modules
-     * against YouTube itself, and handing whatever the modules are still doing
-     * to [QualityUpgrade] if YouTube gets there first.
-     *
-     * Nobody gets a head start. An earlier version gave the modules six
-     * seconds of silence to answer in before the fallback was even *asked*
-     * for, on the reasoning that a module answering inside that window plays
-     * with no seam in it. What that actually bought, on every track the
-     * modules were slow on, was six seconds of nothing followed by a YouTube
-     * client walk starting from cold — the wait and the seam, rather than one
-     * or the other. Starting both at once removes the first of those: the
-     * track begins as soon as *anything* can serve it.
-     *
-     * The speculative resolve this reinstates was dropped once before, for a
-     * real reason — it is several round trips to `youtubei.googleapis.com`
-     * competing for the same radio and connection pool as the lookup beside
-     * it, and on a track the modules do have, that work is thrown away. What
-     * changed is that it is no longer speculative: YouTube is now the expected
-     * outcome for anything the modules don't answer quickly, so its walk is on
-     * the critical path rather than hedging one. It is also coalesced and
-     * cached — see [StreamResolver.resolve] — so even a discarded walk warms
-     * the URL this track will want if the upgrade later falls through.
-     *
-     * A module that wins the race outright still wins the track, which is the
-     * one thing worth keeping from the old head start: the lossless copy plays
-     * from the first note and there is no swap at all. That is a narrower
-     * window than it sounds, and deliberately so — read-ahead warms the
-     * YouTube URL for the queue (see [AudioCache.prefetchQueue]), so on a
-     * track that was read ahead the fallback answers in milliseconds and
-     * almost always wins. The swap is the ordinary path now; playing from the
-     * first note is the prize for a module quick enough to beat a cached URL.
-     *
-     * A lookup that loses is not cancelled. It is handed over still running,
-     * because it is not wrong, only late, and the thing it is about to return
-     * is exactly the stream that would have played seamlessly had it been
-     * quicker. It finishes on its own time and the track swaps up to it
-     * mid-song, which is the trade this whole path exists to make: a short
-     * break in the audio, in exchange for the listener hearing something now
-     * rather than waiting in silence for the good copy.
-     */
-    private suspend fun resolveWithModulePriority(
-        videoId: String,
-        target: TrackMatcher.Target,
-    ): Resolved {
-        // A substitute already broke this track once — see
-        // [StreamChoice.refuseSubstitutes]. Racing the modules again would find
-        // the same catalogue holding the same unplayable URL, so there is
-        // nothing to race: YouTube is the one answer here that hasn't failed.
-        // Skipped entirely rather than merely deprioritised, because a lookup
-        // that loses is handed to [QualityUpgrade] rather than dropped, and
-        // handing over the search that just cost three attempts would only
-        // schedule a fourth.
-        if (StreamChoice.substitutesRefused(videoId)) {
-            return Resolved.YouTube(StreamResolver.resolve(videoId))
-        }
-        if (DirectSourceGate.isActive()) return resolveDirect(videoId, target)
-        NerdStats.onLosslessRaceStart(videoId)
-        // Both legs are parented to the service's scope rather than to the
-        // caller, so neither inherits whose track this is — see
-        // [TrackLog.about]. Without it the module walk and the client walk both
-        // log from a scope that knows nothing, which is most of what a resolve
-        // has to say about itself.
-        val lookup = scope.async(Dispatchers.IO + TrackLog.about(videoId)) {
-            withTimeoutOrNull(SUBSTITUTE_TIMEOUT_MS) { SourceResolver.substituteForYouTube(target) }
-        }
-        // Started now rather than after the modules have had their say, and
-        // wrapped rather than thrown from: it is awaited only on the paths
-        // that need it, and an async that fails without ever being awaited is
-        // an unhandled exception in this service's scope.
-        val fallback = scope.async(Dispatchers.IO + TrackLog.about(videoId)) {
-            runCatching { StreamResolver.resolve(videoId) }
-        }
-
-        // First past the post. A null because [lookup] won is a module miss; a
-        // null because [fallback] won means YouTube has a URL and the modules
-        // are still looking — [lookup.isActive] below is what tells those
-        // apart, which is the question the old head start answered by timing
-        // out rather than by asking.
-        val quick: SourceStream? = select {
-            lookup.onAwait { it }
-            // A fallback that finished without a URL has not won anything.
-            //
-            // This clause used to yield null unconditionally, which treats "the
-            // YouTube walk is over" as "YouTube has a URL" — true only while
-            // failing was the slow outcome. It no longer is: [StreamResolver]
-            // now answers a known-unplayable track immediately, so the losing
-            // leg crosses the line first and, before this, took the track down
-            // with it while a module lookup that was about to succeed was still
-            // running. Exactly the case in the report — an age-gated track that
-            // YouTube would never serve and a catalogue that had it all along.
-            fallback.onAwait { resolved -> if (resolved.isSuccess) null else lookup.await() }
-        }
-
-        // A manifest cannot be substituted here, however good it is. This
-        // function runs on the loader thread, *inside* the open of a media
-        // source that was built minutes ago from an extensionless
-        // `bitchord://` URI — so the source is already progressive and cannot
-        // be told otherwise, and handing it a manifest is a track that fails
-        // at 0ms rather than a track that plays lossless. See [StreamContainer]
-        // for the log of exactly that.
-        //
-        // Nothing is thrown away for it. What the modules found is passed to
-        // the second look already answered, which is the same handover a lookup
-        // that merely lost the race gets — and [QualityUpgrade]'s swap does
-        // declare the type, so the manifest plays there. The cost is a seam a
-        // few seconds in instead of a clean start, which is the trade this
-        // whole path is built to make.
-        if (quick != null && StreamContainer.isManifest(quick.url)) {
-            val url = runCatching { fallback.await().getOrThrow() }.getOrNull()
-            if (url != null) {
-                TrackLog.d(
-                    "BitChord",
-                    "'${target.title}' was offered ${quick.format.summary} as a manifest; " +
-                        "starting on YouTube and swapping to it under the music",
-                    about = videoId,
-                )
-                val handed = QualityUpgrade.settledForLess(
-                    mediaId = videoId,
-                    target = target,
-                    inFlight = CompletableDeferred(quick),
-                    playing = NerdStats.pickedBitrateKbps(videoId)?.let { StreamFormat(kbps = it) },
-                )
-                if (!handed) NerdStats.onLosslessRaceEnd(videoId)
-                return Resolved.YouTube(url)
-            }
-            // YouTube cannot serve it either, so there is nothing to start on
-            // and nothing to swap from. The manifest goes out as it is: it will
-            // fail its first read, and [replayAsManifest] rebuilds the item
-            // with the type declared and prepares it again. A cut before the
-            // first note beats a track that does not play at all.
-            TrackLog.w(
-                "BitChord",
-                "'${target.title}' has only a manifest and YouTube cannot serve it; " +
-                    "letting it fail once to declare its type",
-                about = videoId,
-            )
-            NerdStats.onLosslessRaceEnd(videoId)
-            return Resolved.Module(quick)
-        }
-
-        if (quick != null) {
-            // The modules got there first, so the YouTube walk is genuinely
-            // spare work now. Cancelling drops only this service's wait on it;
-            // [StreamResolver] parents the walk itself elsewhere and lets it
-            // finish into its own cache.
-            fallback.cancel()
-            // Everything that was asked for, ahead of the fallback: the
-            // ordinary good case, and the one with no seam in it.
-            if (!quick.belowRequest) {
-                NerdStats.onLosslessRaceEnd(videoId)
-                return Resolved.Module(quick)
-            }
-            // Less than was asked for — but a lossy copy from a module still
-            // beats going back to YouTube for one. Worth a second look, and
-            // with this lookup already finished that look starts from scratch.
-            val settled = QualityUpgrade.settledForLess(
-                mediaId = videoId,
-                target = target,
-                playing = quick.format,
-                servedBy = quick.sourceConfigId,
-            )
-            if (!settled) NerdStats.onLosslessRaceEnd(videoId)
-            return Resolved.Module(quick)
-        }
-
-        val url = fallback.await().getOrThrow()
-        // Marked pending only here, with the fallback's own bitrate in hand:
-        // that figure is the answer to "better than what?" the second look
-        // measures candidates against, and it isn't known until the client
-        // walk has picked a format. A lookup still running is handed over to
-        // be waited on rather than repeated; one that already finished with
-        // nothing leaves the second look to find its own candidates.
-        val pending = QualityUpgrade.settledForLess(
-            mediaId = videoId,
-            target = target,
-            inFlight = lookup.takeIf { lookup.isActive },
-            playing = NerdStats.pickedBitrateKbps(videoId)?.let { StreamFormat(kbps = it) },
-        )
-        if (!pending) NerdStats.onLosslessRaceEnd(videoId)
-        return Resolved.YouTube(url)
-    }
-
-    /**
-     * Direct Source Stream's resolve: the addons first and alone, YouTube only
-     * when none of them answers in time — see [DirectSourceGate].
-     *
-     * Nothing races. An addon's answer plays to the end, which is the point:
-     * one search and one stream per track, not a YouTube start followed by a
-     * swap. A YouTube start is the one case handed to [QualityUpgrade], because
-     * that is the swap the addons' slowness has already made necessary.
-     *
-     * The playback data source requests a typed reopen for a manifest before
-     * making the first media request.
-     */
-    private suspend fun resolveDirect(videoId: String, target: TrackMatcher.Target): Resolved {
-        val direct = runCatching { DirectSourceGate.lookup(videoId, target) }
-            .onFailure { if (it is CancellationException) throw it }
-            .getOrNull()
-        if (direct != null) return Resolved.Module(direct)
-        val running = DirectSourceGate.stillLooking(videoId)
-        TrackLog.d(
-            "BitChord",
-            if (running != null) {
-                "no addon answered for '${target.title}' within " +
-                    "${DirectSourceGate.LOOKUP_TIMEOUT_MS / 1000}s; starting it on YouTube and still looking"
-            } else {
-                "no addon served '${target.title}' directly; playing it from YouTube"
-            },
-            about = videoId,
-        )
-        val url = try {
-            StreamResolver.resolve(videoId)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            // YouTube cannot serve it, so a lookup still running is all that
-            // is left, and there is nothing playing for it to swap into.
-            return Resolved.Module(running?.await() ?: throw e)
-        }
-        DirectSourceGate.startedOnYouTube(videoId, target)
-        return Resolved.YouTube(url)
-    }
-
-    /**
-     * Depth, rate and channel count for one stream, taken from the stream.
-     *
-     * Kept as a value rather than read field-by-field off [Format] because
-     * for some containers the fields are not all in the same place — see
-     * [measure].
-     */
     private class Measured(
         val sampleRateHz: Int?,
         val channels: Int?,
@@ -7098,47 +5385,16 @@ class PlaybackService : MediaLibraryService() {
             return "Local Storage"
         }
 
-        // 1. Forced upgrade stream on active playback URI
         val uri = mediaItem?.localConfiguration?.uri
-        if (uri != null) {
-            QualityUpgrade.forcedStream(uri)?.let { upgraded ->
-                val name = upgraded.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
-                if (!name.isNullOrBlank()) return name
-            }
-        }
 
-        // 2. Exact recorded source for this media item
+        // Exact recorded source for this media item, from stream resolution.
         val exactRecorded = NerdStats.exactSourceFor(id)
         if (!exactRecorded.isNullOrBlank()) return exactRecorded
 
-        // 3. Source-backed track key (e.g. src:<configId>::<trackId>)
-        val sourceTrack = SourceRegistry.parseTrackKey(id)
-        if (sourceTrack != null) {
-            val config = SourceRegistry.config(sourceTrack.first)
-            if (config != null) return config.displayName
-            return "Unknown"
-        }
-
-        // 4. Stream substitution (e.g. YouTube substituted by addon)
-        StreamChoice.of(id)?.let { serving ->
-            val name = serving.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
-                ?: if (StreamChoice.isSubstitute(id)) "Module" else null
-            if (!name.isNullOrBlank()) return name
-        }
-
-        // 5. Virtual bitchord://source?s=... playback URI
-        if (uri?.authority == "source") {
-            val configId = uri.getQueryParameter("s")
-            val name = configId?.let { SourceRegistry.config(it)?.displayName }
-            if (!name.isNullOrBlank()) return name
-            return "Unknown"
-        }
-
-        // 6. Non-prefixed mediaId fallback to recorded source if any
+        // Non-prefixed mediaId fallback to recorded source if any
         val recorded = NerdStats.sourceFor(id)
         if (!recorded.isNullOrBlank()) return recorded
 
-        // 7. YouTube video ID
         if (id.length == 11 || uri?.getQueryParameter("v") != null) {
             return "YouTube"
         }
@@ -7614,47 +5870,12 @@ class PlaybackService : MediaLibraryService() {
      * ceiling starts with the next track. The next track is spared too once
      * the player has started loading it, for the same reason.
      */
-    private fun onCeilingLowered(ceiling: AudioQuality, lost: List<SourceKind>) {
-        val exoPlayer = player ?: return
-        val keep = buildSet {
-            exoPlayer.currentMediaItem?.mediaId?.let(::add)
-            spare?.currentMediaItem?.mediaId?.let(::add)
-            val duration = exoPlayer.duration
-            val next = exoPlayer.nextMediaItemIndex
-            if (duration != C.TIME_UNSET && next != C.INDEX_UNSET &&
-                exoPlayer.totalBufferedDuration >= duration - exoPlayer.currentPosition
-            ) {
-                add(exoPlayer.getMediaItemAt(next).mediaId)
-            }
-        }
-        TrackLog.d(
-            "BitChord",
-            "quality ceiling now ${ceiling.name}; letting go of ${lost.joinToString { it.label }} " +
-                "except for ${keep.joinToString()}",
-        )
-        val permitted = { stream: SourceStream -> SourceRegistry.permitsForPlayback(stream.sourceConfigId) }
-        cancelStaleUpgradeJob()
-        cancelPrefetch()
-        StreamChoice.forgetWhere(keep) { !permitted(it) }
-        QualityUpgrade.onCeilingLowered(keep, permitted)
-        AudioCache.dropForeignEntries(keep, keepAnalysis = true)
-        prefetchAround(exoPlayer)
-        lookForBetterCopy(exoPlayer)
-    }
 
     /**
      * Hands the cache the queue ahead of the one playing: [AudioCache.QUEUE_DEPTH]
      * tracks is more than it does anything with, but it decides that, not this.
      */
     private fun prefetchAround(player: ExoPlayer) {
-        // Direct Source Stream reads ahead from its own window instead — see
-        // [driveDirectWindow]. Anything the ordinary read-ahead had running
-        // for the old queue is dropped with it.
-        if (DirectSourceGate.isActive()) {
-            driveDirectWindow()
-            if (preferredPrefetchRequest != null) cancelPrefetch()
-            return
-        }
         val nextIndex = player.nextMediaItemIndex
         val upcomingSongs = if (nextIndex != C.INDEX_UNSET) {
             val end = (nextIndex + AudioCache.QUEUE_DEPTH - 1).coerceAtMost(player.mediaItemCount - 1)
@@ -7675,15 +5896,7 @@ class PlaybackService : MediaLibraryService() {
 
         fun warm(songs: List<Song>) {
             AudioCache.prefetchQueue(
-                songs.map { song ->
-                    // The title, artist and runtime the item was built with —
-                    // see [Song.toMediaItem]. Read from the queued item because
-                    // read-ahead has no other way to reach this metadata.
-                    AudioCache.Upcoming(
-                        mediaId = song.videoId,
-                        target = TrackMatcher.targetOf(song),
-                    )
-                },
+                songs.map { song -> AudioCache.Upcoming(mediaId = song.videoId) },
             )
         }
 
@@ -7712,7 +5925,7 @@ class PlaybackService : MediaLibraryService() {
             val item = exoPlayer.getMediaItemAt(index)
             if (!MusicOnlyPlayback.wants(item)) continue
             val video = item.toSong()
-            val audio = YtMusicRepository.cachedAudioVersion(video.videoId)
+            val audio = AppleRepository.cachedAudioVersion(video.videoId)
             when {
                 audio == null -> lookUpMusicOnly(video)
                 audio.videoId == video.videoId || audio.isVideo -> MusicOnlyPlayback.settle(video.videoId)
@@ -7737,10 +5950,10 @@ class PlaybackService : MediaLibraryService() {
             if (audio == null || audio.videoId == video.videoId || audio.isVideo) {
                 TrackLog.d("BitChord", "music-only: no audio version, playing the original video", about = video.videoId)
                 MusicOnlyPlayback.settle(video.videoId)
-            } else if (audio != YtMusicRepository.cachedAudioVersion(video.videoId)) {
+            } else if (audio != AppleRepository.cachedAudioVersion(video.videoId)) {
                 // An addon match, not the repository's own answer: keep it so
                 // the next queue conversion and a manual switch reuse the row.
-                YtMusicRepository.rememberAudioVersion(video.videoId, audio)
+                AppleRepository.rememberAudioVersion(video.videoId, audio)
             }
             val live = player ?: return@launch
             convertVideosAround(live)
@@ -7758,65 +5971,13 @@ class PlaybackService : MediaLibraryService() {
      * after that the YouTube row does. When YouTube has no audio version at all,
      * the addon gets the rest of the wait — it is the only replacement left.
      */
-    private suspend fun resolveMusicOnly(video: Song): Song? {
-        val hasAddons = SourceRegistry.activeForPlayback().any { it.kind == SourceKind.ADDON }
-        if (!hasAddons) {
-            return runCatching { YtMusicRepository.resolveAudio(video) }.getOrNull()
-        }
-        return coroutineScope {
-            val target = TrackMatcher.targetOf(video)
-            val addon = async(Dispatchers.IO + TrackLog.about(video.videoId)) {
-                runCatching { SourceResolver.addonAudioFor(target) }.getOrNull()
-            }
-            val youtube = async(Dispatchers.IO + TrackLog.about(video.videoId)) {
-                runCatching { YtMusicRepository.resolveAudio(video) }.getOrNull()
-            }
-            val addonFirst = select<Boolean> {
-                addon.onAwait { true }
-                youtube.onAwait { false }
-            }
-            if (addonFirst) {
-                val found = addon.await()
-                if (found != null) {
-                    youtube.cancel()
-                    TrackLog.d(
-                        "BitChord",
-                        "music-only: addon track '${found.title}' (${found.videoId})",
-                        about = video.videoId,
-                    )
-                    return@coroutineScope found
-                }
-                return@coroutineScope youtube.await()
-            }
-            val fromYouTube = youtube.await()
-            if (fromYouTube == null || fromYouTube.videoId == video.videoId || fromYouTube.isVideo) {
-                // YouTube has nothing to offer, so wait for the only other
-                // answer rather than settling on the video immediately.
-                return@coroutineScope addon.await()
-            }
-            // YouTube has an audio row, but an addon that was already close
-            // still wins. The wait is short by design: no catalogue gets to
-            // hold the track open just because it was installed.
-            // The timeout only stops waiting; the search itself has to be
-            // cancelled too, or this scope sits on it until it finishes and
-            // the outer answer timeout can turn YouTube's row into no row.
-            val nearby = withTimeoutOrNull(MusicOnlyPlayback.ADDON_PREFERENCE_WINDOW_MS) { addon.await() }
-            addon.cancel()
-            nearby
-                ?.also {
-                    TrackLog.d(
-                        "BitChord",
-                        "music-only: addon track '${it.title}' (${it.videoId})",
-                        about = video.videoId,
-                    )
-                }
-                ?: fromYouTube
-        }
-    }
+    private suspend fun resolveMusicOnly(video: Song): Song? =
+        runCatching { AppleRepository.resolveAudio(video) }.getOrNull()
+
 
     private fun applyMusicOnly(exoPlayer: ExoPlayer, index: Int, item: MediaItem, video: Song, audio: Song) {
         TrackLog.d("BitChord", "music-only: playing '${audio.title}' (${audio.videoId})", about = video.videoId)
-        YtMusicRepository.rememberVideoVersion(audio.videoId, video)
+        AppleRepository.rememberVideoVersion(audio.videoId, video)
         val replacement = QueueShuffle.withQueueMetadata(
             audio.asMusicOnlyOf(video).toMediaItem(),
             newCanonicalIndex = item.canonicalIndex,
@@ -7833,7 +5994,7 @@ class PlaybackService : MediaLibraryService() {
         exoPlayer.replaceMediaItem(index, replacement)
         // A queue restored paused part-way through a video resumes where it was.
         if (position > 0L) {
-            val mapped = YtMusicRepository.versionTimeMap(video.videoId, audio.videoId)?.map(position) ?: position
+            val mapped = AppleRepository.versionTimeMap(video.videoId, audio.videoId)?.map(position) ?: position
             exoPlayer.seekTo(exoPlayer.currentMediaItemIndex, mapped.coerceAtLeast(0L))
         }
     }
@@ -7871,106 +6032,17 @@ class PlaybackService : MediaLibraryService() {
      * audition too.
      */
     private fun checkSubstituteLength(exoPlayer: ExoPlayer) {
-        val item = exoPlayer.currentMediaItem ?: return
-        val uri = item.localConfiguration?.uri ?: return
-        // A track picked from an addon is that addon's or nothing, an upgrade
-        // was auditioned before it was swapped in, and a revert is YouTube's
-        // own audio — none of them is a substitute to measure.
-        if (uri.scheme != "bitchord" || uri.authority == "source") return
-        if (QualityUpgrade.cacheTag(uri) != null) return
-        val key = uri.toString()
-        if (key == lengthCheckedUri) return
-        if (exoPlayer.playbackState != Player.STATE_READY) return
-        val decodedMs = exoPlayer.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
-        lengthCheckedUri = key
-        val videoId = uri.getQueryParameter("v") ?: return
-        val expectedSec = SourceResolver.targetIn(uri).durationSec
-            ?: DirectSourceGate.knownLength(videoId)
-            ?: return
-        val expectedMs = expectedSec * 1_000L
-        val substituted = StreamChoice.isSubstitute(videoId)
-        val unattributed = StreamChoice.of(videoId) == null && SourceResolver.canSubstituteForYouTube()
-        val wrong = when {
-            substituted -> abs(decodedMs - expectedMs) > upgradeLengthSlackMs + 1_000L
-            unattributed -> decodedMs < expectedMs / 2
-            else -> false
-        }
-        if (!wrong) return
-        TrackLog.w(
-            "BitChord",
-            "'${item.mediaMetadata.title}' decodes to ${decodedMs}ms against ${expectedSec}s listed " +
-                "(tolerance ±${AppSettings.upgradeLengthSlackSeconds.value}s) on " +
-                if (substituted) "an addon copy" else "a cached copy of unknown origin",
-            about = item.mediaId,
-        )
-        // From the top: what played was not this recording, so where it had
-        // got to says nothing about where this one should start.
-        replaceWithYouTube(
-            item = item,
-            playbackUri = uri,
-            position = 0L,
-            keepComplete = false,
-            why = "is the wrong length on the copy it started on",
-        )
+        // Length checking will be wired to the Apple Music resolve seam.
     }
 
     /** When the listener last seeked, so [driveDirectWindow] can tell a scrub from playback. */
     private var lastSeekAt = 0L
 
     /** Ticks [driveDirectWindow] for as long as the service runs. */
-    private fun watchDirectWindow() {
-        scope.launch {
-            while (isActive) {
-                driveDirectWindow()
-                delay(DIRECT_WINDOW_STEP_MS)
-            }
-        }
-    }
+    private fun watchDirectWindow() = Unit
 
-    /**
-     * Direct Source Stream's read-ahead, and the only one it has.
-     *
-     * Tells [DirectSourceGate] what is audible, then opens the next track once
-     * the playing one is within [DirectSourceGate.WINDOW_MS] of its transition.
-     * That is the crossfade or Automix start when one is planned, otherwise the
-     * end of the file. Opening it releases ExoPlayer's own preparation of the
-     * next item and starts [AudioCache.prefetchDirect].
-     *
-     * Only while playing, and only once the playhead has run on its own for
-     * [SEEK_SETTLE_MS] since the last seek, so scrubbing toward the end of a
-     * track or skipping through a queue never fetches anything ahead.
-     */
-    private fun driveDirectWindow() {
-        val exoPlayer = player ?: return
-        checkSubstituteLength(exoPlayer)
-        val audible = buildSet {
-            exoPlayer.currentMediaItem?.mediaId?.let(::add)
-            if (crossfade?.isTransitioning() == true) spare?.currentMediaItem?.mediaId?.let(::add)
-        }
-        if (DirectSourceGate.onPlaying(audible)) AudioCache.cancelDirect()
-        if (!DirectSourceGate.isActive() || !exoPlayer.isPlaying) return
-        if (SystemClock.elapsedRealtime() - lastSeekAt < SEEK_SETTLE_MS) return
-        val current = exoPlayer.currentMediaItem ?: return
-        val nextIndex = exoPlayer.nextMediaItemIndex
-        if (nextIndex == C.INDEX_UNSET) return
-        val next = exoPlayer.getMediaItemAt(nextIndex)
-        if (MusicOnlyPlayback.wants(next)) return
-        val duration = exoPlayer.duration
-        if (duration == C.TIME_UNSET || duration <= 0L) return
-        val boundary = crossfade?.plannedTransitionFor(current.mediaId) ?: duration
-        val speed = exoPlayer.playbackParameters.speed.coerceAtLeast(MIN_WINDOW_SPEED)
-        val remaining = ((boundary - exoPlayer.currentPosition) / speed).toLong()
-        if (remaining > DirectSourceGate.WINDOW_MS) return
-        if (!DirectSourceGate.openNext(next.mediaId)) return
-        TrackLog.d(
-            "BitChord",
-            "direct window open: ${next.mediaId} with ${remaining}ms to the transition",
-            about = next.mediaId,
-        )
-        val song = next.toSong()
-        AudioCache.noteSongs(listOf(song))
-        AudioCache.prefetchDirect(AudioCache.Upcoming(song.videoId, TrackMatcher.targetOf(song)))
-    }
+    private fun driveDirectWindow() = Unit
+
 
     /** Stops both rendition selection and byte read-ahead, and makes resume retry. */
     private fun cancelPrefetch() {
@@ -7996,9 +6068,6 @@ class PlaybackService : MediaLibraryService() {
                 val player = this@PlaybackService.player
                 if (player != null && player.isPlaying) {
                     lastPositionSeconds = player.currentPosition / 1000
-                    player.currentMediaItem?.mediaId?.let {
-                        PlaybackTracker.onProgress(it, lastPositionSeconds)
-                    }
                     // The device's own listening record — see [ListeningRecorder],
                     // which counts wall-clock time between ticks rather than
                     // reading the position. This loop is the only place in the app
@@ -8825,9 +6894,9 @@ class PlaybackService : MediaLibraryService() {
         if (AppSettings.loudnessOffOnSpeaker.value &&
             AudioOutputStatus.current.value.routeKind == AudioRouting.Kind.PHONE
         ) return null
-        val id = mediaId?.takeIf { it.isNotBlank() } ?: return null
-        val loudnessDb = StreamResolver.loudnessDbFor(id) ?: return null
-        return (-loudnessDb * 100.0).roundToInt().coerceIn(MIN_LOUDNESS_GAIN_MB, MAX_LOUDNESS_GAIN_MB)
+        // The loudness figure arrives with stream resolution; until the
+        // rebuilt core is wired in at that seam, no gain is known.
+        return null
     }
 
     /**
@@ -8853,11 +6922,10 @@ class PlaybackService : MediaLibraryService() {
 
     private fun publishLoudnessFor(mediaId: String?) {
         val gainMb = loudnessGainMb(mediaId)
-        val lufs = mediaId?.takeIf { it.isNotBlank() }?.let(StreamResolver::loudnessDbFor)
-        if (gainMb == null || lufs == null) {
+        if (gainMb == null) {
             AudioOutputStatus.publishLoudness(gainDb = null, lufs = null)
         } else {
-            AudioOutputStatus.publishLoudness(gainDb = gainMb / 100f, lufs = lufs.toFloat())
+            AudioOutputStatus.publishLoudness(gainDb = gainMb / 100f, lufs = null)
         }
     }
 
@@ -8873,7 +6941,6 @@ class PlaybackService : MediaLibraryService() {
     private fun scheduleLoudnessRetry(mediaId: String?) {
         loudnessRetryJob?.cancel()
         val id = mediaId?.takeIf { it.isNotBlank() } ?: return
-        if (StreamResolver.loudnessDbFor(id) != null) return
         loudnessRetryJob = scope.launch {
             delay(LOUDNESS_RETRY_MS)
             if (player?.currentMediaItem?.mediaId == id) publishLoudnessFor(id)
@@ -9372,13 +7439,6 @@ class PlaybackService : MediaLibraryService() {
         cancelPrefetch()
         trackAnalyzer.release()
         loudnessRetryJob?.cancel()
-        // The YouTube Music history entry for whatever was playing, closed out
-        // on the same terms as the ListenBrainz submit below: a swipe-away never
-        // fires STATE_ENDED, and the tracker's own scope outlives this service,
-        // so the ping still goes out after the service scope is cancelled.
-        PlaybackTracker.onPlaybackFinished(
-            player?.currentPosition?.div(1000) ?: lastPositionSeconds,
-        )
         // Also the last chance to close out the track that was playing — a
         // swipe-away or stop never fires STATE_ENDED, so the session would
         // otherwise end with an un-scrobbled song. This must not ride on the
@@ -10528,7 +8588,7 @@ class PlaybackService : MediaLibraryService() {
                 // Empty when nothing has played, which is how it knows to show no card.
                 MEDIA_RESUME_ID -> listOfNotNull(resumeItem())
                 // Recent is the account's listening history: nothing to show signed out.
-                MEDIA_RECENTS_ID -> if (app.fujitone.data.innertube.Innertube.identity == null) {
+                MEDIA_RECENTS_ID -> if (autoIdentity() == null) {
                     listOf(createLoginPromptItem()).also { promptSignIn() }
                 } else {
                     val snapshot = snapshotRecents()
@@ -10540,11 +8600,11 @@ class PlaybackService : MediaLibraryService() {
                         }
                         snapshot
                     } else {
-                        val asked = app.fujitone.data.innertube.Innertube.identity
-                        cachedRecentsSongs() ?: if (asked != app.fujitone.data.innertube.Innertube.identity && app.fujitone.data.innertube.Innertube.identity != null) cachedRecentsSongs() else null
+                        val asked = autoIdentity()
+                        cachedRecentsSongs() ?: if (asked != autoIdentity() && autoIdentity() != null) cachedRecentsSongs() else null
                     }
                     songs?.forEach { songCache[it.videoId] = it }
-                    if (songs == null && app.fujitone.data.innertube.Innertube.identity == null) listOf(createLoginPromptItem()).also { promptSignIn() }
+                    if (songs == null && autoIdentity() == null) listOf(createLoginPromptItem()).also { promptSignIn() }
                     else if (songs == null) listOf(loadFailedItem(parentId)) else if (songs.isNotEmpty()) autoBrowseItems(songs, QueueSource(getString(R.string.shelf_recents), PlaybackSourceType.BROWSE, parentId)) else listOf(
                         createInfoItem(
                             "msg:empty_recents",
@@ -10563,8 +8623,8 @@ class PlaybackService : MediaLibraryService() {
                         }
                         snapshot
                     } else {
-                        val asked = app.fujitone.data.innertube.Innertube.identity
-                        val fetched = cachedQuickPicksSongs() ?: if (asked != app.fujitone.data.innertube.Innertube.identity) cachedQuickPicksSongs() else null
+                        val asked = autoIdentity()
+                        val fetched = cachedQuickPicksSongs() ?: if (asked != autoIdentity()) cachedQuickPicksSongs() else null
                         if (fetched == null) {
                             // Showing a fallback: try once more after the failure memo, and
                             // put real picks in place if the signal has come back.
@@ -10590,7 +8650,7 @@ class PlaybackService : MediaLibraryService() {
                     if (songs.isNotEmpty()) autoBrowseItems(songs, QueueSource(getString(R.string.shelf_quick_picks), PlaybackSourceType.BROWSE, parentId)) else listOf(loadFailedItem(parentId))
                 }
                 MEDIA_LIKED_ID -> {
-                    if (app.fujitone.data.innertube.Innertube.identity == null) {
+                    if (autoIdentity() == null) {
                         listOf(createLoginPromptItem()).also { promptSignIn() }
                     } else {
                         val snapshot = snapshotLiked()
@@ -10606,22 +8666,22 @@ class PlaybackService : MediaLibraryService() {
                             }
                             snapshot
                         } else {
-                            val asked = app.fujitone.data.innertube.Innertube.identity
-                            (cachedLikedSongs() ?: if (asked != app.fujitone.data.innertube.Innertube.identity && app.fujitone.data.innertube.Innertube.identity != null) cachedLikedSongs() else null).also {
+                            val asked = autoIdentity()
+                            (cachedLikedSongs() ?: if (asked != autoIdentity() && autoIdentity() != null) cachedLikedSongs() else null).also {
                                 page = cachedLikedPage
                                 pageCookie = cachedLikedCookie
                             }
                         }
                         songs?.forEach { songCache[it.videoId] = it }
-                        if (songs == null && app.fujitone.data.innertube.Innertube.identity == null) {
+                        if (songs == null && autoIdentity() == null) {
                             listOf(createLoginPromptItem()).also { promptSignIn() }
                         } else if (songs == null) {
                             listOf(loadFailedItem(parentId))
                         } else if (songs.isNotEmpty()) {
-                            if (pageCookie != app.fujitone.data.innertube.Innertube.identity) listOf(unavailableItem(parentId))
+                            if (pageCookie != autoIdentity()) listOf(unavailableItem(parentId))
                             else autoBrowseItems(
                                 page?.songs ?: songs,
-                                QueueSource(getString(R.string.auto_liked), PlaybackSourceType.BROWSE, YtMusicRepository.LIKED_MUSIC),
+                                QueueSource(getString(R.string.auto_liked), PlaybackSourceType.BROWSE, AppleRepository.LIKED_MUSIC),
                                 page?.continuation,
                                 pageCookie,
                                 withShuffle = true,
@@ -10649,7 +8709,7 @@ class PlaybackService : MediaLibraryService() {
                     )
                 }
                 MEDIA_PLAYLISTS_ID -> {
-                    if (app.fujitone.data.innertube.Innertube.identity == null) {
+                    if (autoIdentity() == null) {
                         listOf(createLoginPromptItem()).also { promptSignIn() }
                     } else {
                         val snapshot = snapshotPlaylistCards()
@@ -10661,10 +8721,10 @@ class PlaybackService : MediaLibraryService() {
                             }
                             snapshot
                         } else {
-                            val asked = app.fujitone.data.innertube.Innertube.identity
-                            cachedPlaylistCards() ?: if (asked != app.fujitone.data.innertube.Innertube.identity && app.fujitone.data.innertube.Innertube.identity != null) cachedPlaylistCards() else null
+                            val asked = autoIdentity()
+                            cachedPlaylistCards() ?: if (asked != autoIdentity() && autoIdentity() != null) cachedPlaylistCards() else null
                         }
-                        if (playlists == null && app.fujitone.data.innertube.Innertube.identity == null) {
+                        if (playlists == null && autoIdentity() == null) {
                             listOf(createLoginPromptItem()).also { promptSignIn() }
                         } else if (playlists == null) {
                             listOf(loadFailedItem(parentId))
@@ -10706,7 +8766,7 @@ class PlaybackService : MediaLibraryService() {
                         // A mood or genre: its playlists as covers, one heading per YouTube shelf.
                         parseMoodMediaId(parentId) != null -> {
                             val (browseId, moodParams) = parseMoodMediaId(parentId)!!
-                            val shelves = withTimeoutOrNull(4000L) { YtMusicRepository.moodGenreShelves(browseId, moodParams).getOrNull() }
+                            val shelves = withTimeoutOrNull(4000L) { AppleRepository.moodGenreShelves(browseId, moodParams).getOrNull() }
                             val rows = shelves?.flatMap { shelf ->
                                 // "Playlist • YouTube Music" on every tile only gets cut off; the title is enough.
                                 shelf.items.filter { it.browseId != null }.map { shelfToGridPlaylistItem(it.copy(subtitle = "")).inGroup(shelf.title) }
@@ -10720,7 +8780,7 @@ class PlaybackService : MediaLibraryService() {
                         parentId.startsWith("playlist:") || parentId.startsWith("browse:") -> {
                             val id = parentId.substringAfter(':')
                             val browseId = if (parentId.startsWith("playlist:")) "VL$id" else id
-                            val cookie = app.fujitone.data.innertube.Innertube.identity
+                            val cookie = autoIdentity()
                             val (songPage, artistName) = browsePage(id, browseId)
                             val rows = songPage?.let {
                                 it.songs.forEach { song -> songCache[song.videoId] = song }
@@ -11047,7 +9107,7 @@ class PlaybackService : MediaLibraryService() {
                 }
                 require(!context.page.songs[index].isUnresolvedSpotify) { "Selected track is unavailable" }
                 val bounded = withContext(Dispatchers.Main) {
-                    if (context.cookie != null && context.cookie != app.fujitone.data.innertube.Innertube.identity) throw ExpiredBrowseContextException()
+                    if (context.cookie != null && context.cookie != autoIdentity()) throw ExpiredBrowseContextException()
                     // As the phone's playlist Shuffle button: shuffle on, for the queue about to start.
                     if (shuffleAll) QueueShuffle.enableForNextQueue()
                     if (CastController.state.value.casting || castPlayback.active) return@withContext null
@@ -11126,7 +9186,7 @@ class PlaybackService : MediaLibraryService() {
             val row = requireNotNull(parseAutoBrowseRowId(mediaId)) { "Invalid browse id" }
             val context = synchronized(autoBrowseContexts) { autoBrowseContexts[row.token] }
             if (context == null) throw ExpiredBrowseContextException()
-            if (context.cookie != null && context.cookie != app.fujitone.data.innertube.Innertube.identity) throw ExpiredBrowseContextException()
+            if (context.cookie != null && context.cookie != autoIdentity()) throw ExpiredBrowseContextException()
             val index = row.index
             require(index in context.page.songs.indices) { "Invalid browse index" }
             return context to index
@@ -11155,7 +9215,7 @@ class PlaybackService : MediaLibraryService() {
             val token = requireNotNull(parseAutoShuffleId(mediaId)) { "Invalid shuffle id" }.first
             val context = synchronized(autoBrowseContexts) { autoBrowseContexts[token] }
                 ?: throw ExpiredBrowseContextException()
-            if (context.cookie != null && context.cookie != app.fujitone.data.innertube.Innertube.identity) throw ExpiredBrowseContextException()
+            if (context.cookie != null && context.cookie != autoIdentity()) throw ExpiredBrowseContextException()
             val index = shuffleStartIndex(context.page.songs) ?: throw NothingToPlayException()
             return context to index
         }
@@ -11182,8 +9242,8 @@ class PlaybackService : MediaLibraryService() {
                         val playlistId = id.removePrefix("playlist:")
                         val songs = try {
                             withTimeoutOrNull(3000L) {
-                                YtMusicRepository.browseSongs("VL$playlistId").getOrNull()?.songs
-                                    ?: YtMusicRepository.browseSongs(playlistId).getOrNull()?.songs
+                                AppleRepository.browseSongs("VL$playlistId").getOrNull()?.songs
+                                    ?: AppleRepository.browseSongs(playlistId).getOrNull()?.songs
                             } ?: emptyList()
                         } catch (_: Exception) {
                             emptyList()
@@ -11195,7 +9255,7 @@ class PlaybackService : MediaLibraryService() {
                         val browseId = id.removePrefix("browse:")
                         val songs = try {
                             withTimeoutOrNull(3000L) {
-                                YtMusicRepository.browseSongs(browseId).getOrNull()?.songs
+                                AppleRepository.browseSongs(browseId).getOrNull()?.songs
                             } ?: emptyList()
                         } catch (_: Exception) {
                             emptyList()
@@ -11228,11 +9288,11 @@ class PlaybackService : MediaLibraryService() {
                     id == MEDIA_PLAYLISTS_ID -> {
                         val songs = try {
                             withTimeoutOrNull(2500L) {
-                                val playlists = YtMusicRepository.userPlaylists().getOrNull() ?: emptyList()
+                                val playlists = AppleRepository.userPlaylists().getOrNull() ?: emptyList()
                                 val first = playlists.firstOrNull()
                                 if (first != null) {
-                                    YtMusicRepository.browseSongs("VL${first.playlistId}").getOrNull()?.songs
-                                        ?: YtMusicRepository.browseSongs(first.playlistId).getOrNull()?.songs
+                                    AppleRepository.browseSongs("VL${first.playlistId}").getOrNull()?.songs
+                                        ?: AppleRepository.browseSongs(first.playlistId).getOrNull()?.songs
                                 } else null
                             } ?: emptyList()
                         } catch (_: Exception) {
@@ -11369,7 +9429,7 @@ class PlaybackService : MediaLibraryService() {
         if (safeQuery.isEmpty()) return emptyList()
         val results = try {
             withTimeoutOrNull(3_500L) {
-                YtMusicRepository.search(safeQuery, SearchFilter.ALL).getOrNull()
+                AppleRepository.search(safeQuery, SearchFilter.ALL).getOrNull()
             } ?: emptyList()
         } catch (_: Exception) {
             emptyList()
@@ -11463,7 +9523,7 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun voiceSongs(query: String): List<Song> = coroutineScope {
         val songSearch = async {
             withTimeoutOrNull(3000L) {
-                runCatching { YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull() }.getOrNull()
+                runCatching { AppleRepository.search(query, SearchFilter.SONGS).getOrNull() }.getOrNull()
                     ?.mapNotNull { (it as? SearchResult.Track)?.song }
             }.orEmpty()
         }
@@ -11476,23 +9536,30 @@ class PlaybackService : MediaLibraryService() {
             .onEach { songCache[it.videoId] = it }
     }
 
-    private val browsePages = ShortLivedCache<String, Pair<YtMusicRepository.SongPage, String?>>(
+    private val browsePages = ShortLivedCache<String, Pair<AppleRepository.SongPage, String?>>(
         ttlMs = 60_000L,
         maxEntries = 8,
         now = SystemClock::elapsedRealtime,
     )
 
+    /**
+     * The account identity a browse context was fetched under. Apple sessions live
+     * in the Go core, so a signed-in listener is one stable identity for now.
+     */
+    private fun autoIdentity(): String? =
+        if (SignedIn.state(this).value) "apple" else null
+
     /** [fetchBrowsePage], served again for a minute: the car often goes back and reopens a list. */
-    private suspend fun browsePage(id: String, browseId: String = id): Pair<YtMusicRepository.SongPage?, String?> {
+    private suspend fun browsePage(id: String, browseId: String = id): Pair<AppleRepository.SongPage?, String?> {
         // Keyed by account too, so a switch never shows the last account's list (VLLM, private
         // playlists); and only kept if the account didn't change during the fetch.
-        val identity = app.fujitone.data.innertube.Innertube.identity
+        val identity = autoIdentity()
         val key = "$identity|$id|$browseId"
         browsePages.get(key)?.let { return it }
         val (page, artistName, complete) = fetchBrowsePage(id, browseId)
         // A blip's empty page or an artist's top-songs fallback is worth retrying on the next open.
         if (complete && page != null && page.songs.isNotEmpty() &&
-            identity == app.fujitone.data.innertube.Innertube.identity
+            identity == autoIdentity()
         ) {
             browsePages.put(key, page to artistName)
         }
@@ -11504,22 +9571,22 @@ class PlaybackService : MediaLibraryService() {
      * an artist; a null page when it didn't load in time.
      */
     /** The page, the artist's name for an artist, and false when the page is only a fallback. */
-    private suspend fun fetchBrowsePage(id: String, browseId: String): Triple<YtMusicRepository.SongPage?, String?, Boolean> {
+    private suspend fun fetchBrowsePage(id: String, browseId: String): Triple<AppleRepository.SongPage?, String?, Boolean> {
         var artistName: String? = null
         var complete = true
         val page = withTimeoutOrNull(2500L) {
             // An artist has no track list of its own: its landing page links one,
             // and carries its top songs meanwhile.
             if (id.startsWith("UC")) {
-                val landing = YtMusicRepository.artistLanding(id).getOrNull() ?: return@withTimeoutOrNull null
+                val landing = AppleRepository.artistLanding(id).getOrNull() ?: return@withTimeoutOrNull null
                 artistName = landing.name
                 landing.moreSongsBrowseId
-                    ?.let { withTimeoutOrNull(1500L) { YtMusicRepository.browseSongs(it).getOrNull() } }
+                    ?.let { withTimeoutOrNull(1500L) { AppleRepository.browseSongs(it).getOrNull() } }
                     ?.takeIf { it.songs.isNotEmpty() }
-                    ?: YtMusicRepository.SongPage(landing.songs, null).also { complete = false }
+                    ?: AppleRepository.SongPage(landing.songs, null).also { complete = false }
             } else {
-                YtMusicRepository.browseSongs(browseId).getOrNull()
-                    ?: if (browseId != id) YtMusicRepository.browseSongs(id).getOrNull() else null
+                AppleRepository.browseSongs(browseId).getOrNull()
+                    ?: if (browseId != id) AppleRepository.browseSongs(id).getOrNull() else null
             }
         }
         return Triple(page, artistName, complete)
@@ -11589,7 +9656,7 @@ class PlaybackService : MediaLibraryService() {
         return Song(
             videoId = id,
             title = title,
-            artist = InnertubeParser.artistFromSubtitle(subtitle),
+            artist = artistFromSubtitle(subtitle),
             thumbnailUrl = thumbnailUrl,
         )
     }

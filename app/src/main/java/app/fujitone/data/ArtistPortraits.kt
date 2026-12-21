@@ -34,7 +34,7 @@ object ArtistPortraits {
         synchronized(cache) {
             if (cache.containsKey(browseId)) return cache[browseId]
         }
-        val page = YtMusicRepository.artistLanding(browseId)
+        val page = AppleRepository.artistLanding(browseId)
         val url = if (page.isSuccess) page.getOrNull()?.thumbnailUrl else null
         if (page.isSuccess) {
             synchronized(cache) { cache[browseId] = url }

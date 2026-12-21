@@ -1,13 +1,9 @@
 package app.fujitone.playback
 
-import app.fujitone.data.YtMusicRepository
+import app.fujitone.data.AppleRepository
 import app.fujitone.data.listentogether.ListenTogether
-import app.fujitone.data.model.SearchFilter
-import app.fujitone.data.model.SearchResult
 import app.fujitone.data.model.QueueTier
 import app.fujitone.data.model.Song
-import app.fujitone.data.sources.SourceRegistry
-import app.fujitone.data.sources.TrackMatcher
 import app.fujitone.playback.QueueCoordinator.asQueueEntry
 import kotlinx.coroutines.CancellationException
 
@@ -76,19 +72,13 @@ fun autoplayQueueNeedsRefresh(
     currentIndex == itemCount - 1
 
 /**
- * Finds the YouTube id that should seed AutoPlay for a song. Module tracks do not
- * carry YouTube ids, so they are matched on YouTube before the radio request.
+ * The id that seeds AutoPlay for a song: its own, unless the row is a file on
+ * the device, which has no catalogue id to build a station from.
  */
 suspend fun youtubeSeedFor(song: Song): String? {
-    if (SourceRegistry.parseTrackKey(song.videoId) == null) return song.videoId
-    val target = TrackMatcher.targetOf(song)
-    val query = TrackMatcher.queries(target).firstOrNull() ?: return null
-    return YtMusicRepository.search(query, SearchFilter.SONGS)
-        .getOrNull()
-        ?.filterIsInstance<SearchResult.Track>()
-        ?.map { it.song }
-        ?.let { TrackMatcher.best(it, target) }
-        ?.videoId
+    val key = song.videoId
+    if (key.isBlank() || key.startsWith("content://") || key.startsWith("file://")) return null
+    return key
 }
 
 /**
@@ -105,7 +95,7 @@ suspend fun loadAutoplayTracks(
     // A music video plays on with music videos, as YouTube Music does — unless
     // they would only be converted again, when the station's songs are the answer.
     val videos = seedSong.isVideo && seed == seedSong.videoId && !MusicOnlyPlayback.isActive()
-    val related = YtMusicRepository.radio(seed, preferVideo = videos).getOrElse { return Result.failure(it) }
+    val related = AppleRepository.radio(seed, preferVideo = videos).getOrElse { return Result.failure(it) }
     val extra = QueueBuilder.extend(existing, related, limit, preferVideos = videos)
     if (extra.isEmpty()) return Result.success(emptyList())
 

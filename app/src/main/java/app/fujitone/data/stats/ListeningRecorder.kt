@@ -1,6 +1,6 @@
 package app.fujitone.data.stats
 
-import app.fujitone.data.YtMusicRepository
+import app.fujitone.data.AppleRepository
 import app.fujitone.data.model.Song
 import app.fujitone.data.model.durationMillis
 import kotlinx.coroutines.CoroutineScope
@@ -161,7 +161,7 @@ object ListeningRecorder {
         if (song.localUri != null || song.videoId.length != YOUTUBE_ID_LENGTH) return song
         if (asked.add(song.videoId)) {
             scope.launch {
-                YtMusicRepository.trackLinks(song.videoId).getOrNull()?.let {
+                AppleRepository.trackLinks(song.videoId).getOrNull()?.let {
                     extras[song.videoId] = it
                 }
             }

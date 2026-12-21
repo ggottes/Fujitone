@@ -2,7 +2,7 @@ package app.fujitone
 
 import android.media.AudioFormat
 import app.fujitone.data.NerdStats
-import app.fujitone.data.sources.StreamFormat
+import app.fujitone.data.StreamFormat
 import app.fujitone.playback.AudioOutputStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -172,13 +172,6 @@ class AudioPipelineTest {
 
         NerdStats.onStreamPicked("track-789", 320, source = "JioSaavn")
         assertEquals("JioSaavn", NerdStats.sourceFor("track-789"))
-    }
-
-    @Test
-    fun `source lookup unwraps prefixed source track keys`() {
-        NerdStats.recordSource("inner-id-abc", "Qobuz FLAC")
-        val fullMediaId = "src:config-uuid-123::inner-id-abc"
-        assertEquals("Qobuz FLAC", NerdStats.sourceFor(fullMediaId))
     }
 
     @Test

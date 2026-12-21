@@ -71,24 +71,6 @@ fun libraryLinks(): List<LibraryLink> {
             stringResource(R.string.cached_songs_subtitle),
             CACHE_FOLDER_BROWSE_ID,
         ).takeIf { showCacheFolder },
-        // Only once set up in Sources; unconfigured, they'd just be dead ends.
-        link(
-            stringResource(R.string.webdav),
-            stringResource(R.string.webdav_subtitle),
-            app.fujitone.data.webdav.WebDavConfig.BROWSE_ID,
-        ).takeIf { webdavConfigured.isNotBlank() },
-        link(
-            stringResource(R.string.smb),
-            stringResource(R.string.smb_subtitle),
-            app.fujitone.data.smb.SmbConfig.BROWSE_ID,
-        ).takeIf { smbHost.isNotBlank() && smbShare.isNotBlank() },
-        // Only while signed in to Spotify in Settings → Accounts; it opens that
-        // account's playlists rather than a browse page.
-        link(
-            stringResource(R.string.spotify),
-            stringResource(R.string.spotify_library_subtitle),
-            SPOTIFY_BROWSE_ID,
-        ).takeIf { spotifyConnected.isNotBlank() }?.copy(logo = Res.drawable.spotify_logo),
     )
 }
 
@@ -127,8 +109,6 @@ fun deviceFolderIcon(browseId: String): ImageVector? = when (browseId) {
     "local:downloads" -> Icons.Rounded.Download
     "local:all" -> Icons.Rounded.Folder
     CACHE_FOLDER_BROWSE_ID -> Icons.Rounded.Storage
-    app.fujitone.data.webdav.WebDavConfig.BROWSE_ID -> Icons.Rounded.Cloud
-    app.fujitone.data.smb.SmbConfig.BROWSE_ID -> Icons.Rounded.Lan
     else -> null
 }
 

@@ -22,15 +22,8 @@ import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.SimpleCache
 import java.io.IOException
-import app.fujitone.data.innertube.StreamResolver
 import app.fujitone.data.model.Song
 import app.fujitone.data.settings.AppSettings
-import app.fujitone.data.sources.DeviceCodecs
-import app.fujitone.data.sources.SourceKind
-import app.fujitone.data.sources.SourceRegistry
-import app.fujitone.data.sources.SourceResolver
-import app.fujitone.data.sources.SourceStream
-import app.fujitone.data.sources.TrackMatcher
 import app.fujitone.download.Downloads
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +36,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
@@ -439,56 +431,10 @@ object AudioCache {
 
     private fun phoneKey(spec: androidx.media3.datasource.DataSpec): String =
         spec.uri.getQueryParameter("v")
-            // A YouTube id can name several different recordings on disk: the
-            // Opus rendition YouTube serves, whatever a source ranked above it
-            // hands over instead — see [SourceResolver.substituteForYouTube] —
-            // and the better copy that replaces *that* mid-track when one
-            // turns up, see [QualityUpgrade]. Sharing one entry between them
-            // survives neither a reorder nor a half-cached track: the next
-            // play would serve a FLAC prefix and then stream Opus into the
-            // middle of it. Each gets its own entry, and the duplication costs
-            // a re-download rather than a corrupt file.
-            //
-            // Written as a `when` rather than a chain of `?.let`: the previous
-            // form ended `cacheTag(...)?.let { return@let "$videoId#$it" }`,
-            // where `return@let` binds to the *inner* lambda, not the outer
-            // one it was meant for. The upgraded key was built, discarded as
-            // an unused expression, and every upgraded track fell through to
-            // the `#alt` entry belonging to the stream it had just replaced —
-            // so a 320kbps AAC was written into the middle of a half-cached
-            // WebM, which is the exact corruption the paragraph above exists
-            // to prevent. It cost `IllegalStateException: No valid varint
-            // length mask found` at the seam, and eight-second stalls before
-            // that, when the swap blocked on a cache lock the outgoing reader
-            // still held.
-            ?.let { videoId ->
-                val rendition = QualityUpgrade.cacheTag(spec.uri)
-                when {
-                    rendition != null -> "$videoId#$rendition"
-                    SourceResolver.canSubstituteForYouTube() ->
-                        "$videoId#alt${atmosKeySuffix()}".let { completeSibling(videoId, it) ?: it }
-                    else -> completeSibling(videoId, videoId) ?: videoId
-                }
-            }
-            // A source-backed track keys on the source and its track id alone.
-            // The full URI would work but carries the title and artist used
-            // for cross-source matching, and the same track queued from a row
-            // that spelled either of them differently would then occupy a
-            // second copy of itself on disk.
-            ?: spec.uri.takeIf { it.authority == "source" }?.let { uri ->
-                val source = uri.getQueryParameter("s")
-                val track = uri.getQueryParameter("t")
-                if (source != null && track != null) {
-                    // A stereo row picked by hand gets an entry of its own: the
-                    // shared one may hold the Atmos mix the addon used to send
-                    // for it — see [SourceResolver.MIX_PARAM].
-                    val stereo = uri.getQueryParameter(SourceResolver.MIX_PARAM) == SourceResolver.MIX_STEREO
-                    val base = if (stereo) "$source|$track#stereo" else "$source|$track"
-                    QualityUpgrade.cacheTag(uri)?.let { "$base#$it" } ?: base
-                } else {
-                    null
-                }
-            }
+            // Every stream a track plays is keyed by the catalogue id alone. An
+            // entry an older build left under a sibling key is still picked up
+            // when the plain entry is empty — see [completeSibling].
+            ?.let { videoId -> completeSibling(videoId, videoId) ?: videoId }
             ?: spec.key
             ?: spec.uri.toString()
 
@@ -596,26 +542,6 @@ object AudioCache {
             .getOrNull()
         return capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) != true
     }
-
-    /**
-     * Splits the `#alt` bucket in two along whatever this process currently
-     * believes about Dolby Atmos, so a listener who turns the setting off
-     * cannot be handed an Atmos file back out of the cache.
-     *
-     * Without this, `#alt` names one entry regardless of which rendition of
-     * "not YouTube" ended up in it, and [CacheDataSource] answers from that
-     * entry without ever calling the resolver — see the class doc. A track
-     * first played with Atmos on writes an Atmos file under `#alt`; turning
-     * the setting off changes nothing about that file, so the very next play
-     * of the same track reads it straight off disk, atmosAllowed check and
-     * all, because the check lives in [ModuleSource.unplayable] and that code
-     * never runs. The suffix means "atmos off" resolves and caches under a
-     * key the "atmos on" file was never written to, so the setting actually
-     * takes effect on replay; flipping back on reads the original file again
-     * rather than re-fetching it.
-     */
-    private fun atmosKeySuffix(): String =
-        if (DeviceCodecs.atmosWanted) "" else "-noatmos"
 
     /**
      * Which kind of server a cache entry's bytes came from, as recorded by
@@ -798,27 +724,16 @@ object AudioCache {
     }
 
     /**
-     * Whose file [servedUrl] is.
-     *
-     * The host settles it for the two kinds that are kept: YouTube only ever
-     * hands out googlevideo URLs and JioSaavn its own CDN. The source that was
-     * chosen is the fallback, for a JioSaavn URL on a host this doesn't know
-     * — read in the same order the resolver answers in: an upgrade's stream,
-     * then a source-backed track's own source, then the choice already
-     * serving the track. Anything not positively one of the two is [Origin.OTHER].
+     * Whose file [servedUrl] is, for the copies worth keeping on disk. A host
+     * this doesn't know — anything that isn't YouTube's or JioSaavn's own CDN —
+     * is [Origin.OTHER].
      */
+    @Suppress("UNUSED_PARAMETER")
     private fun originOf(uri: Uri, mediaId: String, servedUrl: String): Origin {
         val host = runCatching { Uri.parse(servedUrl).host }.getOrNull()?.lowercase(Locale.ROOT).orEmpty()
         if (host.endsWith("googlevideo.com") || host.endsWith("youtube.com")) return Origin.YOUTUBE
         if (host.endsWith("saavncdn.com") || host.endsWith("jiosaavn.com")) return Origin.JIOSAAVN
-        val upgrade = QualityUpgrade.forcedStream(uri)
-        val configId = when {
-            upgrade != null -> upgrade.sourceConfigId
-            uri.getQueryParameter("s") != null -> uri.getQueryParameter("s")
-            else -> StreamChoice.of(mediaId)?.sourceConfigId
-        }
-        val kind = configId?.let { SourceRegistry.config(it)?.kind }
-        return if (kind == SourceKind.JIOSAAVN) Origin.JIOSAAVN else Origin.OTHER
+        return Origin.OTHER
     }
 
     /** Writes what the folder shows about a track into [mutations]. */
@@ -879,7 +794,7 @@ object AudioCache {
             val complete = entries.any { it.complete }
             val noted = notedSongs[mediaId]
             val art = field(META_ART) ?: noted?.thumbnailUrl
-                ?: mediaId.takeIf { SourceRegistry.parseTrackKey(it) == null }
+                ?: mediaId.takeIf { !it.startsWith("content://") && !it.startsWith("file://") }
                     ?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
             CachedSong(
                 song = Song(
@@ -1129,14 +1044,13 @@ object AudioCache {
         !key.contains("#hifi") && isComplete(key) && containerOf(key) != null
 
     /** The part of a cache key that names the track, before any `#rendition`; see [keyFactory]. */
-    private fun cacheKeyBaseOf(mediaId: String): String =
-        SourceRegistry.parseTrackKey(mediaId)?.let { (source, track) -> "$source|$track" } ?: mediaId
+    private fun cacheKeyBaseOf(mediaId: String): String = mediaId
 
     private val Origin.label: String
         get() = when (this) {
-            Origin.YOUTUBE -> SourceKind.YOUTUBE.label
-            Origin.JIOSAAVN -> SourceKind.JIOSAAVN.label
-            Origin.OTHER -> "Addon"
+            Origin.YOUTUBE -> "YouTube"
+            Origin.JIOSAAVN -> "JioSaavn"
+            Origin.OTHER -> "Other"
         }
 
     private fun formatBytes(bytes: Long): String {
@@ -1199,7 +1113,6 @@ object AudioCache {
                 activeDs = if (scheme == "file" || scheme == "content") {
                     upstreamDs
                 } else {
-                    settleDirectEntry(dataSpec.uri)
                     cacheDs
                 }
                 return activeDs.open(dataSpec)
@@ -1214,90 +1127,6 @@ object AudioCache {
                 activeDs.close()
             }
         }
-    }
-
-    /**
-     * Direct Source Stream's half of [heldByYouTube]: a track whose entry holds
-     * YouTube's Opus from an earlier play — one made before the setting was
-     * on, or one that started on YouTube and swapped up mid-song — goes to the
-     * addon that has it rather than being played from that entry.
-     *
-     * Direct mode is decided in the resolver, and [CacheDataSource] never
-     * calls the resolver for bytes it already holds. So the Opus played
-     * instead, and nothing said so: until something pins YouTube, Direct Source
-     * Stream also holds the second look off (see
-     * [QualityUpgrade.couldStillUpgrade]), so there was no badge and no upgrade,
-     * and only clearing the song from the cache brought the addon's copy back.
-     *
-     * Asked here, before the cache is read, and once per track: an addon
-     * answer is pinned in [StreamChoice] and the Opus dropped, so the open that
-     * follows misses and resolves to that pin. No answer pins YouTube instead
-     * — what the direct resolve falls back to anyway — so the entry is
-     * finished by the stream that started it, and the addon's late answer swaps
-     * in under it. Either pin ends this check for every later open of the track.
-     *
-     * Runs on the loader thread, which the resolver blocks in exactly the same
-     * way on a direct-mode miss.
-     */
-    private fun settleDirectEntry(uri: Uri) {
-        if (uri.scheme != "bitchord" || uri.authority != "watch") return
-        val videoId = uri.getQueryParameter("v") ?: return
-        // A rendition of its own (an upgrade, a revert), the watch's capped
-        // copy and Automix's Opus are none of this: each has its own entry.
-        if (QualityUpgrade.cacheTag(uri) != null ||
-            uri.getQueryParameter(WATCH_READ_PARAM) != null ||
-            AutomixAnalysisSource.requestsYouTubeOpus(
-                uri.getQueryParameter(AutomixAnalysisSource.OPUS_QUERY_PARAMETER),
-            )
-        ) {
-            return
-        }
-        if (!DirectSourceGate.isActive() || StreamChoice.of(videoId) != null) return
-        val key = keyFactory.buildCacheKey(DataSpec(uri))
-        if (!heldByYouTube(key) || isOffline()) return
-        try {
-            runBlocking<Unit>(TrackLog.about(videoId)) {
-                // The same hold the resolver applies, so a track prepared early
-                // for a gapless start is not searched for before its window.
-                DirectSourceGate.awaitOpen(videoId)
-                val addon = runCatching { DirectSourceGate.lookup(videoId, SourceResolver.targetIn(uri)) }
-                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-                    .getOrNull()
-                // Read-ahead may have settled it while this waited.
-                if (StreamChoice.of(videoId) != null) return@runBlocking
-                if (addon != null) {
-                    dropYouTubeEntry(key, videoId)
-                    // Pinned only once the Opus is really gone. Otherwise the
-                    // addon's file would continue it, and YouTube finishing its
-                    // own entry is the lesser loss.
-                    if (!heldByYouTube(key)) {
-                        StreamChoice.remember(videoId, addon, substituted = true)
-                        return@runBlocking
-                    }
-                }
-                runCatching { StreamResolver.resolve(videoId) }
-                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-                    .getOrNull()
-                    ?.let { url ->
-                        StreamChoice.remember(
-                            videoId,
-                            SourceStream(url, headers = StreamResolver.mediaHeadersFor(url)),
-                            substituted = false,
-                        )
-                        DirectSourceGate.startedOnYouTube(videoId, SourceResolver.targetIn(uri))
-                    }
-            }
-        } catch (e: InterruptedException) {
-            // A released media period interrupts its loader; that is a skip.
-            throw java.io.InterruptedIOException("direct lookup for $videoId interrupted")
-        }
-    }
-
-    /** Clears [key]'s YouTube bytes so an addon's file can fill it from the top. */
-    private fun dropYouTubeEntry(key: String, videoId: String) {
-        runCatching { cache.removeResource(key) }
-            .onSuccess { TrackLog.d(TAG, "dropped cached YouTube copy $key for the addon's", about = videoId) }
-            .onFailure { TrackLog.d(TAG, "cache entry $key still in use: ${it.message}", about = videoId) }
     }
 
     private fun cacheFactory(upstream: DataSource.Factory) = CacheDataSource.Factory()
@@ -1401,184 +1230,34 @@ object AudioCache {
         android.util.Log.d("BCFetchDebug", "prefetchQueue: head ${pendingQueue.firstOrNull()} -> ${mediaIds.firstOrNull()}")
         pendingQueue = mediaIds
         job?.cancel()
-        // Both halves of the read-ahead below go through [StreamResolver],
-        // which speaks YouTube ids and nothing else. A source-backed track
-        // handed to it resolves to a failure, so filtering here saves a dead
-        // round trip per queued track rather than changing any outcome —
-        // read-ahead for those is a separate job, and their servers are
-        // typically a good deal closer than googlevideo anyway.
-        //
-        val videoIds = mediaIds.filter { SourceRegistry.parseTrackKey(it) == null }
-            // A track already on disk needs no reading ahead, and read-ahead
-            // speaks only to googlevideo: warming one would spend mobile data
-            // fetching a second copy of a file the listener deliberately saved,
-            // then cache it under a key playback is never going to ask for —
-            // it plays the download instead. See [Song.toMediaItem].
+        // A file on the device or a track already saved to Downloads is never
+        // read from the cache entry this would fill.
+        val videoIds = mediaIds
+            .filter { !it.startsWith("content://") && !it.startsWith("file://") }
             .filter { it !in Downloads.saved.value }
-        // With substitution possible, only the *bytes* half drops out. Read-
-        // ahead builds its own spec below from an id alone and carries none of
-        // the title and artist a substitution is matched on — so it resolves
-        // to YouTube and would write Opus bytes into the very entry playback
-        // is about to fill from a higher-ranked source, under the same key, at
-        // whatever offset each of them happened to reach. Reading ahead for a
-        // track and then corrupting it is worse than not reading ahead at all.
-        //
-        // The URL half is a different matter and was thrown out with it, at
-        // real cost. Warming [StreamResolver]'s own cache writes nothing to
-        // disk and cannot corrupt anything, and it is the difference between
-        // the fallback starting instantly and starting with a full client walk
-        // — measured at 7.9s. Since the fallback now races the module lookup
-        // rather than waiting behind it, that walk is what a track waits on
-        // whenever the modules are slow, and warming it here is what makes the
-        // race worth running at all.
-        val substitutable = SourceResolver.canSubstituteForYouTube()
         job = videoIds.firstOrNull()?.let { next ->
-            val target = upcoming.firstOrNull { it.mediaId == next }?.target
-            // A track the listener reverted plays from its own `#original`
-            // rendition — see [OriginalVersion] — while read-ahead builds its
-            // spec from an id alone and so writes under the plain key. Every
-            // byte of that would land in an entry playback is never going to
-            // read, and pinning a substitute for it would pin a source it is
-            // never going to use. The URL half below is still worth having: a
-            // reverted track resolves through YouTube, which is what it warms.
-            val pinnedToYouTube = OriginalVersion.isPinned(next)
             scope.launch {
-                // With substitution on, the *bytes* half above used to be
-                // switched off outright, and the paragraph explaining why is
-                // still correct as far as it goes: read-ahead resolving to
-                // YouTube on its own would write Opus into the entry a
-                // higher-ranked source is about to fill.
-                //
-                // What it treated as impossible was knowing the answer in
-                // advance. A quick source can be asked *here* — see
-                // [SourceResolver.prefetchSubstitute] — and once its stream is
-                // recorded in [StreamChoice], the question stops being open:
-                // every later resolve for this track, read-ahead's own included,
-                // is held to that one stream. Both writers then agree on the
-                // file and on the `#alt` key it lands under, which is exactly
-                // the condition the byte half was missing.
-                //
-                // A source that is disabled, doesn't have the track, or fails
-                // leaves nothing pinned, and this falls through to the same
-                // URL-only warm-up it did before — YouTube resolves the track at
-                // playback time as usual.
-                // Not over an entry YouTube's own bytes already fill, from an
-                // earlier play: the player reads that head straight off disk,
-                // and the pin would then stream the substitute after it. That
-                // track's way up is the second look — see [heldByYouTube].
-                val youTubeFilled = heldByYouTube(cacheKeyOf(Uri.parse("bitchord://watch?v=$next")))
-                val warmed = if (substitutable && target != null && !pinnedToYouTube && !youTubeFilled) {
-                    runCatching { SourceResolver.prefetchSubstitute(target) }
-                        .onFailure { TrackLog.d(TAG, "warm-up substitute failed for $next: ${it.message}", about = next) }
-                        .getOrNull()
-                        ?.also { StreamChoice.remember(next, it, substituted = true) }
-                } else {
-                    null
-                }
-                // Safe to fill for the same reason in both cases: either nothing
-                // outranks YouTube and read-ahead is the only writer, or a
-                // source has been pinned and every writer now resolves to it.
-                val cacheBytes = (!substitutable || warmed != null) && !pinnedToYouTube
-                if (cacheBytes) {
-                    launch(TrackLog.about(next)) {
-                        delay(PREFETCH_DELAY_MS)
-                        fetch(next, 0, PRELOAD_BYTES)
-                        fetchWhole(next)
-                    }
-                }
-                launch {
+                launch(TrackLog.about(next)) {
                     delay(PREFETCH_DELAY_MS)
-                    for (id in videoIds.take(QUEUE_LOOKAHEAD + 1).let { if (cacheBytes) it.drop(1) else it }) {
-                        // A track already pinned to another source has no use
-                        // for a YouTube URL: nothing will ask for one, and
-                        // minting it spends a client walk to fill a cache entry
-                        // that is never read.
-                        if (id == next && warmed != null) continue
-                        runCatching { StreamResolver.resolve(id) }
-                            .onFailure { TrackLog.d(TAG, "queue warm-up skipped $id: ${it.message}", about = id) }
-                        delay(QUEUE_RESOLVE_STAGGER_MS)
-                    }
+                    fetch(next, 0, PRELOAD_BYTES)
+                    fetchWhole(next)
                 }
             }
         }
     }
-
-    private var directJob: Job? = null
 
     /**
-     * Direct Source Stream's read-ahead: one track, the next, started once the
-     * playing one is inside [DirectSourceGate.WINDOW_MS] of its transition.
-     *
-     * Resolves the track the way playback will — the addon first, YouTube when
-     * no addon has it — pins the answer in [StreamChoice] so the player's own
-     * open lands on the same stream, and caches the first [PRELOAD_BYTES] of
-     * it. Only the head: the player reads the rest itself a few seconds later,
-     * so fetching more here would only download it twice.
-     *
-     * The pin is skipped when something is already pinned. The player may
-     * have got there first and settled on YouTube after the addon timed out,
-     * and an addon answer arriving late must not be written over that half-
-     * filled entry — see [StreamChoice]. It reaches the track as an upgrade
-     * instead, see [DirectSourceGate.startedOnYouTube].
+     * Direct Source Stream's read-ahead. Direct source mode went with the addon
+     * sources; filling the cache ahead is [prefetchQueue]'s job alone now.
      */
-    fun prefetchDirect(upcoming: Upcoming) {
-        directJob?.cancel()
-        val id = upcoming.mediaId
-        // A source-backed row resolves through its own source when opened, and
-        // a downloaded or reverted track never reads this entry at all.
-        if (SourceRegistry.parseTrackKey(id) != null || id in Downloads.saved.value || OriginalVersion.isPinned(id)) {
-            directJob = null
-            return
-        }
-        directJob = scope.launch(TrackLog.about(id)) {
-            if (StreamChoice.of(id) == null) {
-                val addon = runCatching { DirectSourceGate.lookup(id, upcoming.target) }
-                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-                    .getOrNull()
-                val stream = addon ?: runCatching {
-                    val url = StreamResolver.resolve(id)
-                    SourceStream(url, headers = StreamResolver.mediaHeadersFor(url))
-                }
-                    .onFailure {
-                        if (it is kotlinx.coroutines.CancellationException) throw it
-                        TrackLog.d(TAG, "direct read-ahead could not resolve $id: ${it.message}", about = id)
-                    }
-                    .getOrNull()
-                    ?: return@launch
-                if (StreamChoice.of(id) == null) {
-                    // An addon pinned over YouTube's Opus from an earlier play
-                    // would have its head read straight off that Opus and its
-                    // rest streamed after it — see [settleDirectEntry]. The
-                    // Opus goes first, or the addon is not pinned at all and
-                    // playback's own open settles it.
-                    val key = cacheKeyOf(Uri.parse("bitchord://watch?v=$id"))
-                    if (addon != null && heldByYouTube(key)) dropYouTubeEntry(key, id)
-                    if (addon != null && heldByYouTube(key)) return@launch
-                    StreamChoice.remember(id, stream, substituted = addon != null)
-                    if (addon == null) DirectSourceGate.startedOnYouTube(id, upcoming.target)
-                }
-            }
-            fetch(id, 0, PRELOAD_BYTES)
-        }
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun prefetchDirect(upcoming: Upcoming) = Unit
 
     /** Drops [prefetchDirect]'s work for a track the queue has moved away from. */
-    fun cancelDirect() {
-        directJob?.cancel()
-        directJob = null
-    }
+    fun cancelDirect() = Unit
 
-    /**
-     * A queued track as read-ahead needs it.
-     *
-     * [target] is what a cross-source match is made on, and read-ahead cannot
-     * reach it any other way: it runs for tracks that are not the current item,
-     * so the session's metadata is the wrong track's, and the plain
-     * `bitchord://watch?v=…` URI it builds for itself carries an id and nothing
-     * else. It rides along from the queue instead — see
-     * [PlaybackService.prefetchAround][app.fujitone.playback.PlaybackService].
-     */
-    data class Upcoming(val mediaId: String, val target: TrackMatcher.Target)
+    /** A queued track as read-ahead needs it: the catalogue id the player will ask for. */
+    data class Upcoming(val mediaId: String)
 
     /**
      * Nothing to read ahead for once playback stops. The queue is cleared with
@@ -1624,7 +1303,9 @@ object AudioCache {
 
     /** @return true once every range of [videoId] is on disk. */
     private suspend fun cacheWholeOnce(videoId: String): Boolean {
-        val total = runCatching { StreamResolver.contentLength(videoId) }.getOrNull()
+        val total = runCatching { ContentMetadata.getContentLength(cache.getContentMetadata(videoId)) }
+            .getOrDefault(0L)
+            .takeIf { it > 0 }
             ?: return false
 
         var position = 0L
@@ -1911,11 +1592,9 @@ object AudioCache {
         if (!analysisHeadsInFlight.add(videoId)) return
         scope.launch {
             try {
-                val total = runCatching { StreamResolver.contentLength(videoId) }
-                    .onFailure {
-                        TrackLog.w(TAG, "contentLength failed for $videoId: ${it.message}", videoId)
-                    }
-                    .getOrNull() ?: 0L
+                val total = runCatching {
+                    ContentMetadata.getContentLength(cache.getContentMetadata(videoId))
+                }.getOrDefault(0L).coerceAtLeast(0L)
                 val want = analysisHeadSize(total)
                 analysisHeadWant[videoId] = want
                 TrackLog.w(

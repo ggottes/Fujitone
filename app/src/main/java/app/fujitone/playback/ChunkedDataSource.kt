@@ -9,8 +9,6 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
-import app.fujitone.data.innertube.PlayerClient
-import app.fujitone.data.innertube.StreamResolver
 import java.io.InterruptedIOException
 
 /**
@@ -89,7 +87,6 @@ class ChunkedDataSource(
                     // back to the string itself rather than logging "null".
                     val who = dataSpec.uri.host ?: dataSpec.uri.toString().take(120)
                     TrackLog.w(TAG, "$who refused the stream: ${e.message}")
-                    report(dataSpec, e)
                 }
                 throw e
             }
@@ -102,7 +99,7 @@ class ChunkedDataSource(
             minOf(total, position + dataSpec.length)
         }
         bytesRemaining = (end - position).coerceAtLeast(0L)
-        rangeBytes = minOf(chunkBytes, PlayerClient.rangeBytesFor(dataSpec.uri.toString()))
+        rangeBytes = chunkBytes
         if (bytesRemaining > 0) openChunk()
         return bytesRemaining
     }
@@ -126,28 +123,11 @@ class ChunkedDataSource(
                     "range $position-${position + length - 1} refused for " +
                         "${spec.uri.getQueryParameter("c")}: ${e.message}",
                 )
-                // This is the only place a refusal of the *real* fetch is seen.
-                // Left here it is just a failed track; handed back, it is the
-                // one piece of evidence that retiring the client rests on.
-                report(spec, e)
             }
             throw e
         }
         chunkRemaining = length
         chunkOpen = true
-    }
-
-    /**
-     * Hands a refusal back to whoever minted the URL that was refused.
-     *
-     * [StreamResolver] sorts out whether the URL was one of its own — see
-     * [StreamResolver.onPlaybackRefused]. Anything that isn't a refusal, or
-     * isn't from a client it models, costs nothing here.
-     */
-    private fun report(spec: DataSpec, e: Exception) {
-        if (e is HttpDataSource.InvalidResponseCodeException) {
-            StreamResolver.onPlaybackRefused(spec.uri.toString(), e.responseCode)
-        }
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {

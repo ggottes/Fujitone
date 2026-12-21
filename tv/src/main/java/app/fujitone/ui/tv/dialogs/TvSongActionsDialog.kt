@@ -44,7 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
 import app.fujitone.data.LikeState
-import app.fujitone.data.YtMusicRepository
+import app.fujitone.data.AppleRepository
 import app.fujitone.data.model.BrowseType
 import app.fujitone.data.model.LikeStatus
 import app.fujitone.data.model.PlaylistPrivacy
@@ -259,7 +259,7 @@ private enum class SongSheet { Actions, Playlist, Sleep, Equalizer }
  * playing and only the rest of the queue is replaced.
  */
 private suspend fun MediaController.startStation(song: Song) {
-    val related = YtMusicRepository.radio(song.videoId).getOrNull()
+    val related = AppleRepository.radio(song.videoId).getOrNull()
         ?.filterNot { it.videoId == song.videoId }
         ?: return
     beginRadioQueue()

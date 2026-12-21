@@ -5,7 +5,7 @@ import android.net.Uri
 import android.util.Log
 import app.fujitone.BuildConfig
 import app.fujitone.data.Http
-import app.fujitone.data.YtMusicRepository
+import app.fujitone.data.AppleRepository
 import app.fujitone.data.model.SearchFilter
 import app.fujitone.data.model.SearchResult
 import app.fujitone.data.settings.AppSettings
@@ -216,7 +216,7 @@ object ArtistFacts {
      * release, and the same one a person would make.
      */
     private suspend fun fetchCard(name: String) {
-        val hit = YtMusicRepository.search(name, SearchFilter.ARTISTS).getOrNull()
+        val hit = AppleRepository.search(name, SearchFilter.ARTISTS).getOrNull()
             ?.filterIsInstance<SearchResult.Browse>()
             ?.firstOrNull()
             ?.item

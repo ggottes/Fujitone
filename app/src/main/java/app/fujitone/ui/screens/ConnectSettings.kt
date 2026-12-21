@@ -65,9 +65,6 @@ fun ConnectScreen(contentPadding: PaddingValues, modifier: Modifier = Modifier) 
     val peers by LanConnect.peers.collectAsStateWithLifecycle()
     val paired by LanConnect.paired.collectAsStateWithLifecycle()
     val speakerPeer by LanConnect.speakerPeer.collectAsStateWithLifecycle()
-    // Read so an addon added from a PC's list shows as Added straight away.
-    @Suppress("UNUSED_VARIABLE")
-    val sources by app.fujitone.data.sources.SourceRegistry.configs.collectAsStateWithLifecycle()
     var editingName by remember { mutableStateOf<String?>(null) }
 
     Column(

@@ -2,8 +2,6 @@ package app.fujitone.download
 
 import app.fujitone.data.DebugLog as Log
 import app.fujitone.data.Http
-import app.fujitone.data.innertube.PlayerClient
-import app.fujitone.data.innertube.StreamResolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -11,7 +9,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
@@ -23,146 +20,19 @@ import kotlin.coroutines.resumeWithException
 /**
  * Pulls a resolved stream onto disk.
  *
- * Two things here are not obvious and both are load-bearing:
- *
- *  - **Bounded ranges, not one long GET.** googlevideo paces a continuous
- *    response down to roughly playback speed — about 15kB/s, against 5.7MB/s
- *    for the same bytes asked for as ranges. That is the difference between a
- *    four-minute track saving in a second and saving in four minutes, and it is
- *    the same finding [ChunkedDataSource][app.fujitone.playback.ChunkedDataSource]
- *    exists for.
- *  - **The client's own headers.** googlevideo bakes the identity that minted a
- *    URL into it as `c=`/`cver=` and compares that against the headers of the
- *    request that comes back for the bytes. Fetching with anything else is a
- *    403 — so the fetch is dressed as whatever the URL says made it, which
- *    [PlayerClient.forStreamUrl] can recover from the URL alone.
- *
- * Sequential rather than parallel. Ranges are served at line rate, and a
- * typical AAC track is four megabytes: splitting that across connections buys
- * nothing a user could perceive and costs the temp files and reassembly that a
- * cancelled download would then have to clean up.
- *
- * None of the above is true of a stream from a configured source rather than
- * from YouTube, which is what [fetchDirect] is for.
+ * A download is one plain GET over the URL the resolver handed back, with
+ * whatever headers came with it. The bytes are sniffed first ([probe]) so the
+ * file is named for what it actually is rather than for what the server called
+ * it.
  */
 object Downloader {
 
-    private const val TAG = "BitChord"
-
-    /** Matches the range size read-ahead settled on; large enough to amortise, small enough to cancel promptly. */
-    private const val CHUNK_BYTES = 2L * 1024 * 1024
+    private const val TAG = "Fujitone"
 
     private const val BUFFER_BYTES = 64 * 1024
 
     /**
-     * Fetch all of [stream] into [sink].
-     *
-     * @param maxKbps the ceiling [stream] was resolved under, needed again for
-     *   the re-resolve below. Resolving at a different one would pick a
-     *   different rung of the selected audio ladder, and the length check that guards the
-     *   resume would then fail a retry that had nothing wrong with it.
-     * @param requireM4a whether a re-resolve must remain AAC-in-MP4 for an
-     *   exported Music-folder destination.
-     * @param onProgress called as bytes land, with the running total and the
-     *   full size. Never called with a total of zero.
-     * @return how many bytes were written.
-     */
-    suspend fun fetch(
-        videoId: String,
-        stream: StreamResolver.Stream,
-        maxKbps: Int,
-        requireM4a: Boolean,
-        sink: OutputStream,
-        onProgress: (written: Long, total: Long) -> Unit,
-    ): Long = withContext(Dispatchers.IO) {
-        var url = stream.url
-        val total = contentLength(url) ?: error("Track unavailable: no length to fetch")
-
-        var position = 0L
-        var reresolved = false
-        val buffer = ByteArray(BUFFER_BYTES)
-
-        while (position < total) {
-            coroutineContext.ensureActive()
-            val length = minOf(CHUNK_BYTES, PlayerClient.rangeBytesFor(url), total - position)
-
-            val response = try {
-                open(url, position, length)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "range at $position failed for $videoId: ${e.message}")
-                throw e
-            }
-
-            // A URL that served its opening and then refuses is the one failure
-            // worth a second attempt: it means the identity behind it has been
-            // stood down mid-download, not that the track is gone. Telling the
-            // resolver is what stops the next track failing the same way.
-            if (response.code in REFUSAL_CODES) {
-                response.close()
-                StreamResolver.onPlaybackRefused(url, response.code)
-                if (reresolved) error("Download refused after ${position}B (HTTP ${response.code})")
-                reresolved = true
-                Log.w(TAG, "re-resolving $videoId after HTTP ${response.code} at $position")
-                url = StreamResolver.resolveForDownload(videoId, maxKbps, requireM4a).url
-                // Resolving again re-runs the whole client walk, and a
-                // different client can answer with a different format. Resuming
-                // one stream into the middle of another produces a file that is
-                // the right length and unplayable, so a length that has moved
-                // is a failure rather than something to work around.
-                if (contentLength(url) != total) error("The stream changed mid-download — try again")
-                continue
-            }
-
-            response.use {
-                if (it.code !in 200..299) error("Download failed (HTTP ${it.code})")
-                val body = it.body ?: error("Download failed: empty response")
-                val source = body.byteStream()
-                var readForChunk = 0L
-                while (readForChunk < length) {
-                    coroutineContext.ensureActive()
-                    val wanted = minOf(buffer.size.toLong(), length - readForChunk).toInt()
-                    val read = source.read(buffer, 0, wanted)
-                    if (read == -1) break
-                    sink.write(buffer, 0, read)
-                    readForChunk += read
-                    position += read
-                    onProgress(position, total)
-                }
-                // A range that stops short is not fatal on its own — the next
-                // pass simply asks for what is left — but one that yields
-                // nothing at all would loop here forever.
-                if (readForChunk == 0L) error("Download stalled at ${position}B")
-            }
-        }
-
-        sink.flush()
-        position
-    }
-
-    /**
-     * Fetch all of [url] into [sink], for a stream that isn't googlevideo's.
-     *
-     * Deliberately not a parameterised [fetch], on two counts that both matter:
-     *
-     *  - **One GET, not ranges.** The chunk loop above exists to defeat
-     *    googlevideo's pacing, and nothing else paces bytes that way. Worse, a
-     *    server that ignores `Range` answers 200 with the whole file rather
-     *    than 206 with the slice asked for — and that loop would then write the
-     *    opening of the file into the middle of the output and commit something
-     *    the right length and unplayable.
-     *  - **The source's own headers.** A source hands them over alongside the
-     *    URL — see [SourceStream.headers][app.fujitone.data.sources.SourceStream.headers]
-     *    — and they are whatever that server binds its links to. The
-     *    [PlayerClient] identity [fetch] recovers from a googlevideo URL means
-     *    nothing here.
-     *
-     * There is no re-resolve on a refusal either. [fetch] has one because a
-     * googlevideo URL is minted against a session that can be stood down
-     * mid-download; a source's URL that stops working has a server behind it
-     * with its own reasons, and the caller falling back to YouTube is a better
-     * answer than asking again.
+     * Fetch all of [url] into [sink].
      *
      * @param onProgress called as bytes land, and only when the response stated
      *   a length to measure against — an unstated one leaves the progress
@@ -214,12 +84,6 @@ object Downloader {
      * A container a source's file can be kept in, named for what its opening
      * bytes say rather than for what the source called it.
      *
-     * The bytes are the only witness worth believing here. Sources label
-     * loosely — `aac` for both raw ADTS and AAC-in-MP4, `flac` on an HLS
-     * playlist, nothing at all on an extensionless URL — and a download has to
-     * name the file before it is written. Filed under the wrong extension, a
-     * file either won't open or opens as the wrong thing.
-     *
      * AIFF is deliberately absent: the player has no extractor for it, so a
      * saved AIFF would be a download that can never be played back here.
      *
@@ -246,18 +110,10 @@ object Downloader {
     }
 
     /**
-     * Read the opening of a source URL and say what is there, or null when it
+     * Read the opening of a URL and say what is there, or null when it
      * is nothing a download can keep.
      *
-     * Called on every candidate before it is allowed to win, not only on the
-     * winner. Some backends label an HLS playlist as FLAC (the reference addon
-     * serves one from an extensionless `/dash/{id}`), and fetched as a file
-     * that is a tiny `.flac` no player can open, reported as a success. A
-     * candidate that cannot be kept also must not win only to be thrown away,
-     * because that sends the download to YouTube past a copy that could have
-     * been kept.
-     *
-     * @param statedCodec what the source called it, which only breaks the tie
+     * @param statedCodec what the server called it, which only breaks the tie
      *   for an ID3-prefixed file. The bytes decide everything else.
      */
     internal suspend fun probe(
@@ -270,9 +126,6 @@ object Downloader {
                 .header("Range", "bytes=0-${PROBE_BYTES - 1}")
                 .apply { headers.forEach { (name, value) -> header(name, value) } }
                 .build()
-            // Awaited rather than executed: this runs inside the download
-            // lookup's race, which has a deadline to keep, and a blocking call
-            // would hold that race open past it on a server that stalled.
             Http.client.newCall(request).awaitResponse().use { response ->
                 if (response.code !in 200..299) {
                     Log.w(TAG, "probe refused (HTTP ${response.code})")
@@ -351,42 +204,4 @@ object Downloader {
 
     /** Enough to see past an XML prolog to an `<MPD`, and far more than any magic number needs. */
     private const val PROBE_BYTES = 512
-
-    private fun open(url: String, position: Long, length: Long) = Http.client
-        .newCall(
-            Request.Builder()
-                .url(url)
-                .header("Range", "bytes=$position-${position + length - 1}")
-                .apply {
-                    StreamResolver.mediaHeadersFor(url)
-                        .forEach { (name, value) -> header(name, value) }
-                }
-                .build(),
-        )
-        .execute()
-
-    /**
-     * How many bytes the whole track is.
-     *
-     * Every progressive googlevideo URL carries it as `clen`, which costs no
-     * request at all. The `bytes=0-0` probe behind it is for the URLs that
-     * don't — the extraction failsafe can produce one — and reads the total out
-     * of the `Content-Range` header of a one-byte response.
-     */
-    private fun contentLength(url: String): Long? {
-        url.toHttpUrlOrNull()?.queryParameter("clen")?.toLongOrNull()
-            ?.takeIf { it > 0 }
-            ?.let { return it }
-
-        return runCatching {
-            open(url, 0, 1).use { response ->
-                response.header("Content-Range")
-                    ?.substringAfter('/', "")
-                    ?.toLongOrNull()
-                    ?.takeIf { it > 0 }
-            }
-        }.onFailure { Log.w(TAG, "could not measure the track: ${it.message}") }.getOrNull()
-    }
-
-    private val REFUSAL_CODES = setOf(403, 404, 410)
 }

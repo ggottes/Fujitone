@@ -1,7 +1,5 @@
 package app.fujitone.connect
 
-import app.fujitone.data.sources.SourceKind
-import app.fujitone.data.sources.SourceRegistry
 import android.content.ComponentName
 import android.content.Context
 import android.media.AudioManager
@@ -305,8 +303,6 @@ object LanConnect {
         LyricsSource.BETTER_LYRICS_PORTATO to "better-lyrics-portato",
         LyricsSource.LYRICS_PLUS to "lyrics-plus",
         LyricsSource.UNISON to "unison",
-        LyricsSource.YOUTUBE_TRANSCRIPT to "youtube-captions",
-        LyricsSource.YOUTUBE_MUSIC to "youtube-music",
         LyricsSource.KUGOU to "kugou",
         LyricsSource.LRCLIB to "lrclib",
         LyricsSource.GENIUS to "genius",
@@ -344,36 +340,19 @@ object LanConnect {
         sessions[peerId]?.send(AddonsRequest)
     }
 
-    /** The phone's own, for a desktop that asks: addons by URL, and modules (which only the phone runs). */
-    private fun localAddons(): List<ConnectAddon> =
-        SourceRegistry.configs.value
-            .filter { it.baseUrl.isNotBlank() }
-            .mapNotNull { config ->
-                val kind = when (config.kind) {
-                    SourceKind.ADDON -> "addon"
-                    SourceKind.CUSTOM_MODULE,
-                    SourceKind.MODULE -> "module"
-                    else -> return@mapNotNull null
-                }
-                val name = config.label.ifBlank { runCatching { java.net.URI(config.baseUrl).host }.getOrNull().orEmpty() }
-                ConnectAddon(url = config.baseUrl, name = name.ifBlank { config.kind.label }, kind = kind)
-            }
+    /**
+     * The phone's own addons, for a desktop that asks. Addons belonged to the
+     * YouTube pipeline; none are installed any more.
+     */
+    private fun localAddons(): List<ConnectAddon> = emptyList()
 
     /** Whether this phone already has the addon at [url]. */
-    fun hasAddon(url: String): Boolean = SourceRegistry.duplicateOf(url) != null
+    @Suppress("UNUSED_PARAMETER")
+    fun hasAddon(url: String): Boolean = false
 
-    /** Adds a desktop's addon here; the auth service gives this phone a token of its own. */
+    /** Adds a desktop's addon here. Left dark until there is a source to add. */
     fun installAddon(addon: ConnectAddon) {
-        scope.launch {
-            val registry = SourceRegistry
-            if (registry.duplicateOf(addon.url) != null) return@launch toast(app.getString(R.string.connect_addon_already, addon.name))
-            registry.identify(addon.url)
-                .onSuccess { config ->
-                    withContext(Dispatchers.Main) { registry.add(config) }
-                    toast(app.getString(R.string.connect_addon_added, addon.name))
-                }
-                .onFailure { toast(app.getString(R.string.connect_addon_failed, addon.name)) }
-        }
+        toast(app.getString(R.string.connect_addon_failed, addon.name))
     }
 
     // ---- Server ---------------------------------------------------------------------

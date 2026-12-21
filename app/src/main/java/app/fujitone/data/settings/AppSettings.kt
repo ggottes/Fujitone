@@ -1,7 +1,6 @@
 package app.fujitone.data.settings
 
 import app.fujitone.data.model.HomeLayout
-import app.fujitone.data.webdav.update
 import app.fujitone.ui.components.VideoThumbnails
 import app.fujitone.ui.haptics.HapticsSettings
 import android.content.Context
@@ -15,12 +14,10 @@ import app.fujitone.auth.AuthStore
 import app.fujitone.data.Http
 import app.fujitone.data.scrobbling.ScrobbleRetry
 import app.fujitone.data.canvas.SpotifyToken
-import app.fujitone.data.innertube.StreamResolver
 import app.fujitone.data.proxy.ProxyConfig
 import app.fujitone.data.proxy.ProxyProtocol
 import app.fujitone.data.proxy.ProxyRouter
 import app.fujitone.data.lyrics.LyricsSource
-import app.fujitone.data.sources.SourceKind
 import app.fujitone.playback.AutoMixVisualFeed
 import app.fujitone.playback.EqLayout
 import app.fujitone.playback.EqualizerPreset
@@ -48,16 +45,6 @@ import kotlinx.serialization.json.Json
  * caps, and it is the only source that can answer at all when the ones
  * above it are skipped.
  */
-fun AudioQuality.permits(kind: SourceKind): Boolean = when (this) {
-    AudioQuality.LOSSLESS -> true
-    // No lossless answer is wanted here, and a source that can serve one is
-    // the slow half of the list: an addon fronting several catalogues walks
-    // all of them before it answers, which is seconds spent to land on a
-    // transcode JioSaavn already has at 320.
-    AudioQuality.HIGH -> !kind.canServeLossless
-    AudioQuality.MEDIUM, AudioQuality.LOW -> kind == SourceKind.YOUTUBE
-}
-
 /**
  * PCM format requested from Media3's AudioTrack sink.
  *
@@ -1105,7 +1092,7 @@ object AppSettings {
         prefs = context.getSharedPreferences("fujitone_settings", Context.MODE_PRIVATE)
         this.authStore = authStore
         moveSecretsOutOfSettings()
-        app.fujitone.data.spotify.LocalPlaylistStore.init(context)
+        app.fujitone.data.local.LocalPlaylistStore.init(context)
         app.fujitone.data.OfflinePlaylists.init(
             context,
             likedTitle = context.getString(app.fujitone.R.string.auto_liked),
@@ -1395,18 +1382,6 @@ object AppSettings {
         smbBasePath.value = prefs.getString(KEY_SMB_BASE_PATH, "").orEmpty()
         smbUsername.value = prefs.getString(KEY_SMB_USERNAME, "").orEmpty()
         smbPassword.value = authStore.smbPassword.orEmpty()
-        app.fujitone.data.smb.SmbAuth.update(
-            smbHost.value,
-            smbShare.value,
-            smbBasePath.value,
-            smbUsername.value,
-            smbPassword.value,
-        )
-        app.fujitone.data.webdav.WebDavAuth.update(
-            webdavUrl.value,
-            webdavUsername.value,
-            webdavPassword.value,
-        )
         pinnedPlaylists.value = readPinnedPlaylists()
         discordToken.value = authStore.discordToken.orEmpty()
         discordUsername.value = prefs.getString(KEY_DISCORD_USERNAME, "").orEmpty()
@@ -1647,8 +1622,6 @@ object AppSettings {
     fun setYoutubePremiumAudio(value: Boolean) {
         youtubePremiumAudio.value = value
         prefs.edit().putBoolean(KEY_YOUTUBE_PREMIUM_AUDIO, value).apply()
-        // Remembered URLs were picked under the old route; the next play asks again.
-        StreamResolver.forgetResolved()
     }
 
     fun setSpatialAudio(value: Boolean) {
@@ -2459,21 +2432,18 @@ object AppSettings {
         val normalized = value.trim().trimEnd('/')
         webdavUrl.value = normalized
         prefs.edit().putString(KEY_WEBDAV_URL, normalized).apply()
-        publishWebDavAuth()
     }
 
     fun setWebDavUsername(value: String) {
         val normalized = value.trim()
         webdavUsername.value = normalized
         prefs.edit().putString(KEY_WEBDAV_USERNAME, normalized).apply()
-        publishWebDavAuth()
     }
 
     /** Writes through to the encrypted store; pass "" to forget. */
     fun setWebDavPassword(value: String) {
         webdavPassword.value = value
         authStore.webdavPassword = value.ifEmpty { null }
-        publishWebDavAuth()
     }
 
     fun clearWebDav() {
@@ -2486,35 +2456,30 @@ object AppSettings {
         val normalized = value.trim()
         smbHost.value = normalized
         prefs.edit().putString(KEY_SMB_HOST, normalized).apply()
-        publishSmbAuth()
     }
 
     fun setSmbShare(value: String) {
         val normalized = value.trim().trim('/')
         smbShare.value = normalized
         prefs.edit().putString(KEY_SMB_SHARE, normalized).apply()
-        publishSmbAuth()
     }
 
     fun setSmbBasePath(value: String) {
         val normalized = value.trim().trim('/')
         smbBasePath.value = normalized
         prefs.edit().putString(KEY_SMB_BASE_PATH, normalized).apply()
-        publishSmbAuth()
     }
 
     fun setSmbUsername(value: String) {
         val normalized = value.trim()
         smbUsername.value = normalized
         prefs.edit().putString(KEY_SMB_USERNAME, normalized).apply()
-        publishSmbAuth()
     }
 
     /** Writes through to the encrypted store; pass "" to forget. */
     fun setSmbPassword(value: String) {
         smbPassword.value = value
         authStore.smbPassword = value.ifEmpty { null }
-        publishSmbAuth()
     }
 
     fun clearSmb() {
@@ -2523,26 +2488,6 @@ object AppSettings {
         setSmbBasePath("")
         setSmbUsername("")
         setSmbPassword("")
-    }
-
-    private fun publishSmbAuth() {
-        if (!this::prefs.isInitialized || !this::authStore.isInitialized) return
-        app.fujitone.data.smb.SmbAuth.update(
-            smbHost.value,
-            smbShare.value,
-            smbBasePath.value,
-            smbUsername.value,
-            smbPassword.value,
-        )
-    }
-
-    private fun publishWebDavAuth() {
-        if (!this::prefs.isInitialized || !this::authStore.isInitialized) return
-        app.fujitone.data.webdav.WebDavAuth.update(
-            webdavUrl.value,
-            webdavUsername.value,
-            webdavPassword.value,
-        )
     }
 
     private fun readLocalMusicSort(key: String): LocalMusicSort =

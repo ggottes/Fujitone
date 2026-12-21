@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fujitone.data.AppleCatalogue
-import app.fujitone.data.YtMusicRepository
+import app.fujitone.data.AppleRepository
 import app.fujitone.data.canvas.AppleArtistArtRepository
 import app.fujitone.data.canvas.CanvasArtwork
 import app.fujitone.data.canvas.CanvasRepository
@@ -37,7 +37,7 @@ object AndroidAppUiHost : AppUiHost {
     override suspend fun artistMotion(browseId: String, artistName: String): CanvasArtwork? {
         if (!AppSettings.animatedCanvas.value || AppSettings.disableArtistVideo.value) return null
         val art = AppleArtistArtRepository.artFor(browseId, artistName) {
-            YtMusicRepository.artistLanding(browseId).getOrNull()?.let(AppleCatalogue::titlesOf).orEmpty()
+            AppleRepository.artistLanding(browseId).getOrNull()?.let(AppleCatalogue::titlesOf).orEmpty()
         }
         return art?.videoUrl?.takeUnless { AppSettings.disableArtistVideo.value }?.let { CanvasArtwork(url = it) }
     }

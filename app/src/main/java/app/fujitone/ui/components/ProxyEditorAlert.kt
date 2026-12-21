@@ -33,17 +33,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.fujitone.R
 import app.fujitone.data.proxy.ProxyConfig
-import app.fujitone.data.proxy.ProxyMode
 import app.fujitone.data.proxy.ProxyProtocol
 import app.fujitone.data.proxy.ProxyTester
 import app.fujitone.data.proxy.ProxyValidationError
-import app.fujitone.data.proxy.SourceProxy
 import app.fujitone.data.proxy.isValidProxyHost
 import app.fujitone.data.settings.AppSettings
-import app.fujitone.data.sources.SourceConfig
-import app.fujitone.data.sources.SourceKind
-import app.fujitone.data.sources.SourceRegistry
-import app.fujitone.data.sources.addon.AddonClient
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import kotlinx.coroutines.launch
@@ -158,149 +152,6 @@ fun GlobalProxyEditorAlert(
     }
 }
 
-/**
- * One addon's proxy editor, opened from its row on Sources.
- *
- * INHERIT and DIRECT are routing choices, not missing endpoints, so they are
- * offered as first-class modes rather than by leaving the fields blank.
- */
-@OptIn(ExperimentalHazeMaterialsApi::class)
-@Composable
-fun SourceProxyEditorAlert(
-    hazeState: HazeState,
-    config: SourceConfig,
-    onDismiss: () -> Unit,
-    onSaved: () -> Unit,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var draft by remember(config.id) { mutableStateOf(SourceProxyDraft.from(config.proxy)) }
-    var testing by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<ProxyStatus?>(null) }
-
-    val validation = draft.validationError()
-    val canSave = !testing && validation == null
-    val canTest = !testing && validation == null
-
-    AlertScaffold(hazeState = hazeState, onDismiss = { if (!testing) onDismiss() }) {
-        ProxyAlertBody(
-            title = stringResource(R.string.source_proxy),
-            description = config.displayName,
-            status = status,
-        ) {
-            Text(
-                text = stringResource(R.string.proxy_mode),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.W600),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 6.dp),
-            )
-            PillSegmentedControl(
-                options = listOf(
-                    modeLabel(ProxyMode.INHERIT),
-                    modeLabel(ProxyMode.DIRECT),
-                    modeLabel(ProxyMode.CUSTOM),
-                ),
-                selectedIndex = draft.mode.ordinal,
-                onSelect = {
-                    draft = draft.copy(mode = ProxyMode.entries[it])
-                    status = null
-                },
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = modeDetail(draft.mode),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (draft.mode == ProxyMode.CUSTOM) {
-                Spacer(Modifier.height(12.dp))
-                ProxyEndpointFields(
-                    protocol = draft.protocol,
-                    onProtocol = { draft = draft.copy(protocol = it); status = null },
-                    host = draft.host,
-                    onHost = { draft = draft.copy(host = it); status = null },
-                    port = draft.port,
-                    onPort = { draft = draft.copy(port = it.filter(Char::isDigit)); status = null },
-                    username = draft.username,
-                    onUsername = { draft = draft.copy(username = it); status = null },
-                    password = draft.password,
-                    onPassword = { draft = draft.copy(password = it); status = null },
-                    enabled = !testing,
-                )
-                if (draft.protocol == ProxyProtocol.HTTPS) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = stringResource(R.string.proxy_https_note),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                validation?.let {
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = validationText(it),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-        }
-        AlertRule()
-        AlertAction(
-            label = if (testing) stringResource(R.string.proxy_testing) else stringResource(R.string.source_proxy_test),
-            emphasised = false,
-            enabled = canTest,
-            onClick = {
-                testing = true
-                status = null
-                val target = testTarget(config)
-                scope.launch {
-                    val result = when (draft.mode) {
-                        ProxyMode.INHERIT ->
-                            ProxyTester.test(AppSettings.proxyConfig.takeIf { it.enabled }, target)
-                        ProxyMode.DIRECT -> ProxyTester.test(null, target)
-                        ProxyMode.CUSTOM -> ProxyTester.test(draft.toSourceProxy().customConfig(), target)
-                    }
-                    testing = false
-                    status = result.toStatus(context)
-                }
-            },
-        )
-        AlertRule()
-        AlertAction(
-            label = stringResource(R.string.proxy_save),
-            emphasised = true,
-            enabled = canSave,
-            onClick = {
-                // Re-read the row: the source may have learned a manifest or
-                // changed a policy while this editor was open, and saving a
-                // stale copy would undo that.
-                SourceRegistry.config(config.id)?.let { latest ->
-                    SourceRegistry.update(latest.copy(proxy = draft.toSourceProxy()))
-                }
-                onSaved()
-            },
-        )
-        AlertRule()
-        AlertAction(
-            label = stringResource(R.string.proxy_reset),
-            emphasised = false,
-            enabled = !testing,
-            onClick = {
-                draft = SourceProxyDraft()
-                status = null
-            },
-        )
-        AlertRule()
-        AlertAction(
-            label = stringResource(R.string.cancel),
-            emphasised = false,
-            enabled = !testing,
-            onClick = onDismiss,
-        )
-    }
-}
-
 private data class ProxyStatus(val message: String, val good: Boolean)
 
 private data class GlobalProxyDraft(
@@ -338,45 +189,6 @@ private data class GlobalProxyDraft(
             port = config.port.takeIf { it != 0 }?.toString().orEmpty(),
             username = config.username,
             password = config.password,
-        )
-    }
-}
-
-private data class SourceProxyDraft(
-    val mode: ProxyMode = ProxyMode.INHERIT,
-    val protocol: ProxyProtocol = ProxyProtocol.HTTP,
-    val host: String = "",
-    val port: String = "",
-    val username: String = "",
-    val password: String = "",
-) {
-    fun toSourceProxy(): SourceProxy = SourceProxy(
-        mode = mode,
-        protocol = protocol,
-        host = host.trim(),
-        port = port.toIntOrNull() ?: 0,
-        username = username.trim(),
-        password = password,
-    )
-
-    fun validationError(): ProxyValidationError? {
-        if (mode != ProxyMode.CUSTOM) return null
-        if (host.isBlank()) return ProxyValidationError.HOST_REQUIRED
-        if (!isValidProxyHost(host)) return ProxyValidationError.HOST_INVALID
-        if (port.isBlank()) return ProxyValidationError.PORT_REQUIRED
-        val number = port.toIntOrNull() ?: return ProxyValidationError.PORT_INVALID
-        if (number !in 1..65535) return ProxyValidationError.PORT_INVALID
-        return null
-    }
-
-    companion object {
-        fun from(proxy: SourceProxy) = SourceProxyDraft(
-            mode = proxy.mode,
-            protocol = proxy.protocol,
-            host = proxy.host,
-            port = proxy.port.takeIf { it != 0 }?.toString().orEmpty(),
-            username = proxy.username,
-            password = proxy.password,
         )
     }
 }
@@ -551,20 +363,6 @@ private fun ProxyField(
 }
 
 @Composable
-private fun modeLabel(mode: ProxyMode): String = when (mode) {
-    ProxyMode.INHERIT -> stringResource(R.string.source_proxy_inherit)
-    ProxyMode.DIRECT -> stringResource(R.string.source_proxy_direct)
-    ProxyMode.CUSTOM -> stringResource(R.string.source_proxy_custom)
-}
-
-@Composable
-private fun modeDetail(mode: ProxyMode): String = when (mode) {
-    ProxyMode.INHERIT -> stringResource(R.string.source_proxy_inherit_detail)
-    ProxyMode.DIRECT -> stringResource(R.string.source_proxy_direct_detail)
-    ProxyMode.CUSTOM -> stringResource(R.string.source_proxy_custom_detail)
-}
-
-@Composable
 private fun protocolLabel(protocol: ProxyProtocol): String = when (protocol) {
     ProxyProtocol.HTTP -> stringResource(R.string.proxy_protocol_http)
     ProxyProtocol.HTTPS -> stringResource(R.string.proxy_protocol_https)
@@ -597,12 +395,3 @@ private fun Result<Unit>.toStatus(context: android.content.Context): ProxyStatus
             ProxyStatus(text, good = false)
         },
     )
-
-private fun testTarget(config: SourceConfig): String {
-    if (config.baseUrl.isBlank()) return ProxyTester.DEFAULT_TEST_URL
-    return if (config.kind == SourceKind.ADDON) {
-        AddonClient.manifestUrl(AddonClient.normalizeBase(config.baseUrl))
-    } else {
-        config.baseUrl
-    }
-}

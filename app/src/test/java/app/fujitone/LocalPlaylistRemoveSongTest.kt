@@ -1,7 +1,7 @@
 package app.fujitone
 
 import app.fujitone.data.model.Song
-import app.fujitone.data.spotify.LocalPlaylistStore
+import app.fujitone.data.local.LocalPlaylistStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test

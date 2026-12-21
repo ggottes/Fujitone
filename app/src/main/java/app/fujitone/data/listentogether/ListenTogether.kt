@@ -8,6 +8,7 @@ import android.net.Network
 import app.fujitone.FujitoneApplication
 import app.fujitone.BuildConfig
 import app.fujitone.auth.EncryptedPrefs
+import app.fujitone.auth.SignedIn
 import app.fujitone.data.Http
 import app.fujitone.data.DebugLog as Log
 import app.fujitone.data.settings.AppSettings
@@ -1490,42 +1491,28 @@ object ListenTogether {
     /**
      * Who this device is jamming as, or null if it cannot.
      *
-     * [AuthStore.isSignedIn][app.fujitone.auth.AuthStore.isSignedIn]
-     * rather than "is there a cookie": a jar with no signable secret in it is a
-     * session the app is already treating as signed out everywhere else, and a
-     * party is not the place to start disagreeing with that.
+     * A party needs a signed-in listener: with Apple Music that is the single
+     * account the Go core holds ([SignedIn]). The display name is the party
+     * nickname when one was set; the avatar comes from nowhere for now.
      *
-     * [userId] is a hash of the account and profile ids, not either of them. It
-     * only has to be stable and comparable — the server never needs to know
-     * which Google account it stands for, and a party server that accumulated
-     * real account identifiers would be holding something it has no use for.
+     * [userId] is a pseudonym derived from the local secret, not an account
+     * identifier. It only has to be stable and comparable — the server never
+     * needs to know which account it stands for.
      */
     private fun identity(
         nickname: String = nickname(),
         serverBase: String = activePartyServerBase ?: resolveHttpBase(effectiveIdleServerBase()),
     ): Identity? {
-        val store = FujitoneApplication.authStore
-        if (!store.isSignedIn) return null
-        val account = store.activeSession ?: return null
-        val profile = account.profiles.firstOrNull { it.profileId == account.activeProfileId }
-            ?: account.profiles.firstOrNull()
-        val name = nickname.trim().takeIf { it.isNotBlank() }
-            ?: profile?.name?.takeIf { it.isNotBlank() }
-            ?: account.name.takeIf { it.isNotBlank() }
-            ?: account.email.substringBefore('@').takeIf { it.isNotBlank() }
-            ?: return null
+        if (!SignedIn.state(appContext).value) return null
+        val name = nickname.trim().takeIf { it.isNotBlank() } ?: "Listener"
         // Fail closed when secure pseudonym storage is unavailable. Never fall
         // back to a raw account/device identifier or a plaintext key.
         val secret = pseudonymSecret() ?: return null
         return Identity(
-            userId = PartyPseudonyms.derive(
-                secret,
-                serverBase,
-                "user:${account.accountId}:${profile?.profileId.orEmpty()}",
-            ),
+            userId = PartyPseudonyms.derive(secret, serverBase, "user:local"),
             deviceId = PartyPseudonyms.derive(secret, serverBase, "device:${deviceId()}"),
             name = name,
-            avatar = profile?.avatar?.takeIf { it.startsWith("http") },
+            avatar = null,
         )
     }
 

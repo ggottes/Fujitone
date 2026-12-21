@@ -32,11 +32,8 @@ import app.fujitone.data.model.QueueEntryIdentity
 import app.fujitone.data.model.QueueTier
 import app.fujitone.data.model.Song
 import app.fujitone.data.model.artworkAt
+import app.fujitone.data.model.durationMillis
 import app.fujitone.data.model.youTubeThumbnailFallback
-import app.fujitone.data.sources.SourceKind
-import app.fujitone.data.sources.SourceRegistry
-import app.fujitone.data.sources.SourceResolver
-import app.fujitone.data.sources.TrackMatcher
 import app.fujitone.download.Downloads
 import app.fujitone.ui.rememberIsForeground
 import kotlinx.coroutines.Dispatchers
@@ -810,7 +807,7 @@ private fun resolvePlaybackUri(uriString: String, localPath: String?): String {
 private fun Song.matchQuery(): String = buildString {
     append("&n=").append(Uri.encode(title))
     append("&a=").append(Uri.encode(artist))
-    TrackMatcher.secondsOf(durationText)?.let { append("&d=").append(it) }
+    durationText.durationMillis().takeIf { it > 0L }?.let { append("&d=").append(it / 1000L) }
     albumName?.takeIf { it.isNotBlank() }?.let { append("&l=").append(Uri.encode(it)) }
     isExplicit?.let { append("&e=").append(if (it) "1" else "0") }
     // `m` controls source routing, not player policy. A converted catalogue
@@ -819,18 +816,7 @@ private fun Song.matchQuery(): String = buildString {
     if (isVideo) append("&m=1")
 }
 
-/**
- * `&mix=` on every addon row, naming the mix its search answer said it is, so
- * its play asks for that row and nothing else — see [SourceResolver.MIX_PARAM].
- * Empty for every other source.
- */
-private fun Song.pickedMixQuery(configId: String): String {
-    if (SourceRegistry.config(configId)?.kind != SourceKind.ADDON) return ""
-    return "&${SourceResolver.MIX_PARAM}=${SourceResolver.mixOf(sourceQuality)}"
-}
-
 fun Song.toMediaItem(): MediaItem {
-    val sourceTrack = SourceRegistry.parseTrackKey(videoId)
     // A row from search or a playlist carries no file of its own, but the track
     // may still be on disk from a download — see [Downloads.saved].
     //
@@ -865,8 +851,6 @@ fun Song.toMediaItem(): MediaItem {
         // [SourceResolver.resolve]. Read-ahead resolves tracks that aren't the
         // current item, so reaching back for the session's metadata isn't an
         // option either.
-        sourceTrack != null -> SourceRegistry.trackUri(sourceTrack.first, sourceTrack.second)
-            .let { "$it${matchQuery()}${pickedMixQuery(sourceTrack.first)}" }
         // A track the listener reverted by hand stays reverted — see
         // [OriginalVersion]. Applied here rather than at the one menu that
         // reverts, because "stays" has to mean the next queue entry built for
@@ -1015,8 +999,7 @@ fun Song.hasYouTubeOriginal(): Boolean =
     videoId.isNotBlank() &&
         !videoId.startsWith("content://") &&
         !videoId.startsWith("file://") &&
-        !isVideo &&
-        SourceRegistry.parseTrackKey(videoId) == null
+        !isVideo
 
 /** A playback URI carrying this is explicitly requested YouTube, never a substitute. */
 const val DIRECT_YOUTUBE_PARAMETER = "direct_youtube"
@@ -1036,13 +1019,7 @@ const val DIRECT_YOUTUBE_PARAMETER = "direct_youtube"
  * source-backed track differently again, so filing lines under it would scatter
  * one song's story across several names.
  */
-fun mediaIdIn(uri: Uri): String? = if (uri.authority == "source") {
-    val configId = uri.getQueryParameter("s")
-    val trackId = uri.getQueryParameter("t")
-    if (configId != null && trackId != null) SourceRegistry.trackKey(configId, trackId) else null
-} else {
-    uri.getQueryParameter("v")
-}
+fun mediaIdIn(uri: Uri): String? = uri.getQueryParameter("v")
 
 /**
  * Replaces the queue with [songs] and starts it.

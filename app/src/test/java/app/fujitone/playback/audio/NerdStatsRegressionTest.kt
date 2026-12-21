@@ -12,7 +12,7 @@ package app.fujitone.playback.audio
 
 import app.fujitone.data.NerdStats
 import app.fujitone.data.TelemetryProvenance
-import app.fujitone.data.sources.StreamFormat
+import app.fujitone.data.StreamFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

@@ -49,7 +49,6 @@ import com.google.android.gms.wearable.ChannelClient
 import app.fujitone.data.settings.AudioQuality
 import app.fujitone.playback.AudioCache
 import app.fujitone.playback.AudioRouting
-import app.fujitone.playback.DirectSourceGate
 import app.fujitone.playback.toMediaItem
 import app.fujitone.playback.toSong
 import android.os.SystemClock
@@ -405,17 +404,9 @@ object WearBridge {
                         // The watch reads what *it* is playing, which the
                         // phone's paused player knows nothing about; holding it
                         // for the phone's read-ahead window would stall it.
-                        DirectSourceGate.ungated { ds.open(
+                        ds.open(
                             DataSpec.Builder()
                                 .setUri(
-                                    // An addon track's cache entry is named by
-                                    // the track alone, whatever quality filled
-                                    // it, so the watch's read gets its own —
-                                    // never the lossless file the phone cached.
-                                    // A YouTube-matched track needs nothing: the
-                                    // capped ceiling already keys it apart. And
-                                    // only those: the tag is in the address, so
-                                    // it also misses the resolver's own cache.
                                     Uri.parse(uri).let { parsed ->
                                         if (parsed.scheme != "bitchord" || parsed.authority != "source") parsed else parsed.buildUpon()
                                             .appendQueryParameter(AudioCache.WATCH_READ_PARAM, "1")
@@ -425,7 +416,7 @@ object WearBridge {
                                 .setPosition(position)
                                 .setLength(if (length < 0) C.LENGTH_UNSET.toLong() else length)
                                 .build(),
-                        ) }
+                        )
                     }.onFailure { Log.w(TAG, "stream open failed: ${it.message}") }.getOrNull()
                 }
                 val ds = source

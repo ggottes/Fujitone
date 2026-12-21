@@ -27,13 +27,7 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.transformer.DefaultAssetLoaderFactory
 import androidx.media3.transformer.DefaultDecoderFactory
 import app.fujitone.playback.AudioCache
-import app.fujitone.data.YtMusicRepository
-import app.fujitone.data.model.SearchFilter
-import app.fujitone.data.model.SearchResult
 import app.fujitone.data.model.Song
-import app.fujitone.data.sources.SourceRegistry
-import app.fujitone.data.sources.TrackMatcher
-import java.util.concurrent.ConcurrentHashMap
 import app.fujitone.data.DebugLog as Log
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.GaussianBlur
@@ -317,31 +311,12 @@ private suspend fun shareOpusFor(song: Song): Pair<DataSource.Factory, Uri>? {
     return AudioCache.opusShareSource(id)
 }
 
-private suspend fun youTubeIdOf(song: Song): String? {
+private fun youTubeIdOf(song: Song): String? {
     val key = song.videoId
     if (key.isBlank()) return null
-    val local = key.startsWith("content://") || key.startsWith("file://")
-    if (!local && SourceRegistry.parseTrackKey(key) == null) return key
-    youTubeMatches[key]?.let { return it }
-    val target = TrackMatcher.targetOf(song).copy(isVideo = false)
-    if (target.title.isBlank()) return null
-    return withContext(Dispatchers.IO) {
-        for (query in TrackMatcher.queries(target)) {
-            val candidates = runCatching { YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull() }
-                .getOrNull()
-                ?.filterIsInstance<SearchResult.Track>()
-                ?.map { it.song }
-                .orEmpty()
-            val match = TrackMatcher.best(candidates, target) ?: continue
-            youTubeMatches[key] = match.videoId
-            return@withContext match.videoId
-        }
-        null
-    }
+    if (key.startsWith("content://") || key.startsWith("file://")) return null
+    return key
 }
-
-/** Addon and JioSaavn rows already matched to YouTube, so a second export doesn't search again. */
-private val youTubeMatches = ConcurrentHashMap<String, String>()
 
 /** The clip's length, read off a muted player that is released straight after. */
 @androidx.annotation.OptIn(UnstableApi::class)

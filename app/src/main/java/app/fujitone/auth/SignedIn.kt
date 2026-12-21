@@ -4,13 +4,11 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * Whether a YouTube account is signed in, as one flow for the whole process.
+ * Whether an Apple Music account is signed in, as one flow for the whole process.
  *
- * [MainViewModel][app.fujitone.ui.MainViewModel] owns sign-in and sign-out
- * and writes it; the playback service reads it, so the surfaces it draws — the
- * notification, the home-screen widgets, the watch — offer Like on exactly the
- * tracks the player does. A service started without the app (a widget tap, the
- * watch) seeds it from [AuthStore] the same way the view model does.
+ * The single-gate sign-in (Faz 2) wires this to the Go core's session state.
+ * Until then it reports signed out, so surfaces that branch on it take the
+ * local-only path.
  */
 object SignedIn {
 
@@ -18,6 +16,6 @@ object SignedIn {
 
     fun state(context: Context): MutableStateFlow<Boolean> =
         state ?: synchronized(this) {
-            state ?: MutableStateFlow(AuthStore(context.applicationContext).isSignedIn).also { state = it }
+            state ?: MutableStateFlow(false).also { state = it }
         }
 }

@@ -1,7 +1,6 @@
 package app.fujitone.ui.screens
 
 import app.fujitone.ui.icons.SfIcons
-import app.fujitone.auth.clearSpotifyWebSession
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.HorizontalDivider
 import app.fujitone.sharedui.resources.Res
@@ -143,7 +142,6 @@ fun AccountAndScrobblingScreen(
                 DestructiveRow(
                     label = stringResource(R.string.spotify_disconnect),
                     onClick = {
-                        clearSpotifyWebSession()
                         AppSettings.setSpotifySpdcToken("")
                     },
                 )

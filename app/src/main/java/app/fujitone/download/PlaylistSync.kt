@@ -28,7 +28,7 @@ import androidx.work.workDataOf
 import app.fujitone.R
 import app.fujitone.data.DebugLog as Log
 import app.fujitone.data.LikeState
-import app.fujitone.data.YtMusicRepository
+import app.fujitone.data.AppleRepository
 import app.fujitone.data.model.LikeStatus
 import app.fujitone.data.model.Song
 import app.fujitone.data.settings.AppSettings
@@ -48,7 +48,7 @@ import java.util.concurrent.TimeUnit
  * downloaded, while [AppSettings.downloadLikedSongs] is.
  *
  * Liked Music is filed as one more downloaded playlist, under
- * [YtMusicRepository.LIKED_MUSIC], so it reads back on the Downloads page like
+ * [AppleRepository.LIKED_MUSIC], so it reads back on the Downloads page like
  * any other. What sets it apart is that the setting stands in for the tap: the
  * first check fetches the whole of it without asking, and a like made in the
  * app brings a quick look at its newest page instead of waiting for the next
@@ -241,10 +241,10 @@ object PlaylistSync {
                     val record = Downloads.collections.value[id] ?: continue
                     val browseId = syncableBrowseId(record) ?: continue
                     // Its own pass below while that setting is on.
-                    if (browseId == YtMusicRepository.LIKED_MUSIC && AppSettings.downloadLikedSongs.value) continue
+                    if (browseId == AppleRepository.LIKED_MUSIC && AppSettings.downloadLikedSongs.value) continue
                     val listing = readWholePlaylist(
-                        first = { YtMusicRepository.browseSongs(browseId) },
-                        more = { YtMusicRepository.moreSongs(it) },
+                        first = { AppleRepository.browseSongs(browseId) },
+                        more = { AppleRepository.moreSongs(it) },
                     )
                     if (!listing.complete) whole = false
                     update(context, record, listing, approved)
@@ -273,19 +273,19 @@ object PlaylistSync {
      * @return whether the list was read to its end.
      */
     private suspend fun checkLiked(context: Context, approved: Boolean, newestOnly: Boolean): Boolean {
-        val existing = Downloads.collections.value[YtMusicRepository.LIKED_MUSIC]
+        val existing = Downloads.collections.value[AppleRepository.LIKED_MUSIC]
         val listing = if (newestOnly && existing != null) {
-            val page = YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC).getOrNull()
+            val page = AppleRepository.browseSongs(AppleRepository.LIKED_MUSIC).getOrNull()
                 ?: return false
             Listing(page.songs.distinctBy { it.videoId }, complete = true, cover = page.header?.thumbnailUrl)
         } else {
             readWholePlaylist(
-                first = { YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC) },
-                more = { YtMusicRepository.moreSongs(it) },
+                first = { AppleRepository.browseSongs(AppleRepository.LIKED_MUSIC) },
+                more = { AppleRepository.moreSongs(it) },
             )
         }
         val record = existing ?: SavedCollection(
-            id = YtMusicRepository.LIKED_MUSIC,
+            id = AppleRepository.LIKED_MUSIC,
             title = context.getString(R.string.auto_liked),
             thumbnailUrl = listing.cover,
             playlist = true,
@@ -376,7 +376,7 @@ object PlaylistSync {
     /**
      * Every track in a playlist, however many pages it runs to.
      *
-     * Its own walk rather than [YtMusicRepository.allSongs], which stops at a
+     * Its own walk rather than [AppleRepository.allSongs], which stops at a
      * page limit and turns a failed page into a shorter list without saying so.
      * Every page is read every time: a new track can be anywhere in a playlist,
      * and one added and one removed leave its count unchanged.
@@ -385,8 +385,8 @@ object PlaylistSync {
      * to round a playlist out are never taken for part of it.
      */
     internal suspend fun readWholePlaylist(
-        first: suspend () -> Result<YtMusicRepository.SongPage>,
-        more: suspend (String) -> Result<YtMusicRepository.SongPage>,
+        first: suspend () -> Result<AppleRepository.SongPage>,
+        more: suspend (String) -> Result<AppleRepository.SongPage>,
     ): Listing {
         val opening = first().getOrNull() ?: return Listing(emptyList(), complete = false)
         val cover = opening.header?.thumbnailUrl

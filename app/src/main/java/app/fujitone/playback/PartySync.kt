@@ -8,7 +8,7 @@ import app.fujitone.data.listentogether.PartyTrack
 import app.fujitone.data.listentogether.partyQueueIndexOf
 import app.fujitone.data.model.QueueTier
 import app.fujitone.data.model.Song
-import app.fujitone.data.sources.TrackMatcher
+import app.fujitone.data.model.durationMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1128,7 +1128,7 @@ internal fun Song.toPartyTrack(playerDurationMs: Long): PartyTrack = PartyTrack(
     // The player's own figure when it has one, since it comes from the decoder;
     // otherwise what the row that queued the track claimed.
     durationMs = playerDurationMs.takeIf { it > 0L }
-        ?: TrackMatcher.secondsOf(durationText)?.let { it * 1000L },
+        ?: durationText.durationMillis().takeIf { it > 0L },
     fromAutoplay = fromAutoplay,
 )
 

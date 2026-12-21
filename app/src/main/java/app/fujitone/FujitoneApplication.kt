@@ -19,28 +19,21 @@ import okhttp3.OkHttpClient
 import app.fujitone.auth.AuthStore
 import app.fujitone.data.DebugLog
 import app.fujitone.data.Http
-import app.fujitone.data.YouTubeThumbnailFallback
 import app.fujitone.data.lyrics.LyricsTranslation
 import androidx.appcompat.app.AppCompatDelegate
 import app.fujitone.ui.player.AndroidPlayerHost
 import app.fujitone.ui.player.PlayerPlatform
 import app.fujitone.data.canvas.CanvasCache
-import app.fujitone.data.smb.SmbCoverFetcher
-import app.fujitone.data.webdav.WebDavCoilAuth
 import app.fujitone.data.canvas.SpotifyToken
-import app.fujitone.data.spotify.SpotifyLibrary
 import app.fujitone.playback.AudioCache
 import app.fujitone.playback.LastPlayed
 import app.fujitone.playback.BoundedContextPersistence
 import app.fujitone.playback.OriginalVersion
-import app.fujitone.data.innertube.Innertube
-import app.fujitone.data.innertube.AndroidStreamHooks
 import app.fujitone.data.listentogether.ListenTogether
 import app.fujitone.data.scrobbling.LastFM
 import app.fujitone.data.scrobbling.ScrobbleRetry
 import app.fujitone.data.settings.AppSettings
 import app.fujitone.data.settings.SearchHistory
-import app.fujitone.data.sources.SourceRegistry
 import app.fujitone.data.stats.ArtistFacts
 import app.fujitone.data.stats.ListeningStats
 import app.fujitone.download.Downloads
@@ -70,7 +63,6 @@ class FujitoneApplication : Application(), SingletonImageLoader.Factory, Configu
         super.onCreate()
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.
-        AndroidStreamHooks.installEarly()
         PlayerPlatform.install(AndroidPlayerHost(this))
         app.fujitone.ui.screens.SpeedDialSetting.enabled = AppSettings.homeSpeedDial
         app.fujitone.ui.AppUi.install(app.fujitone.ui.AndroidAppUiHost)
@@ -106,13 +98,6 @@ class FujitoneApplication : Application(), SingletonImageLoader.Factory, Configu
         // asks for its refresh rate itself (MainActivity.applyPerformanceMode),
         // so those votes buy nothing — and they kept resetting that request.
         ComposeUiFlags.isAdaptiveRefreshRateEnabled = false
-        // The Spotify library and import live in the shared module; the tokens are the WebView's.
-        SpotifyLibrary.auth = SpotifyLibrary.Auth {
-            SpotifyToken.accessToken()?.let { SpotifyLibrary.Tokens(it, SpotifyToken.clientToken()) }
-        }
-        // The per-app language picker, which YouTube Music's `hl` follows.
-        // Full tag (zh-Hant / zh-Hans preserved); Innertube maps to hl/gl.
-        Innertube.appLanguage = { AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag() }
         migrateScriptOnlyAppLocale()
         LyricsTranslation.cacheDir = cacheDir
         // PlaybackService shares this process, so seeding the cookie here means
@@ -126,35 +111,12 @@ class FujitoneApplication : Application(), SingletonImageLoader.Factory, Configu
         // threads racing to create it. Joined before onCreate returns, so
         // nothing that runs after startup can see any of them half open.
         val backgroundInit = thread(name = "startup-init") {
-            SourceRegistry.init(this)
-            AndroidStreamHooks.initInnerTubeX(this)
             // Its own directory: canvas clips are looping video, not audio, and
             // belong in a cache AudioCache's own limit and eviction policy were
             // never sized for. See CanvasCache's doc for why this one exists at
             // all — it is the fix for canvas clips re-fetching the same few
             // seconds of video from the network on every loop.
             CanvasCache.init(this)
-        }
-        // Migration-safe: an old single cookie becomes the first encrypted
-        // session, while newer installs restore the profile the listener chose.
-        val restoredSession = authStore.activeSession
-        if (restoredSession != null && authStore.activeAccountId == null) {
-            authStore.select(restoredSession.accountId, restoredSession.activeProfileId)
-        }
-        authStore.cookie = restoredSession?.cookie
-        Innertube.cookie = restoredSession?.cookie
-        // Which account that cookie actually acts as. Read here rather than on
-        // demand so the answer is usually in hand before the first request needs
-        // it: a play registered under the wrong account is indistinguishable, to
-        // the listener, from one that was never registered at all. Fire and
-        // forget — every caller works without it, just less precisely.
-        if (restoredSession != null) {
-            // After the cookie, never before: setting the cookie clears any
-            // channel the last session was acting as, so restoring the choice
-            // first would restore it into the value about to be wiped.
-            restoredSession.profiles.firstOrNull { it.profileId == restoredSession.activeProfileId }
-                ?.let { Innertube.selectChannel(it.pageId, it.dataSyncId, it.authUser) }
-            CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
         // The durable scrobble queue: it has to be open before the first listen
@@ -164,9 +126,6 @@ class FujitoneApplication : Application(), SingletonImageLoader.Factory, Configu
         // rather than waiting for the first song it would mix.
         app.fujitone.playback.karaoke.KaraokeDevice.install(this)
         app.fujitone.playback.smart.AutomixModels.install(this)
-        // Restores the addon token, so the first search after a process restart
-        // doesn't have to attest the device again.
-        app.fujitone.data.sources.addon.AddonAuth.init(this)
         // Before anything resolves a track: an addon with `checkValidLossless`
         // is gated on this, and the gate reads "no" until it has looked.
         app.fujitone.playback.audio.LosslessOutput.init(this)
@@ -302,13 +261,6 @@ class FujitoneApplication : Application(), SingletonImageLoader.Factory, Configu
             // Coil's own transport never sees Http.client's interceptor, so
             // the header is attached per request instead. See WebDavCoilAuth.
             .components {
-                add(WebDavCoilAuth())
-                // A larger YouTube cover than the video has 404s; this
-                // falls back to the size every video has. See the class.
-                add(YouTubeThumbnailFallback())
-                // Covers filed on the SMB share; anything else falls
-                // through to Coil's own fetchers. See SmbCoverFetcher.
-                add(SmbCoverFetcher.Factory())
                 // Artist signatures are usually SVG, which Coil can't
                 // decode without this. See ArtistSignatureRepository.
                 add(SvgDecoder.Factory())

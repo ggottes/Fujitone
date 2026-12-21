@@ -2,7 +2,7 @@ package app.fujitone.ui.tv.auth
 
 import android.content.Context
 import android.util.Log
-import app.fujitone.data.YtMusicRepository
+import app.fujitone.data.AppleRepository
 import app.fujitone.data.model.SearchFilter
 import app.fujitone.data.model.SearchResult
 import app.fujitone.data.model.Song
@@ -196,7 +196,7 @@ object TvAuthServer {
                             sendJsonResponse(writer, "[]")
                         } else {
                             scope.launch {
-                                val results = YtMusicRepository.search(q, SearchFilter.SONGS).getOrDefault(emptyList())
+                                val results = AppleRepository.search(q, SearchFilter.SONGS).getOrDefault(emptyList())
                                 val arr = JSONArray()
                                 results.take(15).forEach { item ->
                                     val song = (item as? SearchResult.Track)?.song

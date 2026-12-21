@@ -27,10 +27,6 @@ class DeviceSongTest {
         assertTrue(song("content://media/1", "content://media/1").usesDeviceLikes())
         assertTrue(song("file:///music/song.mp3", "file:///music/song.mp3").usesDeviceLikes())
         assertFalse(song("content://media/1", null).usesDeviceLikes())
-        assertTrue(song("src:provider::track", "content://downloads/2").usesDeviceLikes())
-        assertFalse(song("src:provider::track", null).usesDeviceLikes())
-        assertTrue(song("webdav:track", "https://example.test/song.mp3").usesDeviceLikes())
-        assertTrue(song("smb:track", "smb://server/share/song.mp3").usesDeviceLikes())
     }
 
     @Test

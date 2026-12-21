@@ -491,7 +491,7 @@ data class ShelfItem(
 /**
  * A "Mixed for you" card and its English title, which is what says what kind
  * of mix it is whatever language [item] is shown in — see
- * [app.fujitone.data.YtMusicRepository.mixedForYouKeyed].
+ * [app.fujitone.data.AppleRepository.mixedForYouKeyed].
  */
 data class KeyedMix(val item: ShelfItem, val englishTitle: String)
 

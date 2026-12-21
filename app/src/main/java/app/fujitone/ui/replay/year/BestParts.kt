@@ -2,7 +2,6 @@ package app.fujitone.ui.replay.year
 
 import android.content.Context
 import android.util.Log
-import app.fujitone.data.innertube.Innertube
 import app.fujitone.data.lyrics.EmbeddedLyrics
 import app.fujitone.data.lyrics.LyricLine
 import app.fujitone.data.lyrics.LyricsRepository
@@ -78,31 +77,15 @@ object BestParts {
     // ── The curve ───────────────────────────────────────────────────────────
 
     private suspend fun heatmapFor(song: Song): Heatmap? {
-        // A file on the phone, or a row from an addon, has no YouTube video and
-        // so no curve. The listening files keep such tracks under a content
-        // URI or an addon key rather than an 11-character video id.
+        // The curve came from the YouTube watch-next payload; with that service
+        // gone there is nothing left to fetch it from. A curve already stored
+        // stays readable until it goes stale.
         val id = song.videoId
         if (song.localUri != null || !isYouTubeId(id)) return null
-        val now = System.currentTimeMillis()
-        stored[id]?.let { kept ->
-            val heat = kept.heatmap()
-            val fresh = now - kept.fetchedAt < if (heat != null) MONTH_MS else WEEK_MS
-            if (fresh) return heat
-        }
-        val answer = withTimeoutOrNull(HEATMAP_TIMEOUT_MS) {
-            try {
-                Innertube.webNext(id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.d(TAG, "no heatmap answer for $id: ${e.message}")
-                null
-            }
-        } ?: return stored[id]?.heatmap() // Stale beats nothing when the network won't answer.
-        val heat = BestPart.parseHeatmap(answer)
-        stored[id] = StoredHeat(heat?.segmentMs ?: 0L, heat?.intensity.orEmpty(), now)
-        save()
-        return heat
+        val kept = stored[id] ?: return null
+        val heat = kept.heatmap()
+        val fresh = System.currentTimeMillis() - kept.fetchedAt < if (heat != null) MONTH_MS else WEEK_MS
+        return if (fresh) heat else null
     }
 
     // ── The words ───────────────────────────────────────────────────────────
