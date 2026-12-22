@@ -1680,4 +1680,7 @@
     <string name="device_current">Bu cihaz</string>
     <string name="remove_device_title">Cihaz kaldırılsın mı?</string>
     <string name="remove_device_body">%1$s, %2$s hesabının cihaz yuvalarından kaldırılsın mı?</string>
+    <string name="sort_artist_ascending">Artist A–Z</string>
+    <string name="sort_artist_descending">Artist Z–A</string>
+    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
 </resources>

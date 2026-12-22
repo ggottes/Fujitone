@@ -79,6 +79,11 @@ data class BrowseTarget(
      * questions about the download record, not about what this menu is.
      */
     val downloadId: String? = null,
+    /**
+     * The Apple library id of a card held on the Library tab, so its menu can
+     * pin and unpin it against the account's library.
+     */
+    val libraryId: String = "",
 )
 
 /**

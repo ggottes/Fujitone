@@ -1733,4 +1733,7 @@
     <string name="device_current">המכשיר הזה</string>
     <string name="remove_device_title">להסיר מכשיר?</string>
     <string name="remove_device_body">להסיר את %1$s ממשבצות המכשירים של %2$s?</string>
+    <string name="sort_artist_ascending">Artist A–Z</string>
+    <string name="sort_artist_descending">Artist Z–A</string>
+    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
 </resources>

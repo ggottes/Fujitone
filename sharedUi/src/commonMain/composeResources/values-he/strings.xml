@@ -224,4 +224,18 @@
     <string name="mixes_none">אין עדיין מיקסים. המשך להאזין ו-Apple Music יכין כמה עבורך.</string>
     <string name="home_chip_empty">אין כאן כלום כרגע.</string>
 <string name="nothing_to_explore">אין מה לחקור כרגע</string>
+    <string name="library_all">All</string>
+    <string name="library_songs">Songs</string>
+    <string name="library_downloads">Downloads</string>
+    <string name="library_recently_added">Recently Added</string>
+    <string name="library_sort">Sort</string>
+    <string name="sort_title_ascending">Title A–Z</string>
+    <string name="sort_title_descending">Title Z–A</string>
+    <string name="sort_artist_ascending">Artist A–Z</string>
+    <string name="sort_artist_descending">Artist Z–A</string>
+    <string name="library_grid_view">Grid view</string>
+    <string name="library_list_view">List view</string>
+    <string name="favorites_only">Favorites Only</string>
+    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
+    <string name="library_load_failed">Couldn\'t load your library.</string>
 </resources>

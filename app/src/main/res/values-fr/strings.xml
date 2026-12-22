@@ -1729,4 +1729,7 @@
     <string name="device_current">Cet appareil</string>
     <string name="remove_device_title">Supprimer l\'appareil ?</string>
     <string name="remove_device_body">Supprimer %1$s des places d\'appareils de %2$s ?</string>
+    <string name="sort_artist_ascending">Artist A–Z</string>
+    <string name="sort_artist_descending">Artist Z–A</string>
+    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
 </resources>

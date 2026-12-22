@@ -318,4 +318,18 @@
     <string name="karaoke_device_too_slow">کارائوکه به یک گوشی پرقدرت نیاز دارد. این گوشی برای اجرای روان آن به اندازهٔ کافی سریع نیست.</string>
     <string name="speed_dial">شمارهٔ سریع</string>
 <string name="nothing_to_explore">در حال حاضر چیزی برای کاوش نیست</string>
+    <string name="library_all">All</string>
+    <string name="library_songs">Songs</string>
+    <string name="library_downloads">Downloads</string>
+    <string name="library_recently_added">Recently Added</string>
+    <string name="library_sort">Sort</string>
+    <string name="sort_title_ascending">Title A–Z</string>
+    <string name="sort_title_descending">Title Z–A</string>
+    <string name="sort_artist_ascending">Artist A–Z</string>
+    <string name="sort_artist_descending">Artist Z–A</string>
+    <string name="library_grid_view">Grid view</string>
+    <string name="library_list_view">List view</string>
+    <string name="favorites_only">Favorites Only</string>
+    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
+    <string name="library_load_failed">Couldn\'t load your library.</string>
 </resources>

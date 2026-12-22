@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import app.fujitone.data.canvas.CanvasArtwork
 import app.fujitone.data.settings.LibrarySort
+import app.fujitone.data.settings.LibraryViewType
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -22,6 +23,18 @@ interface AppUiHost {
 
     /** How a Library "Show all" grid is ordered. */
     val librarySort: StateFlow<LibrarySort>
+
+    /** Whether the Library draws its lists as square-card grids or compact rows. */
+    val libraryViewType: StateFlow<LibraryViewType>
+
+    /** Persists the Library's sort order. */
+    fun setLibrarySort(sort: LibrarySort) {}
+
+    /** Persists the Library's grid/list choice. */
+    fun setLibraryViewType(view: LibraryViewType) {}
+
+    /** A short message for an action that could not be completed (a rolled-back write). */
+    fun showMessage(message: String) {}
 
     /** Video ids of the tracks already downloaded, for the mark on their rows. */
     @Composable

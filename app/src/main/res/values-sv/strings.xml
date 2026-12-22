@@ -1585,4 +1585,7 @@
     <string name="device_current">Den här enheten</string>
     <string name="remove_device_title">Ta bort enhet?</string>
     <string name="remove_device_body">Ta bort %1$s från enhetsplatserna på %2$s?</string>
+    <string name="sort_artist_ascending">Artist A–Z</string>
+    <string name="sort_artist_descending">Artist Z–A</string>
+    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
 </resources>

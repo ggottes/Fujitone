@@ -1569,4 +1569,7 @@
     <string name="device_current">이 기기</string>
     <string name="remove_device_title">기기를 제거할까요?</string>
     <string name="remove_device_body">%2$s의 기기 슬롯에서 %1$s을(를) 제거할까요?</string>
+    <string name="sort_artist_ascending">Artist A–Z</string>
+    <string name="sort_artist_descending">Artist Z–A</string>
+    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
 </resources>

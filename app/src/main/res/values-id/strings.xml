@@ -1694,4 +1694,7 @@
     <string name="device_current">Perangkat ini</string>
     <string name="remove_device_title">Hapus perangkat?</string>
     <string name="remove_device_body">Hapus %1$s dari slot perangkat di %2$s?</string>
+    <string name="sort_artist_ascending">Artist A–Z</string>
+    <string name="sort_artist_descending">Artist Z–A</string>
+    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
 </resources>

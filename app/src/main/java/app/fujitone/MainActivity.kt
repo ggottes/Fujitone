@@ -2087,6 +2087,7 @@ private fun BitChordApp(
                     thumbnailUrl = item.thumbnailUrl,
                     type = type ?: BrowseType.OTHER,
                     downloadId = downloadIdFor(id),
+                    libraryId = item.libraryId,
                 ),
             )
         }
@@ -2107,6 +2108,7 @@ private fun BitChordApp(
                 artist = artistFromSubtitle(item.subtitle),
                 thumbnailUrl = item.thumbnailUrl,
                 isVideo = item.isVideo,
+                setVideoId = item.libraryId.takeIf { it.isNotBlank() },
             )
         }
     }
@@ -3806,14 +3808,23 @@ private fun BitChordApp(
                                     signedIn = signedIn,
                                     state = libraryState,
                                     listState = libraryListState,
+                                    pins = viewModel.libraryPins.collectAsStateWithLifecycle().value,
+                                    onSetPin = { item, pinned -> viewModel.setLibraryPin(item, pinned) },
                                     onShelfItemClick = onLibraryItemClick,
+                                    onSongClick = { item ->
+                                        openShelfItem(
+                                            item,
+                                            context.getString(R.string.library),
+                                            PlaybackSourceType.BROWSE,
+                                            null,
+                                        )
+                                    },
                                     // Every shelf here has a menu behind it now — the account's
                                     // own playlists get rename and delete on top of what a saved
                                     // album or a Liked Music card gets. Holding an artist still
                                     // does nothing; see [onBrowseLongPress].
-                                    onShelfItemLongPress = onBrowseLongPress,
+                                    onShelfItemLongPress = onShelfLongPress,
                                     onNewPlaylist = { creatingPlaylist = true },
-                                    onImportSpotifyPlaylist = {},
                                     onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
                                     replay = {
                                         LibraryReplayEntry(
@@ -4600,6 +4611,9 @@ private fun BitChordApp(
             // Re-asked when the cache changes, which is what drops the row
             // once the track has gone.
             val automixOn by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
+            val libraryPins by viewModel.libraryPins.collectAsStateWithLifecycle()
+            val appleLibrarySongId = song.setVideoId?.takeIf { signedIn && it.startsWith("i.") }
+            val appleSongPinned = appleLibrarySongId != null && libraryPins.any { it.libraryId == appleLibrarySongId }
             val cacheVersion by AudioCache.contentsChanged.collectAsStateWithLifecycle()
             val inCache by produceState(false, song.videoId, cacheVersion) {
                 value = song.localUri == null &&
@@ -4678,6 +4692,13 @@ private fun BitChordApp(
                     }
                 } else {
                     null
+                },
+                isPinned = appleSongPinned,
+                onTogglePin = appleLibrarySongId?.let { id ->
+                    {
+                        viewModel.setLibraryPinById(id, !appleSongPinned)
+                        songActions = null
+                    }
                 },
                 onRemoveFromHistory = song.feedbackToken?.takeIf { menuFromHistory }?.let { token ->
                     {
@@ -5332,6 +5353,9 @@ private fun BitChordApp(
             val downloadable = remote ||
                 target.browseId?.startsWith("local:playlist:sp_local_") == true
             val pinnedPlaylists by AppSettings.pinnedPlaylists.collectAsStateWithLifecycle()
+            val libraryPins by viewModel.libraryPins.collectAsStateWithLifecycle()
+            val applePinId = target.libraryId.takeIf { signedIn && it.isNotBlank() }
+            val applePinned = applePinId != null && libraryPins.any { it.libraryId == applePinId }
             // Device playlists and directories have nowhere on the Library
             // page to be pinned to that would still mean anything off-device.
             val pinnableId = target.browseId?.takeIf {
@@ -5442,8 +5466,25 @@ private fun BitChordApp(
                             browseActions = null
                         }
                     },
-                isPinned = pinnableId != null && pinnableId in pinnedPlaylists,
-                onTogglePin = pinnableId?.let { id ->
+                isPinned = if (applePinId != null) applePinned else (pinnableId != null && pinnableId in pinnedPlaylists),
+                onTogglePin = if (applePinId != null) {
+                    {
+                        viewModel.setLibraryPinById(
+                            applePinId,
+                            !applePinned,
+                            ShelfItem(
+                                title = target.title,
+                                subtitle = target.subtitle,
+                                thumbnailUrl = target.thumbnailUrl,
+                                videoId = null,
+                                browseId = target.browseId,
+                                libraryId = applePinId,
+                                pinned = applePinned,
+                            ),
+                        )
+                        browseActions = null
+                    }
+                } else pinnableId?.let { id ->
                     {
                         val nowPinned = AppSettings.togglePinnedPlaylist(id)
                         if (!nowPinned && id !in pinnedPlaylists) {
@@ -5850,6 +5891,8 @@ private fun LibrarySort.localizedLabel(): String = when (this) {
     LibrarySort.DEFAULT -> stringResource(R.string.sort_default)
     LibrarySort.TITLE_ASC -> stringResource(R.string.sort_title_ascending)
     LibrarySort.TITLE_DESC -> stringResource(R.string.sort_title_descending)
+    LibrarySort.ARTIST_ASC -> stringResource(R.string.sort_artist_ascending)
+    LibrarySort.ARTIST_DESC -> stringResource(R.string.sort_artist_descending)
 }
 
 /**

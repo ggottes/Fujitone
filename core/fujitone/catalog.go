@@ -21,6 +21,11 @@ type pageJSON struct {
 	Sections    []sectionJSON `json:"sections"`
 	Next        string        `json:"next,omitempty"`
 	Total       int           `json:"total,omitempty"`
+	// InLibrary marks an album or playlist page whose item is already saved in
+	// the signed-in account's library (and LibraryID its library id, when the
+	// page itself is a library page such as l.* / p.*).
+	InLibrary bool   `json:"inLibrary,omitempty"`
+	LibraryID string `json:"libraryId,omitempty"`
 }
 
 type sectionJSON struct {
@@ -71,6 +76,7 @@ type itemJSON struct {
 	Uploaded    bool     `json:"uploaded,omitempty"`
 	InLibrary   bool     `json:"inLibrary,omitempty"`
 	InFavorites bool     `json:"inFavorites,omitempty"`
+	Pinned      bool     `json:"pinned,omitempty"`
 	Traits      []string `json:"audioTraits,omitempty"`
 	URL         string   `json:"url,omitempty"`
 	// For "link" items Apple may point at an internal store target.

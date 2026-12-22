@@ -16,7 +16,8 @@ import (
 // callers keep this off the main thread.
 //
 // Known methods: "home", "search", "searchSuggestions", "recent", "account",
-// "streamUrl", "page", "pageMore", "grouping", "radio", "library", "rate",
+// "streamUrl", "page", "pageMore", "grouping", "radio", "library",
+// "libraryPins", "libraryPin", "librarySave", "playlist", "rate",
 // "deviceSlots", "removeDeviceSlot".
 func (c *Core) Call(method, argsJSON string) *Result {
 	method = strings.TrimSpace(method)
@@ -102,14 +103,47 @@ func (c *Core) Call(method, argsJSON string) *Result {
 		}
 		return c.radioSongs(a.AccountID, a.SeedID)
 	case "library":
+		var a libraryRequest
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.libraryPage(a)
+	case "libraryPins":
 		var a struct {
 			AccountID string `json:"accountId"`
-			Kind      string `json:"kind"`
 		}
 		if err := decodeArgs(raw, &a); err != nil {
 			return fail(err)
 		}
-		return c.libraryPage(a.AccountID, a.Kind)
+		return c.libraryPins(a.AccountID)
+	case "libraryPin":
+		var a struct {
+			AccountID string `json:"accountId"`
+			ID        string `json:"id"`
+			On        bool   `json:"on"`
+			After     string `json:"after"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.libraryPin(a.AccountID, a.ID, a.On, a.After)
+	case "librarySave":
+		var a struct {
+			AccountID string `json:"accountId"`
+			Kind      string `json:"kind"`
+			ID        string `json:"id"`
+			On        bool   `json:"on"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.librarySave(a.AccountID, a.Kind, a.ID, a.On)
+	case "playlist":
+		var a libraryPlaylistRequest
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.playlistOp(a)
 	case "rate":
 		var a struct {
 			AccountID string `json:"accountId"`

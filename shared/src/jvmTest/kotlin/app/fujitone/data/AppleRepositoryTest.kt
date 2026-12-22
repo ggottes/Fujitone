@@ -253,19 +253,18 @@ class AppleRepositoryTest {
 
     @Test
     fun libraryMapsLikedSongsShelvesAndLikedCard(): Unit = runBlocking {
-        CoreBridgeRegistry.install(
-            FakeBridge(
-                replies = mapOf(
-                    "library" to """
-                        {"liked":[{"id":"s1","title":"One","artist":"A","artwork":"https://is1-ssl.mzstatic.com/image/thumb/1/source/{w}x{h}bb.jpg"}],
-                         "songs":[{"id":"s2","title":"Two","artist":"B"}],
-                         "sections":[{"kind":"square","title":"Albums","items":[
-                           {"kind":"album","id":"l.1","catalogId":"111","title":"An Album","subtitle":"Artist"}
-                         ]}]}
-                    """.trimIndent(),
-                ),
+        val bridge = FakeBridge(
+            replies = mapOf(
+                "library" to """
+                    {"liked":[{"id":"s1","title":"One","artist":"A","artwork":"https://is1-ssl.mzstatic.com/image/thumb/1/source/{w}x{h}bb.jpg"}],
+                     "songs":[{"id":"s2","title":"Two","artist":"B"}],
+                     "sections":[{"kind":"square","title":"Albums","items":[
+                       {"kind":"album","id":"l.1","catalogId":"111","title":"An Album","subtitle":"Artist"}
+                     ]}]}
+                """.trimIndent(),
             ),
         )
+        CoreBridgeRegistry.install(bridge)
         val page = AppleRepository.library().getOrThrow()
         assertEquals(listOf("One"), page.likedSongs.map { it.title })
         assertEquals(listOf("Two"), page.librarySongs.map { it.title })
@@ -274,7 +273,90 @@ class AppleRepositoryTest {
         assertEquals("am:album:111", page.shelves[1].items.single().browseId)
 
         val liked = AppleRepository.browseSongs(AppleRepository.LIKED_MUSIC).getOrThrow()
-        assertEquals(listOf("One"), liked.songs.map { it.title })
+        // Liked Music is the library's favorites listing (kind=songs, favorites=true).
+        assertEquals(listOf("Two"), liked.songs.map { it.title })
+        val lastCall = bridge.calls.last()
+        assertEquals("library", lastCall.first)
+        assertTrue(lastCall.second.contains("\"favorites\":true"))
+    }
+
+    @Test
+    fun libraryKindPagesSortsAndContinues(): Unit = runBlocking {
+        val bridge = FakeBridge(
+            replies = mapOf(
+                "library" to """
+                    {"kind":"albums","items":[
+                       {"kind":"album","id":"111","catalogId":"111","libraryId":"l.1","title":"An Album","subtitle":"Artist","pinned":true}
+                     ],"total":3,"hasMore":true,"next":"2"}
+                """.trimIndent(),
+                "libraryPins" to """
+                    {"pins":[{"kind":"playlist","id":"p.9","libraryId":"p.9","title":"Pinned","pinned":true}]}
+                """.trimIndent(),
+            ),
+        )
+        CoreBridgeRegistry.install(bridge)
+        val page = AppleRepository.libraryKind("albums", sort = "title", limit = 2).getOrThrow()
+        assertEquals(listOf("An Album"), page.items.map { it.title })
+        assertEquals("l.1", page.items.single().libraryId)
+        assertTrue(page.items.single().pinned)
+        assertTrue(page.continuation != null)
+        val args = bridge.calls.last().second
+        assertTrue(args.contains("\"kind\":\"albums\""))
+        assertTrue(args.contains("\"sort\":\"title\""))
+        assertTrue(args.contains("\"limit\":2"))
+
+        val more = AppleRepository.libraryKindMore(page.continuation!!).getOrThrow()
+        assertEquals(listOf("An Album"), more.items.map { it.title })
+        assertTrue(bridge.calls.last().second.contains("\"offset\":2"))
+
+        val pins = AppleRepository.libraryPins().getOrThrow()
+        assertEquals(listOf("p.9"), pins.map { it.libraryId })
+        assertEquals("am:playlist:p.9", pins.single().browseId)
+    }
+
+    @Test
+    fun libraryMutationsCallBridgeWithExpectedArgs(): Unit = runBlocking {
+        val bridge = FakeBridge(
+            replies = mapOf(
+                "libraryPin" to "{}",
+                "librarySave" to """{"id":"l.55"}""",
+                "playlist" to """{"id":"p.77"}""",
+                "library" to """{"items":[],"songs":[],"next":"","hasMore":false}""",
+            ),
+        )
+        CoreBridgeRegistry.install(bridge)
+        assertTrue(AppleRepository.setPin("l.1", true, after = "l.2").isSuccess)
+        assertTrue(bridge.calls.last().second.contains("\"id\":\"l.1\""))
+        assertTrue(bridge.calls.last().second.contains("\"after\":\"l.2\""))
+        assertEquals("l.55", AppleRepository.setLibrarySaved("album", "111", true).getOrThrow())
+        assertTrue(bridge.calls.last().second.contains("\"kind\":\"album\""))
+        val created = AppleRepository.createPlaylist("Road Trip", app.fujitone.data.model.PlaylistPrivacy.PRIVATE, listOf("s1", "s2")).getOrThrow()
+        assertEquals("p.77", created)
+        // create then addTracks
+        assertTrue(bridge.calls.any { it.second.contains("\"op\":\"addTracks\"") && it.second.contains("\"trackIds\":[\"s1\",\"s2\"]") })
+        assertTrue(AppleRepository.renamePlaylist("p.77", "New Name").isSuccess)
+        assertTrue(bridge.calls.last().second.contains("\"op\":\"rename\""))
+        assertTrue(AppleRepository.removeFromPlaylist("p.77", listOf("x" to "s9")).isSuccess)
+        assertTrue(bridge.calls.last().second.contains("\"op\":\"removeTracks\""))
+        assertTrue(AppleRepository.deletePlaylist("p.77").isSuccess)
+        assertTrue(bridge.calls.last().second.contains("\"op\":\"delete\""))
+    }
+
+    @Test
+    fun detailPageCarriesLibraryStateForAlbums(): Unit = runBlocking {
+        CoreBridgeRegistry.install(
+            FakeBridge(
+                replies = mapOf(
+                    "page" to """
+                        {"kind":"album","title":"Abbey Road","inLibrary":true,"libraryId":"l.42",
+                         "sections":[{"kind":"tracks","items":[]}]}
+                    """.trimIndent(),
+                ),
+            ),
+        )
+        val page = AppleRepository.detailPage("am:album:42").getOrThrow()
+        assertEquals("l.42", page.library?.playlistId)
+        assertEquals(true, page.library?.saved)
     }
 
     @Test

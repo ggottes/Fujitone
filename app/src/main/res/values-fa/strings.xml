@@ -1492,4 +1492,7 @@
     <string name="device_current">این دستگاه</string>
     <string name="remove_device_title">دستگاه حذف شود؟</string>
     <string name="remove_device_body">%1$s از جایگاه‌های دستگاه %2$s حذف شود؟</string>
+    <string name="sort_artist_ascending">Artist A–Z</string>
+    <string name="sort_artist_descending">Artist Z–A</string>
+    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
 </resources>

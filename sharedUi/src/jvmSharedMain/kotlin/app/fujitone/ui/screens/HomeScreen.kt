@@ -592,6 +592,7 @@ internal fun localizeShelfTitle(title: String): String {
             stringResource(Res.string.shelf_recents)
         // Apple's own heading, as iOS 27 spells it.
         trimmed.equals("Recently played", ignoreCase = true) -> "Recently Played"
+        trimmed.equals("Recently Added", ignoreCase = true) -> stringResource(Res.string.library_recently_added)
         trimmed.equals("Playlists", ignoreCase = true) ||
             trimmed.equals("Danh sách phát", ignoreCase = true) ||
             trimmed.equals("再生リスト", ignoreCase = true) ->

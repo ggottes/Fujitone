@@ -72,6 +72,7 @@ import app.fujitone.playback.AudioCache
 import app.fujitone.playback.BoundedContextRequests
 import app.fujitone.playback.contextEntryKey
 import app.fujitone.ui.screens.CACHE_FOLDER_BROWSE_ID
+import app.fujitone.ui.screens.applyPin
 import app.fujitone.data.LocalGroup
 import app.fujitone.data.LocalGroups
 import app.fujitone.data.OfflinePlaylists
@@ -554,6 +555,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _library = MutableStateFlow<UiState<LibraryPage>>(UiState.Loading)
     val library: StateFlow<UiState<LibraryPage>> = _library.asStateFlow()
+
+    /**
+     * The account's pinned library items, in pin order. Held apart from
+     * [_library] so a pin write can be reflected (and rolled back) at once
+     * without refetching the whole tab.
+     */
+    private val _libraryPins = MutableStateFlow<List<ShelfItem>>(emptyList())
+    val libraryPins: StateFlow<List<ShelfItem>> = _libraryPins.asStateFlow()
+
+    /**
+     * Pins or unpins one library item, optimistically.
+     *
+     * The list changes on the spot and Apple is told behind it; a refusal
+     * puts the previous list back and says so, the same rule [setLike] and
+     * [toggleLibrary] follow.
+     */
+    fun setLibraryPin(item: ShelfItem, pinned: Boolean) {
+        val id = item.libraryId.ifBlank { item.browseId.orEmpty() }
+        if (id.isBlank()) return
+        setLibraryPinById(id, pinned, item)
+    }
+
+    fun setLibraryPinById(libraryId: String, pinned: Boolean, item: ShelfItem? = null) {
+        if (!requireSignIn() || libraryId.isBlank()) return
+        val before = _libraryPins.value
+        val seed = item ?: before.firstOrNull { it.libraryId == libraryId }
+            ?: ShelfItem(title = "", subtitle = "", thumbnailUrl = null, videoId = null, browseId = null, libraryId = libraryId)
+        _libraryPins.value = applyPin(before, seed, pinned)
+        viewModelScope.launch {
+            val result = AppleRepository.setPin(libraryId, pinned)
+            if (result.isSuccess) {
+                libraryStale = true
+            } else {
+                _libraryPins.value = before
+                val message = result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                    ?: text(R.string.library_pin_failed)
+                AppUi.host.showMessage(message)
+            }
+        }
+    }
 
     /** In-memory cache is partitioned by account and profile; it is never shared. */
     private data class ListenerSnapshot(
@@ -1937,6 +1978,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // this ViewModel's scope, so it is cancelled with the screen and
                 // a liked track past the first page still reads as liked.
                 page.likedContinuation?.let { token -> syncLikedMusic(identity, token) }
+                if (identity == listenerKey()) _libraryPins.value = page.pins
                 if (page.isEmpty) UiState.Error(text(R.string.library_empty))
                 else UiState.Success(page.copy(likedContinuation = null))
             },

@@ -1700,4 +1700,7 @@
     <string name="device_current">Este dispositivo</string>
     <string name="remove_device_title">¿Quitar dispositivo?</string>
     <string name="remove_device_body">¿Quitar %1$s de las plazas de dispositivo de %2$s?</string>
+    <string name="sort_artist_ascending">Artist A–Z</string>
+    <string name="sort_artist_descending">Artist Z–A</string>
+    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
 </resources>

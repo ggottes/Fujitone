@@ -1723,4 +1723,7 @@
     <string name="device_current">यह डिवाइस</string>
     <string name="remove_device_title">डिवाइस हटाएं?</string>
     <string name="remove_device_body">%2$s के डिवाइस स्लॉट से %1$s हटाएं?</string>
+    <string name="sort_artist_ascending">Artist A–Z</string>
+    <string name="sort_artist_descending">Artist Z–A</string>
+    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
 </resources>

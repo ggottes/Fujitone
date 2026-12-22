@@ -44,56 +44,6 @@ func songsSection(songs []amsdk.Song) sectionJSON {
 	return sectionJSON{Kind: "tracks", Items: items}
 }
 
-func libraryItem(it library.Item) itemJSON {
-	kind := it.Type
-	if kind == "" {
-		switch {
-		case strings.HasPrefix(it.ID, "pl.") || strings.HasPrefix(it.ID, "p."):
-			kind = "playlist"
-		case strings.HasPrefix(it.ID, "l."):
-			kind = "album"
-		case strings.HasPrefix(it.ID, "r."):
-			kind = "artist"
-		default:
-			kind = "album"
-		}
-	}
-	// Apple's library "albums" type also covers playlists/artists; the id
-	// prefix is the reliable discriminator.
-	switch {
-	case strings.HasPrefix(it.ID, "pl.") || strings.HasPrefix(it.ID, "p."):
-		kind = "playlist"
-	case strings.HasPrefix(it.ID, "r."):
-		kind = "artist"
-	case strings.HasPrefix(it.ID, "l."):
-		kind = "album"
-	}
-	subtitle := it.ArtistName
-	if kind == "playlist" {
-		subtitle = it.Description
-		if subtitle == "" {
-			subtitle = it.ArtistName
-		}
-	}
-	art := it.ArtworkURL
-	return itemJSON{
-		Kind:       kind,
-		ID:         it.ID,
-		CatalogID:  it.CatalogID,
-		LibraryID:  it.ID,
-		Title:      it.Name,
-		Subtitle:   subtitle,
-		Artist:     it.ArtistName,
-		Album:      it.AlbumName,
-		Artwork:    art,
-		WideArt:    art,
-		DurationMs: it.DurationMS,
-		Track:      it.TrackNumber,
-		Disc:       it.DiscNumber,
-		Uploaded:   it.Uploaded,
-	}
-}
-
 // pageRequest is the argument set of the catalogue "page" and "pageMore"
 // endpoints: one page kind and id, the See All target's extra parts (view,
 // resource type, chart path, genre), the continuation cursor of the next
@@ -227,6 +177,11 @@ func (c *Core) fetchPage(accountID string, bc pageBrowser, sf, tok string, req p
 		album.Subtitle = sub
 		return ok(kindPage(pageFromRich(album, p.Description, p.Tracks, p.Sections), kind))
 	case "artist":
+		// A library-only artist (r.*) has no storefront page; its albums come
+		// from the library artist endpoint instead.
+		if strings.HasPrefix(id, "r.") {
+			return c.libraryArtistPage(accountID, id)
+		}
 		p, err := bc.RichArtist(ctx, sf, id, opts)
 		if err != nil {
 			return fail(err)
@@ -414,6 +369,8 @@ func pageFromRich(header browse.Item, description string, tracks []browse.Item, 
 		ImageURL:    header.ImageURL,
 		WideURL:     header.WideURL,
 		Color:       header.Colors.BgColor,
+		InLibrary:   header.InLibrary,
+		LibraryID:   header.LibraryID,
 	}
 	items := make([]itemJSON, 0, len(tracks))
 	for _, it := range tracks {
@@ -443,7 +400,7 @@ func (c *Core) libraryPlaylistPage(accountID, id string) *Result {
 		return fail(err)
 	}
 	c.noteSongsHints(accountID, songs)
-	page := pageJSON{Kind: "playlist", Sections: []sectionJSON{songsSection(songs)}}
+	page := pageJSON{Kind: "playlist", Sections: []sectionJSON{songsSection(songs)}, InLibrary: true, LibraryID: id}
 	if pg, perr := data.Library().Items(ctx, library.KindPlaylists, library.ItemsOptions{Limit: 100}); perr == nil {
 		for _, it := range pg.Items {
 			if it.ID == id {
@@ -451,6 +408,7 @@ func (c *Core) libraryPlaylistPage(accountID, id string) *Result {
 				page.Subtitle = it.ArtistName
 				page.ImageURL = it.ArtworkURL
 				page.WideURL = it.ArtworkURL
+				page.LibraryID = it.ID
 				break
 			}
 		}
@@ -530,93 +488,4 @@ func (c *Core) rate(accountID, trackID string, on bool) *Result {
 		return fail(err)
 	}
 	return ok(nil)
-}
-
-type libraryJSON struct {
-	Liked    []songJSON    `json:"liked"`
-	Songs    []songJSON    `json:"songs"`
-	Sections []sectionJSON `json:"sections"`
-}
-
-// libraryPage returns the signed-in account's library: liked songs, songs,
-// and shelves for playlists, albums and artists.
-func (c *Core) libraryPage(accountID, kind string) *Result {
-	cl, err := c.client()
-	if err != nil {
-		return fail(err)
-	}
-	ctx := accountCtx(accountID)
-	data, err := cl.Data(ctx)
-	if err != nil {
-		return fail(err)
-	}
-	lib := data.Library()
-	kind = strings.ToLower(strings.TrimSpace(kind))
-	out := libraryJSON{Liked: []songJSON{}, Songs: []songJSON{}, Sections: []sectionJSON{}}
-	want := func(k string) bool { return kind == "" || kind == "all" || kind == k }
-
-	if want("songs") {
-		if page, err := lib.Items(ctx, library.KindSongs, library.ItemsOptions{FavoritesOnly: true, Limit: 50}); err == nil {
-			for _, it := range page.Items {
-				out.Liked = append(out.Liked, itemSong(it))
-			}
-		}
-		if songs, err := lib.Songs(ctx, library.ItemsOptions{Limit: 50}); err == nil {
-			c.noteSongsHints(accountID, songs)
-			for _, s := range songs {
-				out.Songs = append(out.Songs, toSong(s))
-			}
-		}
-	}
-	if want("playlists") {
-		if page, err := lib.Items(ctx, library.KindPlaylists, library.ItemsOptions{Limit: 50}); err == nil {
-			items := make([]itemJSON, 0, len(page.Items))
-			for _, it := range page.Items {
-				items = append(items, libraryItem(it))
-			}
-			if len(items) > 0 {
-				out.Sections = append(out.Sections, sectionJSON{Kind: "square", Title: "Playlists", Items: items})
-			}
-		}
-	}
-	if want("albums") {
-		if page, err := lib.Items(ctx, library.KindAlbums, library.ItemsOptions{Limit: 50}); err == nil {
-			items := make([]itemJSON, 0, len(page.Items))
-			for _, it := range page.Items {
-				items = append(items, libraryItem(it))
-			}
-			if len(items) > 0 {
-				out.Sections = append(out.Sections, sectionJSON{Kind: "square", Title: "Albums", Items: items})
-			}
-		}
-	}
-	if want("artists") {
-		if page, err := lib.Items(ctx, library.KindArtists, library.ItemsOptions{Limit: 50}); err == nil {
-			items := make([]itemJSON, 0, len(page.Items))
-			for _, it := range page.Items {
-				items = append(items, libraryItem(it))
-			}
-			if len(items) > 0 {
-				out.Sections = append(out.Sections, sectionJSON{Kind: "circle", Title: "Artists", Items: items})
-			}
-		}
-	}
-	return ok(out)
-}
-
-func itemSong(it library.Item) songJSON {
-	id := it.CatalogID
-	if id == "" {
-		id = it.ID
-	}
-	return songJSON{
-		ID:         id,
-		LibraryID:  it.ID,
-		Title:      it.Name,
-		Artist:     it.ArtistName,
-		Album:      it.AlbumName,
-		Artwork:    it.ArtworkURL,
-		DurationMs: it.DurationMS,
-		Uploaded:   it.Uploaded,
-	}
 }

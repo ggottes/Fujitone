@@ -36,6 +36,7 @@ const (
 	CodeNoAccount       = "no_account"
 	CodeSessionExpired  = "session_expired"
 	CodeDeviceLimit     = "device_limit"
+	CodePinLimit        = "pin_limit"
 	CodeNoSubscription  = "no_subscription"
 	CodeUnavailable     = "unavailable" // storefront/region has no such item
 	CodeSongID          = "song_id"

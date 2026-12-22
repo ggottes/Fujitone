@@ -193,6 +193,10 @@ fun SongActionsMenu(
     resolvingLinks: Boolean = false,
     /** Queue rows already belong to the queue, so hide its insertion actions. */
     fromQueue: Boolean = false,
+    /** True while this track is pinned to the top of the Library. */
+    isPinned: Boolean = false,
+    /** Pins/unpins this track in the Apple Music library; null hides the row. */
+    onTogglePin: (() -> Unit)? = null,
 ) {
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
     var pickingSleepTimer by remember { mutableStateOf(false) }
@@ -243,6 +247,15 @@ fun SongActionsMenu(
                     IosMenuQuickAction(icon = SfIcons.Share, label = stringResource(R.string.share), onClick = it)
                 }
             }
+        }
+
+        onTogglePin?.let {
+            if (startsGroup()) IosMenuSeparator()
+            ActionRow(
+                icon = SfIcons.Pin,
+                label = stringResource(if (isPinned) R.string.unpin else R.string.pin),
+                onClick = it,
+            )
         }
 
         // Remove from history — only shown when opened from the History screen

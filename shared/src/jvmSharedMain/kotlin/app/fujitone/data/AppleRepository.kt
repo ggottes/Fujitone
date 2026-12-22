@@ -291,35 +291,201 @@ object AppleRepository {
 
     suspend fun accountChannels(): Result<List<AccountChannel>> = Result.success(emptyList())
 
-    /** The signed-in account's Apple Music library: liked songs, songs and shelves. */
-    suspend fun library(): Result<LibraryPage> = callResult("library", "{}") { raw ->
-        val dto = AppleJson.decodeFromString(AppleLibraryDto.serializer(), raw)
-        val liked = dto.liked.mapNotNull { it.toSong() }
-        val songs = dto.songs.mapNotNull { it.toSong() }
-        val shelves = ArrayList<HomeShelf>()
-        if (liked.isNotEmpty()) {
-            shelves += HomeShelf(
-                title = LIKED_SHELF,
-                items = listOf(
-                    ShelfItem(
-                        title = LIKED_TITLE,
-                        subtitle = "",
-                        thumbnailUrl = liked.firstNotNullOfOrNull { it.thumbnailUrl },
-                        videoId = null,
-                        browseId = LIKED_MUSIC,
+    /** The signed-in account's Apple Music library: liked songs, songs, shelves and pins. */
+    suspend fun library(): Result<LibraryPage> {
+        val args = AppleLibraryArgs(kind = "all")
+        return callResult("library", encodeArgs(AppleLibraryArgs.serializer(), args)) { raw ->
+            val dto = AppleJson.decodeFromString(AppleLibraryDto.serializer(), raw)
+            val liked = dto.liked.mapNotNull { it.toSong() }
+            val songs = dto.songs.mapNotNull { it.toSong() }
+            val shelves = ArrayList<HomeShelf>()
+            if (liked.isNotEmpty()) {
+                shelves += HomeShelf(
+                    title = LIKED_SHELF,
+                    items = listOf(
+                        ShelfItem(
+                            title = LIKED_TITLE,
+                            subtitle = "",
+                            thumbnailUrl = liked.firstNotNullOfOrNull { it.thumbnailUrl },
+                            videoId = null,
+                            browseId = LIKED_MUSIC,
+                        ),
                     ),
-                ),
-                layout = ShelfLayout.CARDS,
+                    layout = ShelfLayout.CARDS,
+                )
+            }
+            shelves += dto.sections.mapNotNull { it.toHomeShelf() }
+            LibraryPage(
+                likedSongs = liked,
+                librarySongs = songs,
+                shelves = shelves,
+                likedContinuation = if (liked.size >= LIBRARY_PAGE_SIZE) likedToken(liked.size) else null,
+                pins = dto.pins.mapNotNull { it.toShelfItem() },
             )
         }
-        shelves += dto.sections.mapNotNull { it.toHomeShelf() }
-        LibraryPage(likedSongs = liked, librarySongs = songs, shelves = shelves)
     }
 
+    /** One page of a library listing (kind-filtered, sorted and paged by the Go core). */
+    data class LibraryKindPage(
+        val items: List<ShelfItem>,
+        val continuation: String? = null,
+        val total: Int = 0,
+        val title: String = "",
+        val subtitle: String = "",
+        val artwork: String? = null,
+    )
+
+    /**
+     * One page of the account's library: [kind] is all, playlists, albums,
+     * artists, songs, recently-added, pins, genres, compositions or artist
+     * (with [id] a library artist r.* — its albums). [sort] is the app's sort
+     * name or Apple's own key; [favorites] asks for albums/songs Apple marks as
+     * favorites; [term] filters by title/artist/album.
+     */
+    suspend fun libraryKind(
+        kind: String,
+        id: String = "",
+        sort: String = "",
+        term: String = "",
+        favorites: Boolean = false,
+        offset: Int = 0,
+        limit: Int = 0,
+    ): Result<LibraryKindPage> {
+        val tokenKind = kind.lowercase()
+        val effective = if (tokenKind == LIKED_KIND_TOKEN) "songs" else tokenKind
+        val fav = favorites || tokenKind == LIKED_KIND_TOKEN
+        return fetchLibraryPage(
+            AppleLibraryArgs(kind = effective, id = id, sort = sort, favorites = fav, term = term, offset = offset, limit = limit),
+            tokenKind = tokenKind,
+            tokenFavorites = fav,
+        )
+    }
+
+    /** The next page of a [LibraryKindPage], from its continuation token. */
+    suspend fun libraryKindMore(token: String): Result<LibraryKindPage> {
+        val cont = decodeLibraryContinuation(token)
+            ?: return Result.success(LibraryKindPage(emptyList()))
+        val effective = if (cont.kind == LIKED_KIND_TOKEN) "songs" else cont.kind
+        val fav = cont.favorites || cont.kind == LIKED_KIND_TOKEN
+        return fetchLibraryPage(
+            AppleLibraryArgs(
+                kind = effective,
+                sort = cont.sort,
+                favorites = fav,
+                term = cont.term,
+                offset = cont.offset,
+                limit = cont.limit,
+            ),
+            tokenKind = cont.kind,
+            tokenFavorites = fav,
+        )
+    }
+
+    private suspend fun fetchLibraryPage(
+        args: AppleLibraryArgs,
+        tokenKind: String,
+        tokenFavorites: Boolean,
+    ): Result<LibraryKindPage> =
+        callResult("library", encodeArgs(AppleLibraryArgs.serializer(), args)) { raw ->
+            val dto = AppleJson.decodeFromString(AppleLibraryDto.serializer(), raw)
+            val next = dto.next.toIntOrNull()
+            val continuation = if (dto.hasMore && next != null) {
+                encodeArgs(
+                    AppleLibraryContinuation.serializer(),
+                    AppleLibraryContinuation(
+                        kind = tokenKind,
+                        sort = args.sort,
+                        term = args.term,
+                        favorites = tokenFavorites,
+                        offset = next,
+                        limit = args.limit,
+                    ),
+                )
+            } else {
+                null
+            }
+            LibraryKindPage(
+                items = dto.items.mapNotNull { it.toShelfItem() },
+                continuation = continuation,
+                total = dto.total,
+                title = dto.title,
+                subtitle = dto.subtitle,
+                artwork = squareArtwork(dto.artwork),
+            )
+        }
+
+    private fun likedToken(offset: Int): String = encodeArgs(
+        AppleLibraryContinuation.serializer(),
+        AppleLibraryContinuation(kind = LIKED_KIND_TOKEN, offset = offset, limit = LIBRARY_PAGE_SIZE),
+    )
+
+    private fun decodeLibraryContinuation(token: String): AppleLibraryContinuation? =
+        runCatching { AppleJson.decodeFromString(AppleLibraryContinuation.serializer(), token) }.getOrNull()
+
+    /** The account's pinned library items, in pin order. */
+    suspend fun libraryPins(): Result<List<ShelfItem>> =
+        callResult("libraryPins", "{}") { raw ->
+            val dto = AppleJson.decodeFromString(AppleLibraryDto.serializer(), raw)
+            dto.pins.mapNotNull { it.toShelfItem() }
+        }
+
+    /** Pins (on) or unpins a library item; [after] places a new pin after that pinned id. */
+    suspend fun setPin(libraryId: String, on: Boolean, after: String = ""): Result<Unit> {
+        if (libraryId.isBlank()) return unsupported
+        val args = AppleLibraryPinArgs(id = libraryId, on = on, after = after)
+        return callResult("libraryPin", encodeArgs(AppleLibraryPinArgs.serializer(), args)) { Unit }
+    }
+
+    /** Saves (on) or removes an album or playlist from the account's library. */
+    suspend fun setLibrarySaved(kind: String, id: String, on: Boolean): Result<String> {
+        if (id.isBlank()) return unsupported
+        val args = AppleLibrarySaveArgs(kind = kind, id = id, on = on)
+        return callResult("librarySave", encodeArgs(AppleLibrarySaveArgs.serializer(), args)) { raw ->
+            AppleJson.decodeFromString(AppleLibrarySaveId.serializer(), raw).id
+        }
+    }
+
+    private suspend fun likedSongsPage(offset: Int = 0): Result<SongPage> {
+        val args = AppleLibraryArgs(kind = "songs", favorites = true, offset = offset, limit = LIBRARY_PAGE_SIZE)
+        return callResult("library", encodeArgs(AppleLibraryArgs.serializer(), args)) { raw ->
+            val dto = AppleJson.decodeFromString(AppleLibraryDto.serializer(), raw)
+            val songs = dto.songs.mapNotNull { it.toSong() }
+            val next = dto.next.toIntOrNull()
+            SongPage(
+                songs = songs,
+                continuation = if (dto.hasMore && next != null) likedToken(next) else null,
+                header = BrowseHeader(
+                    title = LIKED_TITLE,
+                    subtitle = "",
+                    thumbnailUrl = songs.firstNotNullOfOrNull { it.thumbnailUrl },
+                ),
+            )
+        }
+    }
+
+    /**
+     * Follows Liked Music's continuation chain to exhaustion, seeding every
+     * liked track into [LikeState] so its heart reads filled everywhere.
+     */
     suspend fun syncLikedMusic(
         firstToken: String?,
         loadNext: suspend (String) -> SongPage? = { moreSongs(it).getOrNull() },
-    ) = Unit
+    ) {
+        var token: String? = firstToken ?: return
+        var pages = 0
+        while (token != null && pages < MAX_PAGES) {
+            val page = loadNext(token) ?: break
+            likeIds(page.songs.map { it.videoId }.toSet())
+            token = page.continuation
+            pages++
+        }
+    }
+
+    private fun likeIds(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val liked = app.fujitone.data.model.LikeStatus.LIKE
+        ids.forEach { LikeState.set(it, liked) }
+    }
 
     /** Tracks Apple's continuous station seeded by [videoId], without the seed itself. */
     suspend fun radio(videoId: String, preferVideo: Boolean = false): Result<List<Song>> {
@@ -382,14 +548,15 @@ object AppleRepository {
      */
     suspend fun detailPage(browseId: String): Result<DetailPage> {
         if (browseId == LIKED_MUSIC) {
-            return library().map { page ->
+            return likedSongsPage().map { page ->
                 DetailPage(
                     browseId = browseId,
                     title = LIKED_TITLE,
                     subtitle = "",
-                    thumbnailUrl = page.likedSongs.firstNotNullOfOrNull { it.thumbnailUrl },
-                    songs = UiState.Success(page.likedSongs),
+                    thumbnailUrl = page.header?.thumbnailUrl,
+                    songs = UiState.Success(page.songs),
                     type = BrowseType.PLAYLIST,
+                    continuation = page.continuation,
                     kind = "liked",
                 )
             }
@@ -412,19 +579,7 @@ object AppleRepository {
     )
 
     suspend fun browseSongs(browseId: String): Result<SongPage> {
-        if (browseId == LIKED_MUSIC) {
-            return library().map { page ->
-                SongPage(
-                    songs = page.likedSongs,
-                    continuation = null,
-                    header = BrowseHeader(
-                        title = LIKED_TITLE,
-                        subtitle = "",
-                        thumbnailUrl = page.likedSongs.firstNotNullOfOrNull { it.thumbnailUrl },
-                    ),
-                )
-            }
-        }
+        if (browseId == LIKED_MUSIC) return likedSongsPage()
         val target = AppleIds.targetOf(browseId)
             ?: return Result.success(SongPage(songs = emptyList(), continuation = null))
         if (target.blankPage()) return Result.success(SongPage(songs = emptyList(), continuation = null))
@@ -434,8 +589,33 @@ object AppleRepository {
     /** The next slice of a page's track list, from a [SongPage.continuation] token. */
     suspend fun moreSongs(token: String): Result<SongPage> {
         val cont = decodePageContinuation(token)
-            ?: return Result.success(SongPage(songs = emptyList(), continuation = null))
-        return pageMore(cont).map { dto -> dto.toSongPage(cont.toTarget()) }
+        if (cont != null) return pageMore(cont).map { dto -> dto.toSongPage(cont.toTarget()) }
+        // A Liked Music continuation pages through the library's favorites.
+        val liked = decodeLibraryContinuation(token) ?: return Result.success(SongPage(songs = emptyList(), continuation = null))
+        val effective = if (liked.kind == LIKED_KIND_TOKEN) "songs" else liked.kind
+        val args = AppleLibraryArgs(
+            kind = effective,
+            sort = liked.sort,
+            favorites = liked.favorites || liked.kind == LIKED_KIND_TOKEN,
+            term = liked.term,
+            offset = liked.offset,
+            limit = liked.limit,
+        )
+        return callResult("library", encodeArgs(AppleLibraryArgs.serializer(), args)) { raw ->
+            val dto = AppleJson.decodeFromString(AppleLibraryDto.serializer(), raw)
+            val next = dto.next.toIntOrNull()
+            SongPage(
+                songs = dto.songs.mapNotNull { it.toSong() },
+                continuation = if (dto.hasMore && next != null) {
+                    encodeArgs(
+                        AppleLibraryContinuation.serializer(),
+                        liked.copy(offset = next),
+                    )
+                } else {
+                    null
+                },
+            )
+        }
     }
 
     suspend fun playlistOwned(browseId: String): Result<Boolean?> = Result.success(null)
@@ -459,29 +639,74 @@ object AppleRepository {
 
     suspend fun releaseLibraryState(browseId: String): Result<LibraryState?> = Result.success(null)
 
-    suspend fun setSaved(playlistId: String, saved: Boolean): Result<Unit> = unsupported
+    suspend fun setSaved(playlistId: String, saved: Boolean): Result<Unit> {
+        val kind = if (playlistId.startsWith("p.")) "playlist" else "album"
+        return setLibrarySaved(kind, playlistId, saved).map { }
+    }
+
+    /** Saves or removes an album or playlist, keyed by the page's kind and id. */
+    suspend fun setReleaseSaved(kind: String, id: String, saved: Boolean): Result<Unit> =
+        setLibrarySaved(kind, id, saved).map { }
 
     suspend fun setSubscribed(channelId: String, subscribed: Boolean): Result<Unit> = unsupported
 
-    suspend fun userPlaylists(): Result<List<UserPlaylist>> = Result.success(emptyList())
+    suspend fun userPlaylists(): Result<List<UserPlaylist>> = libraryPlaylists().map { list ->
+        list.map { item ->
+            val playlistId = item.libraryId.ifBlank { AppleIds.idOf(item.browseId.orEmpty()) }
+            UserPlaylist(
+                playlistId = playlistId,
+                title = item.title,
+                subtitle = item.subtitle,
+                thumbnailUrl = item.thumbnailUrl,
+                browseIdOverride = item.browseId,
+            )
+        }
+    }
 
-    suspend fun libraryPlaylists(): Result<List<ShelfItem>> = Result.success(emptyList())
+    suspend fun libraryPlaylists(): Result<List<ShelfItem>> =
+        libraryKind("playlists", limit = LIBRARY_PAGE_SIZE).map { it.items }
 
     suspend fun createPlaylist(
         title: String,
         privacy: PlaylistPrivacy,
         videoIds: List<String> = emptyList(),
-    ): Result<String> = unsupported
+    ): Result<String> {
+        val name = title.trim()
+        if (name.isEmpty()) return unsupported
+        val args = ApplePlaylistArgs(op = "create", title = name)
+        val created = callResult("playlist", encodeArgs(ApplePlaylistArgs.serializer(), args)) { raw ->
+            AppleJson.decodeFromString(AppleLibrarySaveId.serializer(), raw).id
+        }
+        val id = created.getOrNull()?.takeIf { it.isNotBlank() } ?: return created.map { "" }
+        if (videoIds.isNotEmpty()) {
+            val added = addToPlaylist(id, videoIds)
+            if (added.isFailure) return Result.failure(added.exceptionOrNull() ?: IllegalStateException("Could not add tracks."))
+        }
+        return Result.success(id)
+    }
 
     suspend fun addToPlaylist(
         playlistId: String,
         videoIds: List<String>,
-    ): Result<Map<String, String>> = unsupported
+    ): Result<Map<String, String>> {
+        if (playlistId.isBlank()) return unsupported
+        if (videoIds.isEmpty()) return Result.success(emptyMap())
+        val args = ApplePlaylistArgs(op = "addTracks", id = playlistId, trackIds = videoIds)
+        return callResult("playlist", encodeArgs(ApplePlaylistArgs.serializer(), args)) { _ ->
+            videoIds.associateWith { "" }
+        }
+    }
 
     suspend fun removeFromPlaylist(
         playlistId: String,
         entries: List<Pair<String, String>>,
-    ): Result<Unit> = unsupported
+    ): Result<Unit> {
+        if (playlistId.isBlank()) return unsupported
+        val tracks = entries.mapNotNull { it.second.takeIf(String::isNotBlank) }
+        if (tracks.isEmpty()) return Result.success(Unit)
+        val args = ApplePlaylistArgs(op = "removeTracks", id = playlistId, trackIds = tracks)
+        return callResult("playlist", encodeArgs(ApplePlaylistArgs.serializer(), args)) { Unit }
+    }
 
     suspend fun playlistEntries(browseId: String): Result<List<Song>> = browseSongs(browseId).map { it.songs }
 
@@ -491,9 +716,17 @@ object AppleRepository {
         target: List<String>,
     ): Result<Unit> = unsupported
 
-    suspend fun renamePlaylist(playlistId: String, title: String): Result<Unit> = unsupported
+    suspend fun renamePlaylist(playlistId: String, title: String): Result<Unit> {
+        if (playlistId.isBlank() || title.isBlank()) return unsupported
+        val args = ApplePlaylistArgs(op = "rename", id = playlistId, title = title)
+        return callResult("playlist", encodeArgs(ApplePlaylistArgs.serializer(), args)) { Unit }
+    }
 
-    suspend fun deletePlaylist(playlistId: String): Result<Unit> = unsupported
+    suspend fun deletePlaylist(playlistId: String): Result<Unit> {
+        if (playlistId.isBlank()) return unsupported
+        val args = ApplePlaylistArgs(op = "delete", id = playlistId)
+        return callResult("playlist", encodeArgs(ApplePlaylistArgs.serializer(), args)) { Unit }
+    }
 
     suspend fun artistPage(browseId: String): Result<ArtistPage> {
         val target = AppleIds.targetOf(browseId) ?: return unsupported
@@ -571,6 +804,8 @@ object AppleRepository {
     private const val KIND_NEW_SHELF = "new"
     private const val LIKED_TITLE = "Liked Music"
     private const val LIKED_SHELF = "Liked Songs"
+    private const val LIKED_KIND_TOKEN = "liked-songs"
+    private const val LIBRARY_PAGE_SIZE = 50
 
     private const val ARTIST_LOOKUP_LIMIT = 10
 
@@ -689,7 +924,21 @@ object AppleRepository {
         sections = contentSections(),
         description = description.takeIf { it.isNotBlank() },
         kind = this.kind.ifBlank { kind },
+        library = libraryState(kind, target),
     )
+
+    /**
+     * Whether an album or playlist page is saved and what id changes that.
+     * Only album and playlist pages offer the save control; library pages
+     * carry their own library id, catalog pages their catalog id.
+     */
+    private fun ApplePageDto.libraryState(kind: String, target: AppleIds.PageTarget?): LibraryState? {
+        if (kind != "album" && kind != "playlist") return null
+        if (this.kind == "liked") return null
+        val id = libraryId.ifBlank { target?.id.orEmpty() }
+        if (id.isBlank()) return null
+        return LibraryState(playlistId = id, saved = inLibrary)
+    }
 
     /**
      * Apple's shelves besides the track list that became [trackSongs]. A
@@ -862,6 +1111,8 @@ object AppleRepository {
                     badge = badge,
                     note = note,
                     isExplicit = explicit,
+                    libraryId = libraryId,
+                    pinned = pinned,
                 )
             }
         }
@@ -881,6 +1132,8 @@ object AppleRepository {
                     note = note,
                     wideThumbnailUrl = wideArtworkUrl(wideArtwork.ifBlank { artwork }),
                     isExplicit = explicit,
+                    libraryId = libraryId,
+                    pinned = pinned,
                 )
             }
         }
@@ -900,6 +1153,8 @@ object AppleRepository {
                     note = note,
                     wideThumbnailUrl = wideArtworkUrl(wideArtwork.ifBlank { tallArtwork.ifBlank { artwork } }),
                     isExplicit = explicit,
+                    libraryId = libraryId,
+                    pinned = pinned,
                 )
             }
         }
@@ -935,6 +1190,8 @@ object AppleRepository {
                     badge = badge,
                     note = note,
                     wideThumbnailUrl = wideArtworkUrl(wideArtwork.ifBlank { artwork }),
+                    libraryId = libraryId,
+                    pinned = pinned,
                 )
             }
         }
@@ -963,6 +1220,7 @@ object AppleRepository {
             thumbnailUrl = squareArtwork(artwork),
             durationText = formatDuration(durationMs),
             albumName = album.ifBlank { null },
+            setVideoId = libraryId.takeIf { it.isNotBlank() },
         )
     }
 
@@ -986,6 +1244,7 @@ object AppleRepository {
             isVideo = video,
             isExplicit = explicit,
             trackNumber = track.takeIf { it > 0 },
+            setVideoId = libraryId.takeIf { it.isNotBlank() },
         )
     }
 

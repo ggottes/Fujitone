@@ -522,6 +522,10 @@ data class ShelfItem(
     val wideThumbnailUrl: String? = null,
     /** The catalogue's explicit-content mark. */
     val isExplicit: Boolean = false,
+    /** Apple's library id (`i.`/`l.`/`p.`/`r.`) for an item that lives in the library. */
+    val libraryId: String = "",
+    /** Whether the item is pinned to the top of the Library. */
+    val pinned: Boolean = false,
 )
 
 /**
@@ -719,9 +723,11 @@ data class LibraryPage(
      * [app.fujitone.data.LikeState]; never stored as page state.
      */
     val likedContinuation: String? = null,
+    /** Items pinned to the top of the Library, in pin order. */
+    val pins: List<ShelfItem> = emptyList(),
 ) {
     val isEmpty: Boolean
-        get() = likedSongs.isEmpty() && librarySongs.isEmpty() && shelves.isEmpty()
+        get() = likedSongs.isEmpty() && librarySongs.isEmpty() && shelves.isEmpty() && pins.isEmpty()
 }
 
 /** A browsed album / artist / playlist page. */
@@ -849,8 +855,10 @@ data class UserPlaylist(
     val title: String,
     val subtitle: String,
     val thumbnailUrl: String?,
+    /** An explicit browse id, for an Apple library playlist addressed as am:playlist:p.*. */
+    val browseIdOverride: String? = null,
 ) {
-    val browseId: String get() = "VL$playlistId"
+    val browseId: String get() = browseIdOverride ?: "VL$playlistId"
 }
 
 /**

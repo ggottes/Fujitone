@@ -1700,4 +1700,7 @@
     <string name="device_current">อุปกรณ์นี้</string>
     <string name="remove_device_title">ลบอุปกรณ์?</string>
     <string name="remove_device_body">ลบ %1$s ออกจากช่องอุปกรณ์ของ %2$s?</string>
+    <string name="sort_artist_ascending">Artist A–Z</string>
+    <string name="sort_artist_descending">Artist Z–A</string>
+    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
 </resources>

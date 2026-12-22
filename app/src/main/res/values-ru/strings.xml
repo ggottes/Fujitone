@@ -1767,4 +1767,7 @@
     <string name="device_current">Это устройство</string>
     <string name="remove_device_title">Удалить устройство?</string>
     <string name="remove_device_body">Удалить %1$s из слотов устройств аккаунта %2$s?</string>
+    <string name="sort_artist_ascending">Artist A–Z</string>
+    <string name="sort_artist_descending">Artist Z–A</string>
+    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
 </resources>

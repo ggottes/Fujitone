@@ -16,6 +16,20 @@ object AndroidAppUiHost : AppUiHost {
     override val swipeToPlayNext = AppSettings.swipeToPlayNext
     override val pinnedPlaylists = AppSettings.pinnedPlaylists
     override val librarySort = AppSettings.librarySort
+    override val libraryViewType = AppSettings.libraryViewType
+
+    override fun setLibrarySort(sort: app.fujitone.data.settings.LibrarySort) {
+        AppSettings.setLibrarySort(sort)
+    }
+
+    override fun setLibraryViewType(view: app.fujitone.data.settings.LibraryViewType) {
+        AppSettings.setLibraryViewType(view)
+    }
+
+    override fun showMessage(message: String) {
+        val context = AppSettings.appContext ?: return
+        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
 
     @Composable
     override fun downloadedIds(): Set<String> {

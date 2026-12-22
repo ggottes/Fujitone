@@ -1694,4 +1694,7 @@
     <string name="device_current">此设备</string>
     <string name="remove_device_title">移除设备？</string>
     <string name="remove_device_body">要从 %2$s 的设备名额中移除 %1$s 吗？</string>
+    <string name="sort_artist_ascending">Artist A–Z</string>
+    <string name="sort_artist_descending">Artist Z–A</string>
+    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
 </resources>

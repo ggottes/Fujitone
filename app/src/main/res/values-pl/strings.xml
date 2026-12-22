@@ -1775,4 +1775,7 @@
     <string name="device_current">To urządzenie</string>
     <string name="remove_device_title">Usunąć urządzenie?</string>
     <string name="remove_device_body">Usunąć %1$s z miejsc urządzeń na koncie %2$s?</string>
+    <string name="sort_artist_ascending">Artist A–Z</string>
+    <string name="sort_artist_descending">Artist Z–A</string>
+    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
 </resources>

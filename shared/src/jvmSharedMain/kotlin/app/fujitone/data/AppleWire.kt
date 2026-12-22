@@ -46,6 +46,7 @@ internal data class AppleItemDto(
     val uploaded: Boolean = false,
     val inLibrary: Boolean = false,
     val inFavorites: Boolean = false,
+    val pinned: Boolean = false,
     val audioTraits: List<String> = emptyList(),
     val url: String = "",
     val targetKind: String = "",
@@ -86,6 +87,8 @@ internal data class ApplePageDto(
     val sections: List<AppleSectionDto> = emptyList(),
     val next: String = "",
     val total: Int = 0,
+    val inLibrary: Boolean = false,
+    val libraryId: String = "",
 )
 
 @Serializable
@@ -190,9 +193,65 @@ internal data class AppleRateArgs(val trackId: String, val on: Boolean)
 
 @Serializable
 internal data class AppleLibraryDto(
+    val kind: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val artwork: String = "",
     val liked: List<AppleSongDto> = emptyList(),
     val songs: List<AppleSongDto> = emptyList(),
     val sections: List<AppleSectionDto> = emptyList(),
+    val items: List<AppleItemDto> = emptyList(),
+    val pins: List<AppleItemDto> = emptyList(),
+    val total: Int = 0,
+    val hasMore: Boolean = false,
+    val next: String = "",
+)
+
+@Serializable
+internal data class AppleLibraryArgs(
+    val kind: String = "all",
+    val id: String = "",
+    val sort: String = "",
+    val favorites: Boolean = false,
+    val term: String = "",
+    val offset: Int = 0,
+    val limit: Int = 0,
+)
+
+@Serializable
+internal data class AppleLibraryPinArgs(
+    val id: String,
+    val on: Boolean,
+    val after: String = "",
+)
+
+@Serializable
+internal data class AppleLibrarySaveArgs(
+    val kind: String,
+    val id: String,
+    val on: Boolean,
+)
+
+@Serializable
+internal data class AppleLibrarySaveId(val id: String = "")
+
+@Serializable
+internal data class ApplePlaylistArgs(
+    val op: String,
+    val id: String = "",
+    val title: String = "",
+    val trackIds: List<String> = emptyList(),
+)
+
+/** The continuation cursor of a library list (kind pages and favorites). */
+@Serializable
+internal data class AppleLibraryContinuation(
+    val kind: String,
+    val sort: String = "",
+    val term: String = "",
+    val favorites: Boolean = false,
+    val offset: Int = 0,
+    val limit: Int = 0,
 )
 
 @Serializable
