@@ -257,8 +257,7 @@ private fun layoutStory(
         var brandX = textX
         if (mark != null) {
             val markH = 22f
-            val markW = markH * mark.intrinsicWidth / mark.intrinsicHeight.coerceAtLeast(1)
-            mark.setTint(0x99FFFFFF.toInt())
+            val markW = markH
             mark.setBounds(
                 brandX.toInt(), (baseline - markH).toInt(),
                 (brandX + markW).toInt(), baseline.toInt(),
@@ -1045,7 +1044,7 @@ private const val CARD_MARGIN = 72f
 private const val CARD_CONTENT_W = CARD_W - CARD_MARGIN * 2
 
 private const val LOGO_GAP = 20f
-private const val BRAND = "BitChord"
+private const val BRAND = "Fujitone"
 
 /** Baseline of the mark at the top right, and just under it where the gap starts. */
 private const val HEADER_BASELINE = 132f

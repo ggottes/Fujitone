@@ -131,7 +131,7 @@ fun SessionSplash(modifier: Modifier = Modifier) {
             Image(
                 painter = painterResource(Res.drawable.ic_logo),
                 contentDescription = stringResource(R.string.app_name),
-                modifier = Modifier.size(width = 92.dp, height = 60.dp),
+                modifier = Modifier.size(88.dp),
             )
             Spacer(Modifier.height(28.dp))
             Text(
@@ -378,7 +378,7 @@ fun SignInScreen(
                     Image(
                         painter = painterResource(Res.drawable.ic_logo),
                         contentDescription = null,
-                        modifier = Modifier.size(width = 46.dp, height = 30.dp),
+                        modifier = Modifier.size(48.dp),
                     )
                 } else {
                     BackButton(goBack)
@@ -386,7 +386,7 @@ fun SignInScreen(
                     Image(
                         painter = painterResource(Res.drawable.ic_logo),
                         contentDescription = null,
-                        modifier = Modifier.size(width = 40.dp, height = 26.dp),
+                        modifier = Modifier.size(42.dp),
                     )
                 }
                 Spacer(Modifier.height(24.dp))

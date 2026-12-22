@@ -61,6 +61,9 @@ class FujitoneApplication : Application(), SingletonImageLoader.Factory, Configu
     @kotlin.OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate() {
         super.onCreate()
+        // An install that picked one of the old alternate launcher icons keeps
+        // the default (the only) Fujitone icon enabled from now on.
+        app.fujitone.AppIcon.migrate(this)
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.
         PlayerPlatform.install(AndroidPlayerHost(this))
