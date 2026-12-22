@@ -112,6 +112,9 @@
     <string name="played_by">%1$s 님이 재생함</string>
     <string name="playing_from">%1$s에서 재생 중</string>
     <string name="playing_radio">%1$s 라디오 재생 중</string>
+    <string name="radio_on_air">방송 중</string>
+    <string name="radio_live">라이브</string>
+    <string name="radio_your_station">내 스테이션</string>
     <string name="queue">대기열</string>
     <string name="remove_from_liked">좋아요 표시한 음악에서 삭제</string>
     <string name="remove_from_queue">대기열에서 삭제</string>

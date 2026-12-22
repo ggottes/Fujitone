@@ -109,6 +109,9 @@
     <string name="played_by">Played by %1$s</string>
     <string name="playing_from">Playing from %1$s</string>
     <string name="playing_radio">Воспроизведение радио %1$s</string>
+    <string name="radio_on_air">В эфире</string>
+    <string name="radio_live">В ЭФИРЕ</string>
+    <string name="radio_your_station">Ваша станция</string>
     <string name="queue">Очередь</string>
     <string name="remove_from_liked">Удалить из понравившейся музыки</string>
     <string name="remove_from_queue">Удалить из очереди</string>

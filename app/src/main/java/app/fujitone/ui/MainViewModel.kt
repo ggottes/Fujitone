@@ -33,6 +33,7 @@ import app.fujitone.data.model.LibraryPage
 import app.fujitone.data.model.LibraryState
 import app.fujitone.data.model.LikeStatus
 import app.fujitone.data.model.PlaylistPrivacy
+import app.fujitone.data.model.RadioStation
 import app.fujitone.data.model.SearchFilter
 import app.fujitone.data.model.SearchResult
 import app.fujitone.data.model.ShelfItem
@@ -124,6 +125,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The Radio tab: Apple's editorial "radio" grouping, section by section. */
     private val _radioHub = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
     val radioHub: StateFlow<UiState<List<HomeShelf>>> = _radioHub.asStateFlow()
+
+    /**
+     * The account's own stations ("Mertcan's Station" / "Your Station"), loaded
+     * alongside the Radio hub and shown as the Radio tab's "Your Station"
+     * section. Empty while signed out or when Apple lists none.
+     */
+    private val _radioStations = MutableStateFlow<List<RadioStation>>(emptyList())
+    val radioStations: StateFlow<List<RadioStation>> = _radioStations.asStateFlow()
 
     /**
      * The Search tab's landing page: Apple's categories and Discover shelves,
@@ -1832,14 +1841,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (identity == listenerKey()) _searchLanding.value = state
     }
 
-    private suspend fun fetchRadioHub(identity: String?) {
-        val state = AppleRepository.radioHub().fold(
+    private suspend fun fetchRadioHub(identity: String?) = coroutineScope {
+        val hub = async { AppleRepository.radioHub() }
+        val stationsJob = async { AppleRepository.personalStations() }
+        val stations = stationsJob.await().getOrElse {
+            // Keep the stations already on screen when a refresh's station
+            // call fails; a listener change drops them below instead.
+            if (identity == listenerKey()) _radioStations.value else emptyList()
+        }
+        val state = hub.await().fold(
             onSuccess = { shelves ->
-                if (shelves.isEmpty()) UiState.Error(text(R.string.nothing_to_explore)) else UiState.Success(shelves)
+                if (shelves.isEmpty() && stations.isEmpty()) {
+                    UiState.Error(text(R.string.nothing_to_explore))
+                } else {
+                    UiState.Success(shelves)
+                }
             },
-            onFailure = { UiState.Error(it.friendly()) },
+            onFailure = { error ->
+                if (stations.isNotEmpty()) UiState.Success(emptyList()) else UiState.Error(error.friendly())
+            },
         )
-        if (identity == listenerKey()) _radioHub.value = state
+        if (identity == listenerKey()) {
+            _radioHub.value = state
+            _radioStations.value = stations
+        }
     }
 
     /** Loads the page behind a shelf's "See All" chevron. */
@@ -3232,6 +3257,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _songMenu.value = null
         _library.value = UiState.Loading
         _history.value = UiState.Loading
+        // The Radio hub and the account's own station belong to the listener
+        // who just left; the next one loads their own when the tab shows.
+        _radioHub.value = UiState.Loading
+        _radioStations.value = emptyList()
+        radioRequested = false
+        radioRequestedFor = null
         if (restoreCached) listenerCache[listenerKey()]?.let { cached ->
             _account.value = cached.account
             _library.value = cached.library
@@ -3282,6 +3313,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _library.value = UiState.Loading
             _searchLanding.value = null
             searchLandingRequestedFor = null
+            _radioHub.value = UiState.Loading
+            _radioStations.value = emptyList()
+            radioRequested = false
+            radioRequestedFor = null
             // Ratings and playlists belong to the account that just left; keeping
             // them would show the next signed-in user someone else's hearts.
             likedSyncJob?.cancel()

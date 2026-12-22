@@ -109,6 +109,9 @@
     <string name="played_by">Played by %1$s</string>
     <string name="playing_from">Playing from %1$s</string>
     <string name="playing_radio">正在播放 %1$s 電臺</string>
+    <string name="radio_on_air">廣播中</string>
+    <string name="radio_live">直播</string>
+    <string name="radio_your_station">你的電台</string>
     <string name="queue">播放佇列</string>
     <string name="remove_from_liked">從喜歡的音樂中移除</string>
     <string name="remove_from_queue">從播放佇列中移除</string>

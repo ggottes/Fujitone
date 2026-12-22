@@ -979,6 +979,7 @@ private fun BitChordApp(
     val results by viewModel.results.collectAsStateWithLifecycle()
     val newFeedState by viewModel.newFeed.collectAsStateWithLifecycle()
     val radioHubState by viewModel.radioHub.collectAsStateWithLifecycle()
+    val radioStations by viewModel.radioStations.collectAsStateWithLifecycle()
     val searchLandingState by viewModel.searchLanding.collectAsStateWithLifecycle()
     val shelfShowAllState by viewModel.shelfShowAll.collectAsStateWithLifecycle()
     val shelfShowAllLoadingMore by viewModel.shelfShowAllLoadingMore.collectAsStateWithLifecycle()
@@ -3889,6 +3890,7 @@ private fun BitChordApp(
                                     contentPadding = listPadding,
                                     currentSong = player.song,
                                     isPlaying = player.isPlaying,
+                                    personalStations = radioStations,
                                 )
                                 else -> LibraryScreen(
                                     signedIn = signedIn,

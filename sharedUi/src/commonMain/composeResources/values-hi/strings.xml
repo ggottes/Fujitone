@@ -109,6 +109,9 @@
     <string name="played_by">Played by %1$s</string>
     <string name="playing_from">Playing from %1$s</string>
     <string name="playing_radio">%1$s रेडियो चल रहा है</string>
+    <string name="radio_on_air">ऑन एयर</string>
+    <string name="radio_live">लाइव</string>
+    <string name="radio_your_station">आपका स्टेशन</string>
     <string name="queue">कतार</string>
     <string name="remove_from_liked">पसंदीदा संगीत से हटाएं</string>
     <string name="remove_from_queue">कतार से हटाएं</string>

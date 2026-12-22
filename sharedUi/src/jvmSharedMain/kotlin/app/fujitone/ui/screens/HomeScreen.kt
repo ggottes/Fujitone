@@ -526,6 +526,8 @@ internal fun SectionHeader(
     large: Boolean = false,
     /** Keep Apple's title and subtitle exactly as the feed sent them. */
     rawTitles: Boolean = false,
+    /** Whether a large header still shows its subtitle; Home hides them, Radio shows them. */
+    showSubtitle: Boolean = false,
 ) {
     val displayTitle = if (rawTitles) title else localizeShelfTitle(title)
     val displaySubtitle = if (rawTitles) subtitle else localizeShelfSubtitle(subtitle)
@@ -560,7 +562,7 @@ internal fun SectionHeader(
                     )
                 }
             }
-            if (displaySubtitle.isNotBlank() && (SHOW_HOME_SECTION_SUBTITLES || !large)) {
+            if (displaySubtitle.isNotBlank() && (showSubtitle || SHOW_HOME_SECTION_SUBTITLES || !large)) {
                 Text(
                     text = displaySubtitle,
                     style = MaterialTheme.typography.bodyMedium,
@@ -778,9 +780,18 @@ internal fun Shelf(
     onShowAll: (() -> Unit)? = null,
     /** Keep Apple's titles and item subtitles exactly as the feed sent them. */
     rawTitles: Boolean = false,
+    /** Whether a large header still shows its subtitle; Radio's shelves do. */
+    showSubtitle: Boolean = false,
 ) {
     Column(Modifier.padding(bottom = 26.dp)) {
-        SectionHeader(shelf.title, shelf.subtitle, onShowAll = onShowAll, large = largeHeader, rawTitles = rawTitles)
+        SectionHeader(
+            shelf.title,
+            shelf.subtitle,
+            onShowAll = onShowAll,
+            large = largeHeader,
+            rawTitles = rawTitles,
+            showSubtitle = showSubtitle,
+        )
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),

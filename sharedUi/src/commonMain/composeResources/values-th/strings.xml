@@ -109,6 +109,9 @@
     <string name="played_by">Played by %1$s</string>
     <string name="playing_from">Playing from %1$s</string>
     <string name="playing_radio">กำลังเล่นวิทยุ %1$s</string>
+    <string name="radio_on_air">ออกอากาศ</string>
+    <string name="radio_live">ถ่ายทอดสด</string>
+    <string name="radio_your_station">สถานีของคุณ</string>
     <string name="queue">คิว</string>
     <string name="remove_from_liked">นำออกจากเพลงที่ถูกใจ</string>
     <string name="remove_from_queue">นำออกจากคิว</string>

@@ -140,10 +140,17 @@ internal fun EditorialTrackShelf(
     onShowAll: (() -> Unit)?,
     currentSong: Song?,
     isPlaying: Boolean,
+    showSubtitle: Boolean = false,
 ) {
     Column(Modifier.padding(bottom = 20.dp)) {
         if (shelf.title.isNotBlank()) {
-            SectionHeader(shelf.title, shelf.subtitle, onShowAll = onShowAll, large = true)
+            SectionHeader(
+                shelf.title,
+                shelf.subtitle,
+                onShowAll = onShowAll,
+                large = true,
+                showSubtitle = showSubtitle,
+            )
         }
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         Column(Modifier.padding(horizontal = PAGE_GUTTER)) {

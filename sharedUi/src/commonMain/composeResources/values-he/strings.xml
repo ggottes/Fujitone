@@ -109,6 +109,9 @@
     <string name="played_by">Played by %1$s</string>
     <string name="playing_from">Playing from %1$s</string>
     <string name="playing_radio">מנגן רדיו %1$s</string>
+    <string name="radio_on_air">בשידור</string>
+    <string name="radio_live">שידור חי</string>
+    <string name="radio_your_station">התחנה שלך</string>
     <string name="queue">תור ההשמעה</string>
     <string name="remove_from_liked">הסר ממוזיקה שאהבתי</string>
     <string name="remove_from_queue">הסר מהתור</string>

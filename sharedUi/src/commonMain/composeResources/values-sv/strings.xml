@@ -114,6 +114,9 @@
     <string name="played_by">Spelad av %1$s</string>
     <string name="playing_from">Spelar från %1$s</string>
     <string name="playing_radio">Spelar %1$s Radio</string>
+    <string name="radio_on_air">I etern</string>
+    <string name="radio_live">LIVE</string>
+    <string name="radio_your_station">Din station</string>
     <string name="queue">Kö</string>
     <string name="queue_shuffle">Blanda</string>
     <string name="queue_repeat">Upprepa</string>

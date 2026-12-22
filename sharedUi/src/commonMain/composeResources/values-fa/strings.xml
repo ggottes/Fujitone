@@ -112,6 +112,9 @@
     <string name="played_by">پخش‌شده توسط %1$s</string>
     <string name="playing_from">پخش از %1$s</string>
     <string name="playing_radio">در حال پخش رادیوی %1$s</string>
+    <string name="radio_on_air">پخش زنده</string>
+    <string name="radio_live">زنده</string>
+    <string name="radio_your_station">ایستگاه شما</string>
     <string name="queue">صف پخش</string>
     <string name="remove_from_liked">حذف از موسیقی‌های پسندیده</string>
     <string name="add_to_queue">افزودن به صف پخش</string>
