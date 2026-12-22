@@ -397,6 +397,7 @@
     <string name="high">높음</string>
     <string name="standard">표준</string>
     <string name="lossless">무손실</string>
+    <string name="hires">Hi-Res 무손실</string>
     <string name="system">시스템</string>
     <string name="light">밝게</string>
     <string name="dark">어둡게</string>

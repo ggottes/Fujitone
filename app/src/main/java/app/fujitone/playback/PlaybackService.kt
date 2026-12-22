@@ -5394,6 +5394,12 @@ class PlaybackService : MediaLibraryService() {
         val recorded = NerdStats.sourceFor(id)
         if (!recorded.isNullOrBlank()) return recorded
 
+        // Apple Music catalogue ids are decimal; the legacy YouTube fallback
+        // claimed every 11-character id and every `bitchord://watch?v=` URI,
+        // which is exactly the URI shape Apple tracks now use too.
+        if (id.isNotEmpty() && id.all { it.isDigit() }) {
+            return "Apple Music"
+        }
         if (id.length == 11 || uri?.getQueryParameter("v") != null) {
             return "YouTube"
         }

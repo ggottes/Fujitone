@@ -249,6 +249,7 @@
     <string name="high">גבוה</string>
     <string name="standard">סטנדרטי</string>
     <string name="lossless">Lossless</string>
+    <string name="hires">Hi-Res Lossless</string>
     <string name="system">מערכת</string>
     <string name="light">בהיר</string>
     <string name="dark">כהה</string>

@@ -4,6 +4,9 @@ import android.net.Uri
 import androidx.media3.datasource.DataSpec
 import app.fujitone.data.AppleRepository
 import app.fujitone.data.DeviceCodecs
+import app.fujitone.data.NerdStats
+import app.fujitone.data.StreamFormat
+import app.fujitone.data.StreamTarget
 import app.fujitone.data.settings.AppSettings
 import app.fujitone.data.settings.AudioQuality
 import kotlinx.coroutines.Dispatchers
@@ -34,9 +37,27 @@ object AppleStreamResolver {
             if (e is kotlinx.coroutines.CancellationException) throw e
             throw IOException(e.message ?: "Could not resolve this song.", e)
         }
+        recordSource(trackId, target)
         var resolved = dataSpec.withUri(Uri.parse(target.url))
         if (target.headers.isNotEmpty()) resolved = resolved.withRequestHeaders(target.headers)
         return resolved
+    }
+
+    /**
+     * Records what the Apple core is about to hand the decoder so the Signal
+     * Path screen names Apple Music and its claimed format instead of falling
+     * back to the legacy YouTube label for any `bitchord://watch` URI.
+     */
+    private fun recordSource(trackId: String, target: StreamTarget) {
+        val codec = target.codec.trim().lowercase().ifEmpty { null }
+        val format = StreamFormat(
+            codec = codec,
+            kbps = target.bitRate.takeIf { it > 0 }?.let { (it + 500) / 1000 },
+            sampleRateHz = target.sampleRate.takeIf { it > 0 },
+            bitDepth = target.bitDepth.takeIf { it > 0 },
+        )
+        NerdStats.onSourceStream(trackId, format, "Apple Music")
+        NerdStats.recordSource(trackId, "Apple Music")
     }
 
     /** The Apple quality string for the connection and settings in hand. */
@@ -45,8 +66,10 @@ object AppleStreamResolver {
             AudioQuality.LOW, AudioQuality.MEDIUM -> "efficient"
             AudioQuality.HIGH -> "high"
             AudioQuality.LOSSLESS -> "lossless"
+            AudioQuality.HIRES -> "hires"
         }
-        val atmos = base == "lossless" && AppSettings.dolbyAtmos.value && DeviceCodecs.playsDolbyAtmos
-        return if (atmos) "lossless+headphones" else base
+        val atmos = (base == "lossless" || base == "hires") &&
+            AppSettings.dolbyAtmos.value && DeviceCodecs.playsDolbyAtmos
+        return if (atmos) "$base+headphones" else base
     }
 }

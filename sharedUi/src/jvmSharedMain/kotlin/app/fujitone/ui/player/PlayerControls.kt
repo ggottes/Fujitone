@@ -392,7 +392,7 @@ internal fun PlaybackQualityLabel(
     LosslessOrStats(
         isLoading = isLoading,
         stillRacing = song.videoId in racingLossless,
-        losslessRequested = effectiveQuality == AudioQuality.LOSSLESS,
+        losslessRequested = effectiveQuality == AudioQuality.LOSSLESS || effectiveQuality == AudioQuality.HIRES,
         nerdStats = nerdStats,
         modifier = modifier,
     )

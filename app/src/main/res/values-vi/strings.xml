@@ -285,6 +285,7 @@
     <string name="high">Cao</string>
     <string name="standard">Tiêu chuẩn</string>
     <string name="lossless">Lossless</string>
+    <string name="hires">Hi-Res Lossless</string>
     <string name="system">Hệ thống</string>
     <string name="light">Sáng</string>
     <string name="dark">Tối</string>

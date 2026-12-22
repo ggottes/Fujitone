@@ -392,6 +392,7 @@
     <string name="high">Hög</string>
     <string name="standard">Standard</string>
     <string name="lossless">Förlustfritt</string>
+    <string name="hires">Hi-Res förlustfritt</string>
     <string name="system">System</string>
     <string name="light">Ljust</string>
     <string name="dark">Mörkt</string>

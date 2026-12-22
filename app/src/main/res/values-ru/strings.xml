@@ -258,6 +258,7 @@
     <string name="high">Высокое</string>
     <string name="standard">Стандартное</string>
     <string name="lossless">Без потерь</string>
+    <string name="hires">Hi-Res без потерь</string>
     <string name="system">Системная</string>
     <string name="light">Светлая</string>
     <string name="dark">Тёмная</string>

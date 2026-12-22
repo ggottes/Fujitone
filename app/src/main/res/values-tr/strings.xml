@@ -273,6 +273,7 @@
     <string name="high">Yüksek</string>
     <string name="standard">Standart</string>
     <string name="lossless">Kayıpsız</string>
+    <string name="hires">Hi-Res Kayıpsız</string>
     <string name="system">Sistem</string>
     <string name="light">Açık</string>
     <string name="dark">Koyu</string>

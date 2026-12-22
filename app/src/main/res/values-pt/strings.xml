@@ -250,6 +250,7 @@
     <string name="high">Alta</string>
     <string name="standard">Padrão</string>
     <string name="lossless">Sem perdas</string>
+    <string name="hires">Hi-Res sem perdas</string>
     <string name="system">Sistema</string>
     <string name="light">Claro</string>
     <string name="dark">Escuro</string>

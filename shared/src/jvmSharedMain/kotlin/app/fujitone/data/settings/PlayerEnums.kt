@@ -24,6 +24,7 @@ enum class AudioQuality(
     MEDIUM(Int.MAX_VALUE, "Medium", "Best available · ~171 kbps Opus", "77 MB/hr"),
     HIGH(Int.MAX_VALUE, "High", "JioSaavn up to 320kbps, YouTube fallback", "144 MB/hr"),
     LOSSLESS(Int.MAX_VALUE, "Lossless", "Your addons + JioSaavn, bit-exact where available", "300+ MB/hr"),
+    HIRES(Int.MAX_VALUE, "Hi-Res Lossless", "Up to 24-bit/192 kHz ALAC", "500+ MB/hr"),
     ;
 }
 

@@ -246,6 +246,7 @@
     <string name="high">Wysokie</string>
     <string name="standard">Standard</string>
     <string name="lossless">Lossless</string>
+    <string name="hires">Hi-Res Lossless</string>
     <string name="system">System</string>
     <string name="light">Jasny</string>
     <string name="dark">Ciemny</string>
