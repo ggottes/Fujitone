@@ -1,6 +1,7 @@
 package fujitone
 
 import (
+	"context"
 	"net/url"
 	"regexp"
 	"strings"
@@ -289,6 +290,16 @@ type searchArgs struct {
 	Offset    int      `json:"offset"`
 }
 
+// searchFetch stands in for the catalog search so fixture tests can check how
+// Apple's groups become the bridge's rows without a network call.
+var searchFetch = func(ctx context.Context, cl *amsdk.Client, term string, opts browse.SearchOptions) (browse.SearchResult, error) {
+	data, err := cl.Data(ctx)
+	if err != nil {
+		return browse.SearchResult{}, err
+	}
+	return data.Catalog().Search(ctx, term, opts)
+}
+
 func (c *Core) search(a searchArgs) *Result {
 	term := strings.TrimSpace(a.Term)
 	out := searchJSON{Term: term, Groups: []searchGroup{}}
@@ -300,12 +311,8 @@ func (c *Core) search(a searchArgs) *Result {
 		return fail(err)
 	}
 	ctx := accountCtx(a.AccountID)
-	data, err := cl.Data(ctx)
-	if err != nil {
-		return fail(err)
-	}
 	opts := browse.SearchOptions{Types: a.Types, Limit: a.Limit, Offset: a.Offset}
-	res, err := data.Catalog().Search(ctx, term, opts)
+	res, err := searchFetch(ctx, cl, term, opts)
 	if err != nil {
 		return fail(err)
 	}

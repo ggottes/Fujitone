@@ -125,6 +125,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _radioHub = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
     val radioHub: StateFlow<UiState<List<HomeShelf>>> = _radioHub.asStateFlow()
 
+    /**
+     * The Search tab's landing page: Apple's categories and Discover shelves,
+     * shown before a term is typed. Null until first requested or while signed
+     * out, so the screen falls back to recents alone.
+     */
+    private val _searchLanding = MutableStateFlow<UiState<List<HomeShelf>>?>(null)
+    val searchLanding: StateFlow<UiState<List<HomeShelf>>?> = _searchLanding.asStateFlow()
+    private var searchLandingRequestedFor: String? = null
+
     /** The page behind a shelf's "See All" chevron. */
     private val _shelfShowAll = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
     val shelfShowAll: StateFlow<UiState<List<HomeShelf>>> = _shelfShowAll.asStateFlow()
@@ -1799,6 +1808,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!radioRequested || radioRequestedFor != listenerKey()) loadRadioHub()
     }
 
+    /** Loads the Search tab's landing content; called when the tab is shown and on retry. */
+    fun loadSearchLanding() {
+        val identity = listenerKey()
+        searchLandingRequestedFor = identity
+        _searchLanding.value = UiState.Loading
+        viewModelScope.launch { fetchSearchLanding(identity) }
+    }
+
+    /** Call when the Search tab becomes visible, and again whenever the listener may have changed. */
+    fun onSearchShown() {
+        if (!_signedIn.value) return
+        if (searchLandingRequestedFor != listenerKey() || _searchLanding.value == null) loadSearchLanding()
+    }
+
+    private suspend fun fetchSearchLanding(identity: String?) {
+        val state = AppleRepository.searchLanding().fold(
+            onSuccess = { shelves ->
+                if (shelves.isEmpty()) UiState.Error(text(R.string.nothing_to_explore)) else UiState.Success(shelves)
+            },
+            onFailure = { UiState.Error(it.friendly()) },
+        )
+        if (identity == listenerKey()) _searchLanding.value = state
+    }
+
     private suspend fun fetchRadioHub(identity: String?) {
         val state = AppleRepository.radioHub().fold(
             onSuccess = { shelves ->
@@ -3247,6 +3280,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             activeAccountId = "main"
             _account.value = null
             _library.value = UiState.Loading
+            _searchLanding.value = null
+            searchLandingRequestedFor = null
             // Ratings and playlists belong to the account that just left; keeping
             // them would show the next signed-in user someone else's hearts.
             likedSyncJob?.cancel()

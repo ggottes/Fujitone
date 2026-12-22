@@ -35,6 +35,20 @@ enum class EntityType {
     @SerialName("OTHER") OTHER,
 }
 
+/** How many recent searches are kept: deep enough to be useful, shallow enough to scan. */
+const val SEARCH_HISTORY_LIMIT = 20
+
+/**
+ * Puts [entity] at the head of the recents, replacing any earlier entry with
+ * the same id (ignoring case) and keeping at most [limit] entries.
+ */
+fun recentSearchOrder(
+    recent: List<SearchHistoryEntity>,
+    entity: SearchHistoryEntity,
+    limit: Int = SEARCH_HISTORY_LIMIT,
+): List<SearchHistoryEntity> =
+    (listOf(entity) + recent.filterNot { it.id.equals(entity.id, ignoreCase = true) }).take(limit)
+
 /**
  * This entry with its type put right, if an older build got it wrong.
  *

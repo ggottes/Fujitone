@@ -973,6 +973,7 @@ private fun BitChordApp(
     val results by viewModel.results.collectAsStateWithLifecycle()
     val newFeedState by viewModel.newFeed.collectAsStateWithLifecycle()
     val radioHubState by viewModel.radioHub.collectAsStateWithLifecycle()
+    val searchLandingState by viewModel.searchLanding.collectAsStateWithLifecycle()
     val shelfShowAllState by viewModel.shelfShowAll.collectAsStateWithLifecycle()
     val shelfShowAllLoadingMore by viewModel.shelfShowAllLoadingMore.collectAsStateWithLifecycle()
     val libraryState by viewModel.library.collectAsStateWithLifecycle()
@@ -1326,6 +1327,11 @@ private fun BitChordApp(
     // or switch while the page is open is a different set of them.
     LaunchedEffect(currentFeed, signedIn, account) {
         if (currentFeed == MainViewModel.Feed.MIXES) viewModel.onRadioShown()
+    }
+    // The Search tab's landing shelves are the listener's storefront's, so
+    // they load when the tab is open and again when the account changes.
+    LaunchedEffect(selectedTab, signedIn, account) {
+        if (selectedTab == TAB_SEARCH) viewModel.onSearchShown()
     }
 
     val currentPull = when (currentFeed) {
@@ -3729,6 +3735,13 @@ private fun BitChordApp(
                                     onHistoryRemove = viewModel::removeSearch,
                                     onHistoryClear = viewModel::clearSearchHistory,
                                     onTypeaheadLongPress = openSongMenu,
+                                    landing = searchLandingState,
+                                    onLandingRetry = viewModel::loadSearchLanding,
+                                    onLandingItemClick = { item, shelfTitle ->
+                                        openShelfItem(item, shelfTitle, PlaybackSourceType.SEARCH, "search:discover")
+                                    },
+                                    onLandingLongPress = onShelfLongPress,
+                                    onLandingShowAll = openShelfShowAll,
                                     contentPadding = listPadding,
                                     // Snug under the bar rather than a page's breathing
                                     // gap below it: the field is in the bar (see the bar's

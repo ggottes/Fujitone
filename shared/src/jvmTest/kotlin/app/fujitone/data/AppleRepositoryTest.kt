@@ -184,6 +184,36 @@ class AppleRepositoryTest {
     }
 
     @Test
+    fun searchLandingMapsSectionsToShelves(): Unit = runBlocking {
+        val bridge = FakeBridge(
+            replies = mapOf(
+                "searchLanding" to """
+                    {
+                      "title":"Search",
+                      "sections":[
+                        {"kind":"brick","title":"Categories","items":[
+                          {"kind":"link","id":"grouping:123","title":"Pop","subtitle":"Category","targetKind":"grouping","targetId":"123"}
+                        ]},
+                        {"kind":"square","title":"Activities","items":[
+                          {"kind":"playlist","id":"pl.1","title":"Chill Mix","subtitle":"Apple Music"}
+                        ]},
+                        {"kind":"square","title":"Empty","items":[]}
+                      ]
+                    }
+                """.trimIndent(),
+            ),
+        )
+        CoreBridgeRegistry.install(bridge)
+        val shelves = AppleRepository.searchLanding().getOrThrow()
+        assertEquals("searchLanding", bridge.calls.last().first)
+        assertEquals(listOf("Categories", "Activities"), shelves.map { it.title })
+        assertEquals("Pop", shelves[0].items.single().title)
+        assertTrue(shelves[0].items.single().browseId != null)
+        assertEquals("Chill Mix", shelves[1].items.single().title)
+        assertEquals("am:playlist:pl.1", shelves[1].items.single().browseId)
+    }
+
+    @Test
     fun suggestionsAndAccountReadCoreReplies(): Unit = runBlocking {
         CoreBridgeRegistry.install(
             FakeBridge(

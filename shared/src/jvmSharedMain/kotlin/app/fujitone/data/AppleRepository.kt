@@ -245,6 +245,16 @@ object AppleRepository {
             .map { page -> SearchPage(page.rows.filterNot { it is SearchResult.Browse }, continuation = null) }
     }
 
+    /**
+     * Apple's search landing page: the categories and editorial shelves the
+     * Search tab shows before a term is typed. The sections come back in the
+     * same shape as a Home feed so the same shelf cards draw them.
+     */
+    suspend fun searchLanding(): Result<List<HomeShelf>> = callResult("searchLanding", "{}") { raw ->
+        val dto = AppleJson.decodeFromString(ApplePageDto.serializer(), raw)
+        dto.sections.mapNotNull { it.toHomeShelf() }
+    }
+
     suspend fun resolveAudio(song: Song): Song = song
 
     suspend fun resolveVideo(song: Song): Song? = null

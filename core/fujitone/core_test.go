@@ -87,6 +87,7 @@ func TestCallWithoutAccountReturnsTypedError(t *testing.T) {
 	for name, args := range map[string]string{
 		"home":              `{}`,
 		"search":            `{"term":"beatles"}`,
+		"searchLanding":     `{}`,
 		"searchSuggestions": `{"term":"beat"}`,
 		"recent":            `{"limit":10}`,
 		"account":           `{}`,

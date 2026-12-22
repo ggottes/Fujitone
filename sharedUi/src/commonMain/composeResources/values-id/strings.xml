@@ -238,4 +238,6 @@
     <string name="favorites_only">Favorites Only</string>
     <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
     <string name="library_load_failed">Couldn\'t load your library.</string>
+    <string name="search_top_result">Hasil Teratas</string>
+    <string name="search_discover">Jelajahi</string>
 </resources>

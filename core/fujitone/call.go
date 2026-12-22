@@ -15,10 +15,10 @@ import (
 // and playback vertical slice. Endpoints that touch the network run here, so
 // callers keep this off the main thread.
 //
-// Known methods: "home", "search", "searchSuggestions", "recent", "account",
-// "streamUrl", "page", "pageMore", "grouping", "radio", "library",
-// "libraryPins", "libraryPin", "librarySave", "playlist", "rate",
-// "deviceSlots", "removeDeviceSlot".
+// Known methods: "home", "search", "searchMore", "searchLanding",
+// "searchSuggestions", "recent", "account", "streamUrl", "page", "pageMore",
+// "grouping", "radio", "library", "libraryPins", "libraryPin", "librarySave",
+// "playlist", "rate", "deviceSlots", "removeDeviceSlot".
 func (c *Core) Call(method, argsJSON string) *Result {
 	method = strings.TrimSpace(method)
 	raw := strings.TrimSpace(argsJSON)
@@ -34,12 +34,22 @@ func (c *Core) Call(method, argsJSON string) *Result {
 			return fail(err)
 		}
 		return c.Home(a.AccountID)
-	case "search":
+	case "search", "searchMore":
+		// "searchMore" is the same dispatch with the page offset filled in
+		// for the next slice of a result set.
 		var a searchArgs
 		if err := decodeArgs(raw, &a); err != nil {
 			return fail(err)
 		}
 		return c.search(a)
+	case "searchLanding":
+		var a struct {
+			AccountID string `json:"accountId"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.searchLanding(a.AccountID)
 	case "searchSuggestions":
 		var a struct {
 			AccountID string `json:"accountId"`
