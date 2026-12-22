@@ -522,6 +522,7 @@
     <string name="start_radio">라디오 시작</string>
     <string name="shared_link">공유 링크</string>
     <string name="radio_started">%1$s 라디오 시작함</string>
+    <string name="station_unavailable">지금은 이 방송국을 재생할 수 없습니다. 나중에 다시 시도해 주세요.</string>
     <string name="saved_to_fujitone_folder">Music/Fujitone에 저장 완료</string>
     <string name="nothing_downloading">다운로드 중인 항목 없음</string>
     <string name="nothing_to_explore">지금은 탐색할 항목 없음</string>

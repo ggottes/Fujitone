@@ -518,6 +518,7 @@
     <string name="shared_link">Delad länk</string>
     <string name="opened_file">Öppnad fil</string>
     <string name="radio_started">%1$s-radio startad</string>
+    <string name="station_unavailable">Den här stationen kan inte spelas just nu. Försök igen senare.</string>
     <string name="saved_to_fujitone_folder">Sparad till Musik/Fujitone</string>
     <string name="nothing_downloading">Inget laddas ner</string>
     <string name="nothing_to_explore">Inget att utforska just nu</string>

@@ -31,6 +31,8 @@ type libraryAPI interface {
 	AddPlaylistTracks(ctx context.Context, mediaUserToken, playlistID string, trackIDs []string) error
 	RemovePlaylistTracks(ctx context.Context, mediaUserToken, playlistID string, trackIDs []string) error
 	AddToLibrary(ctx context.Context, mediaUserToken, resourceType, id string) (string, error)
+	PersonalStations(ctx context.Context, storefront, mediaUserToken string) ([]library.Station, error)
+	RecentRadioStations(ctx context.Context, mediaUserToken string, limit int) ([]library.Station, error)
 }
 
 // libraryJSON is the reply of the "library", "libraryPins" and "library"

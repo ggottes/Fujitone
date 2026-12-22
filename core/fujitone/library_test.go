@@ -22,6 +22,11 @@ type fakeLibrary struct {
 	favSeen    []bool
 	lastOffset []int
 	lastLimit  []int
+
+	personalStations []library.Station
+	recentStations   []library.Station
+	stationErr       error
+	recentStationErr error
 }
 
 func newFakeLibrary(kind library.Kind, items []library.Item) *fakeLibrary {
@@ -112,6 +117,18 @@ func (f *fakeLibrary) RemovePlaylistTracks(context.Context, string, string, []st
 }
 func (f *fakeLibrary) AddToLibrary(context.Context, string, string, string) (string, error) {
 	return "l.added", f.err
+}
+func (f *fakeLibrary) PersonalStations(context.Context, string, string) ([]library.Station, error) {
+	if f.stationErr != nil {
+		return nil, f.stationErr
+	}
+	return f.personalStations, nil
+}
+func (f *fakeLibrary) RecentRadioStations(context.Context, string, int) ([]library.Station, error) {
+	if f.recentStationErr != nil {
+		return nil, f.recentStationErr
+	}
+	return f.recentStations, nil
 }
 
 func TestLibraryItemKindNormalisation(t *testing.T) {

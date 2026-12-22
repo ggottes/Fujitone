@@ -576,6 +576,7 @@
     <string name="shared_link">Shared link</string>
     <string name="opened_file">Opened file</string>
     <string name="radio_started">%1$s radio started</string>
+    <string name="station_unavailable">This station can\'t play right now. Try again later.</string>
     <string name="saved_to_fujitone_folder">Saved to Music/Fujitone</string>
     <string name="nothing_downloading">Nothing downloading</string>
     <string name="nothing_to_explore">Nothing to explore right now</string>

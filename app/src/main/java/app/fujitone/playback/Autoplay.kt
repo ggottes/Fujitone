@@ -2,6 +2,7 @@ package app.fujitone.playback
 
 import app.fujitone.data.AppleRepository
 import app.fujitone.data.listentogether.ListenTogether
+import app.fujitone.data.model.PlaybackSourceType
 import app.fujitone.data.model.QueueTier
 import app.fujitone.data.model.Song
 import app.fujitone.playback.QueueCoordinator.asQueueEntry
@@ -9,6 +10,21 @@ import kotlinx.coroutines.CancellationException
 
 /** Most AutoPlay-suggested tracks kept queued ahead of the current one at once. */
 const val MAX_QUEUED_AUTOPLAY = 10
+
+/** How many tracks one station batch asks Apple for. */
+const val STATION_BATCH_SIZE = 25
+
+/** How many empty or failed batches a station asks for before giving up this round. */
+const val STATION_BATCH_ATTEMPTS = 3
+
+/**
+ * The station a queue entry belongs to, when it is playing a station rather
+ * than a radio seeded by a song: station entries carry the station id in
+ * [Song.playbackSourceId] under [PlaybackSourceType.STATION].
+ */
+fun stationIdFor(song: Song): String? = song.playbackSourceId?.takeIf {
+    song.playbackSourceType == PlaybackSourceType.STATION && it.isNotBlank()
+}
 
 /**
  * Whether AutoPlay is on for the music this device is playing.
@@ -91,6 +107,8 @@ suspend fun loadAutoplayTracks(
     seedSong: Song,
     limit: Int = MAX_QUEUED_AUTOPLAY,
 ): Result<List<Song>> {
+    val stationId = stationIdFor(seedSong)
+    if (stationId != null) return loadStationTracks(existing, seedSong, stationId, limit)
     val seed = youtubeSeedFor(seedSong) ?: return Result.success(emptyList())
     // A music video plays on with music videos, as YouTube Music does — unless
     // they would only be converted again, when the station's songs are the answer.
@@ -107,4 +125,41 @@ suspend fun loadAutoplayTracks(
             playbackSourceId = seedSong.playbackSourceId,
         ).asQueueEntry(QueueTier.AUTOPLAY)
     })
+}
+
+/**
+ * The next batch of a station that plays on without end: Apple's `stationNext`
+ * answers with what the station would play next, and a batch with nothing new
+ * in it (or a refused one) is asked for again a couple of times before this
+ * round gives up, as Ringo's radio feed does.
+ */
+private suspend fun loadStationTracks(
+    existing: List<Song>,
+    seedSong: Song,
+    stationId: String,
+    limit: Int,
+): Result<List<Song>> {
+    var failure: Throwable? = null
+    for (attempt in 0 until STATION_BATCH_ATTEMPTS) {
+        val related = AppleRepository.stationNext(stationId, STATION_BATCH_SIZE)
+            .getOrElse {
+                failure = it
+                continue
+            }
+        if (related.isEmpty()) continue
+        val fresh = related
+            .filterNot { candidate -> existing.any { QueueBuilder.isSameRecording(it, candidate) } }
+            .distinctBy { it.videoId }
+            .take(limit.coerceAtLeast(0))
+        if (fresh.isEmpty()) continue
+        return Result.success(fresh.map {
+            it.copy(
+                radioName = seedSong.radioName,
+                playbackSource = seedSong.playbackSource,
+                playbackSourceType = PlaybackSourceType.STATION,
+                playbackSourceId = stationId,
+            ).asQueueEntry(QueueTier.AUTOPLAY)
+        })
+    }
+    return failure?.let { Result.failure(it) } ?: Result.success(emptyList())
 }

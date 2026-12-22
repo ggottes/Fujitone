@@ -948,6 +948,7 @@
     <string name="profiles">Profils</string>
 
     <string name="radio_started">Radio %1$s démarrée</string>
+    <string name="station_unavailable">Cette station ne peut pas être lue pour le moment. Réessayez plus tard.</string>
 
     <string name="revert_to_original">Rétablir l\'original</string>
 

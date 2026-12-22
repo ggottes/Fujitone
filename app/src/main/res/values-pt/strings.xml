@@ -952,6 +952,7 @@
     <string name="profiles">Perfis</string>
 
     <string name="radio_started">Rádio %1$s iniciada</string>
+    <string name="station_unavailable">Esta estação não pode tocar agora. Tente novamente mais tarde.</string>
 
     <string name="revert_to_original">Reverter para o original</string>
 

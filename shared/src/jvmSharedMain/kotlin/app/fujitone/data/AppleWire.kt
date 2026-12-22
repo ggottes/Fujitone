@@ -189,6 +189,26 @@ internal data class AppleGroupingArgs(val name: String)
 internal data class AppleRadioArgs(val seedId: String)
 
 @Serializable
+internal data class AppleStationNextArgs(val stationId: String, val limit: Int = 0)
+
+@Serializable
+internal data class AppleStationDto(
+    val id: String = "",
+    val name: String = "",
+    val subtitle: String = "",
+    val description: String = "",
+    val artworkUrl: String = "",
+    val wideUrl: String = "",
+    val format: String = "",
+    val live: Boolean = false,
+)
+
+@Serializable
+internal data class AppleStationsDto(
+    val stations: List<AppleStationDto> = emptyList(),
+)
+
+@Serializable
 internal data class AppleRateArgs(val trackId: String, val on: Boolean)
 
 @Serializable

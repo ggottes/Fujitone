@@ -468,6 +468,8 @@ enum class PlaybackSourceType {
     BROWSE,
     SHARED_LINK,
     QUEUE,
+    /** A station started from its card; [Song.playbackSourceId] is the station id. */
+    STATION,
 }
 
 /** A non-track search result: album, artist or playlist. */
@@ -526,6 +528,29 @@ data class ShelfItem(
     val libraryId: String = "",
     /** Whether the item is pinned to the top of the Library. */
     val pinned: Boolean = false,
+    /**
+     * An Apple live broadcast (an "On Air" / live-radio card) rather than a
+     * station made of songs. Live cards keep opening their own page; a station
+     * card starts playing straight away.
+     */
+    val isLive: Boolean = false,
+)
+
+/**
+ * A station from the account's own stations ("Your Station" / "Mertcan's
+ * Station") or its recently played radio stations. [browseId] is the same
+ * `am:station:<id>` a station card carries, so tapping one plays it the same
+ * way.
+ */
+data class RadioStation(
+    val id: String,
+    val name: String,
+    val subtitle: String = "",
+    val description: String = "",
+    val artworkUrl: String? = null,
+    val wideUrl: String? = null,
+    val format: String = "",
+    val live: Boolean = false,
 )
 
 /**

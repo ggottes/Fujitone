@@ -947,6 +947,7 @@
     <string name="profiles">Profile</string>
 
     <string name="radio_started">%1$s Radio gestartet</string>
+    <string name="station_unavailable">Dieser Sender kann gerade nicht abgespielt werden. Versuche es später noch einmal.</string>
 
     <string name="revert_to_original">Auf Original zurücksetzen</string>
 

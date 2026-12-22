@@ -17,8 +17,9 @@ import (
 //
 // Known methods: "home", "search", "searchMore", "searchLanding",
 // "searchSuggestions", "recent", "account", "streamUrl", "page", "pageMore",
-// "grouping", "radio", "library", "libraryPins", "libraryPin", "librarySave",
-// "playlist", "rate", "deviceSlots", "removeDeviceSlot".
+// "grouping", "radio", "stationNext", "personalStations", "library",
+// "libraryPins", "libraryPin", "librarySave", "playlist", "rate",
+// "deviceSlots", "removeDeviceSlot".
 func (c *Core) Call(method, argsJSON string) *Result {
 	method = strings.TrimSpace(method)
 	raw := strings.TrimSpace(argsJSON)
@@ -112,6 +113,24 @@ func (c *Core) Call(method, argsJSON string) *Result {
 			return fail(err)
 		}
 		return c.radioSongs(a.AccountID, a.SeedID)
+	case "stationNext":
+		var a struct {
+			AccountID string `json:"accountId"`
+			StationID string `json:"stationId"`
+			Limit     int    `json:"limit"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.stationNext(a.AccountID, a.StationID, a.Limit)
+	case "personalStations":
+		var a struct {
+			AccountID string `json:"accountId"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.personalStations(a.AccountID)
 	case "library":
 		var a libraryRequest
 		if err := decodeArgs(raw, &a); err != nil {

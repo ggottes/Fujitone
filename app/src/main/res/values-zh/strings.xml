@@ -926,6 +926,7 @@
     <string name="profiles">个人资料</string>
 
     <string name="radio_started">已开启 %1$s 电台</string>
+    <string name="station_unavailable">此电台目前无法播放，请稍后再试。</string>
 
     <string name="revert_to_original">还原为原始版本</string>
 

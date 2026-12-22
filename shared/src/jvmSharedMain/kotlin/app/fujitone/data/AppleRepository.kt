@@ -15,6 +15,7 @@ import app.fujitone.data.model.LikeStatus
 import app.fujitone.data.model.MoodGenre
 import app.fujitone.data.model.MoodGenreSection
 import app.fujitone.data.model.PlaylistPrivacy
+import app.fujitone.data.model.RadioStation
 import app.fujitone.data.model.SearchFilter
 import app.fujitone.data.model.SearchResult
 import app.fujitone.data.model.ShelfItem
@@ -505,6 +506,45 @@ object AppleRepository {
             val songs = AppleJson.decodeFromString(AppleSongsDto.serializer(), raw).songs.mapNotNull { it.toSong() }
             songs.filterNot { it.videoId == videoId }.ifEmpty { songs }
         }
+    }
+
+    /**
+     * The next tracks of a station. A station card starts its queue from one
+     * of these batches and asks again as the queue runs low, so the station
+     * plays on without end.
+     */
+    suspend fun stationNext(stationId: String, limit: Int = 0): Result<List<Song>> {
+        val id = stationId.trim()
+        if (id.isEmpty()) return Result.success(emptyList())
+        val args = AppleStationNextArgs(stationId = id, limit = limit)
+        return callResult("stationNext", encodeArgs(AppleStationNextArgs.serializer(), args)) { raw ->
+            AppleJson.decodeFromString(AppleSongsDto.serializer(), raw).songs.mapNotNull { it.toSong() }
+        }
+    }
+
+    /**
+     * The signed-in account's own stations ("Your Station" / "Mertcan's
+     * Station"). An empty list is a normal answer for accounts Apple lists none
+     * for.
+     */
+    suspend fun personalStations(): Result<List<RadioStation>> =
+        callResult("personalStations", "{}") { raw ->
+            AppleJson.decodeFromString(AppleStationsDto.serializer(), raw).stations.mapNotNull { it.toRadioStation() }
+        }
+
+    private fun AppleStationDto.toRadioStation(): RadioStation? {
+        val stationId = id.trim()
+        if (stationId.isEmpty()) return null
+        return RadioStation(
+            id = stationId,
+            name = name.trim().ifEmpty { subtitle.trim() },
+            subtitle = subtitle.trim().ifEmpty { format.trim() },
+            description = description.trim(),
+            artworkUrl = squareArtwork(artworkUrl.ifBlank { wideUrl }),
+            wideUrl = wideArtworkUrl(wideUrl.ifBlank { artworkUrl }),
+            format = format.trim(),
+            live = live,
+        )
     }
 
     /**
@@ -1165,6 +1205,7 @@ object AppleRepository {
                     isExplicit = explicit,
                     libraryId = libraryId,
                     pinned = pinned,
+                    isLive = isLive,
                 )
             }
         }

@@ -926,6 +926,7 @@
     <string name="profiles">Profil</string>
 
     <string name="radio_started">Radio %1$s dimulai</string>
+    <string name="station_unavailable">Stasiun ini tidak dapat diputar saat ini. Coba lagi nanti.</string>
 
     <string name="revert_to_original">Kembalikan ke asli</string>
 

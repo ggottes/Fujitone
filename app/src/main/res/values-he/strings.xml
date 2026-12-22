@@ -956,6 +956,7 @@
     <string name="profiles">פרופילים</string>
 
     <string name="radio_started">רדיו %1$s הופעל</string>
+    <string name="station_unavailable">התחנה הזו לא יכולה להתנגן כרגע. נסו שוב מאוחר יותר.</string>
 
     <string name="revert_to_original">שחזר למקור</string>
 

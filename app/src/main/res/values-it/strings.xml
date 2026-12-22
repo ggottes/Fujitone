@@ -376,6 +376,7 @@
     <string name="starting">Avvio</string>
     <string name="start_radio">Avvia radio</string>
     <string name="radio_started">Radio %1$s avviata</string>
+    <string name="station_unavailable">Questa stazione non può essere riprodotta al momento. Riprova più tardi.</string>
     <string name="saved_to_fujitone_folder">Salvato in Musica/Fujitone</string>
     <string name="nothing_downloading">Nessun download in corso</string>
     <string name="nothing_to_explore">Niente da esplorare al momento</string>

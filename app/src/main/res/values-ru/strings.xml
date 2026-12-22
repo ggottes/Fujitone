@@ -975,6 +975,7 @@
     <string name="profiles">Профили</string>
 
     <string name="radio_started">Радио %1$s запущено</string>
+    <string name="station_unavailable">Эта станция сейчас не может воспроизводиться. Попробуйте позже.</string>
 
     <string name="revert_to_original">Вернуть оригинал</string>
 

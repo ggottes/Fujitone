@@ -1010,6 +1010,7 @@
     <string name="playlist_action">プレイリスト</string>
 
     <string name="radio_started">%1$s ラジオを開始しました</string>
+    <string name="station_unavailable">このステーションは現在再生できません。後でもう一度お試しください。</string>
 
     <string name="revert_to_original">オリジナルに戻す</string>
 

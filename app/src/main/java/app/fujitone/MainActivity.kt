@@ -401,6 +401,9 @@ private const val TOP_FADE_RAMP = 0.3f
 
 private const val INITIAL_RADIO_TRACKS = 24
 
+/** How many tracks a station card's first batch asks Apple for. */
+private const val INITIAL_STATION_TRACKS = 24
+
 /** Duration of the smooth scroll-to-top animation in milliseconds. */
 private const val SCROLL_TO_TOP_DURATION_MS = 550
 
@@ -1797,6 +1800,44 @@ private fun BitChordApp(
             }
         }
     }
+    /**
+     * A station card (Apple Radio's station cards, the library's own station):
+     * starts the station straight away instead of opening a track list. The
+     * first batch plays now and the queue's AutoPlay tail keeps asking
+     * `stationNext` for the next one as it runs low, so the station plays on
+     * without end. A station that cannot load leaves the current queue alone.
+     */
+    val playStation: (ShelfItem) -> Unit = { item ->
+        val stationId = item.browseId?.let { AppleIds.idOf(it) }.orEmpty()
+        if (stationId.isNotBlank()) {
+            val request = ++playRequestGeneration
+            scope.launch {
+                if (refusedByHost()) return@launch
+                val songs = AppleRepository.stationNext(stationId, INITIAL_STATION_TRACKS)
+                    .getOrElse {
+                        Toast.makeText(context, R.string.station_unavailable, Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    .map { song ->
+                        song.copy(
+                            radioName = item.title,
+                            playbackSource = item.title,
+                            playbackSourceType = PlaybackSourceType.STATION,
+                            playbackSourceId = stationId,
+                        ).asQueueEntry(QueueTier.CONTEXT)
+                    }
+                if (request != playRequestGeneration) return@launch
+                if (songs.isEmpty()) {
+                    Toast.makeText(context, R.string.station_unavailable, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val c = controller ?: return@launch
+                c.beginRadioQueue()
+                c.playSongs(songs, 0)
+                c.commitRadioQueue()
+            }
+        }
+    }
     val addToQueue: (Song) -> Unit = { song ->
         scope.launch {
             if (refusedByHost()) return@launch
@@ -2151,14 +2192,15 @@ private fun BitChordApp(
      * A card on Home, New, Radio, a shelf page or a detail page's shelves: a
      * song starts its radio, an external link opens in the browser, an
      * editorial page (room, multiroom, curator, grouping, recommendation,
-     * charts, label, view…) opens as a page of shelves, and everything else is
-     * the album/playlist/artist/station detail page.
+     * charts, label, view…) opens as a page of shelves, a station card starts
+     * playing the station straight away, and everything else is the
+     * album/playlist/artist/live-radio detail page.
      */
     val openShelfItem: (ShelfItem, String, PlaybackSourceType, String?) -> Unit =
         { item, shelfTitle, source, sourceId ->
             val song = shelfSong(item)
             val browseId = item.browseId
-            when (AppleIds.shelfDestination(hasSong = song != null, browseId = browseId)) {
+            when (AppleIds.shelfDestination(hasSong = song != null, browseId = browseId, isLive = item.isLive)) {
                 AppleIds.ShelfDestination.SONG -> {
                     if (song != null) playRadio(song, QueueSource(shelfTitle, source, sourceId))
                 }
@@ -2177,6 +2219,7 @@ private fun BitChordApp(
                         )
                     }
                 }
+                AppleIds.ShelfDestination.STATION -> playStation(item)
                 AppleIds.ShelfDestination.DETAIL -> {
                     if (browseId != null) {
                         viewModel.openDetail(
@@ -2943,6 +2986,12 @@ private fun BitChordApp(
                         navigator.push(AppRoute.Replay)
                     }
                     PlaybackSourceType.EXPLORE -> selectedTab = TAB_EXPLORE
+                    // A station lives on the Radio tab, alongside the account's
+                    // own station card that started it.
+                    PlaybackSourceType.STATION -> {
+                        selectedTab = TAB_RADIO
+                        viewModel.onRadioShown()
+                    }
                     PlaybackSourceType.SHARED_LINK -> {
                         val id = sourceId ?: return@openSource
                         context.startActivity(

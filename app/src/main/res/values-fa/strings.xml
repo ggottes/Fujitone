@@ -539,6 +539,7 @@
     <string name="shared_link">پیوند اشتراک‌گذاری‌شده</string>
     <string name="opened_file">فایل بازشده</string>
     <string name="radio_started">رادیوی %1$s شروع شد</string>
+    <string name="station_unavailable">این ایستگاه در حال حاضر قابل پخش نیست. بعداً دوباره تلاش کنید.</string>
     <string name="saved_to_fujitone_folder">در Music/Fujitone ذخیره شد</string>
     <string name="nothing_downloading">چیزی در حال دانلود نیست</string>
     <string name="nothing_to_explore">در حال حاضر چیزی برای کاوش نیست</string>

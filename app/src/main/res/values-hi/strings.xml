@@ -947,6 +947,7 @@
     <string name="profiles">प्रोफ़ाइलें</string>
 
     <string name="radio_started">%1$s रेडियो शुरू हुआ</string>
+    <string name="station_unavailable">यह स्टेशन अभी नहीं चल सकता. बाद में फिर कोशिश करें.</string>
 
     <string name="revert_to_original">मूल संस्करण पर वापस जाएं</string>
 

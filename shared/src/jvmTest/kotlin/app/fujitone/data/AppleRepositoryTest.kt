@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -634,8 +635,13 @@ class AppleRepositoryTest {
             AppleIds.shelfDestination(hasSong = false, browseId = "am:album:1"),
         )
         assertEquals(
-            AppleIds.ShelfDestination.DETAIL,
+            AppleIds.ShelfDestination.STATION,
             AppleIds.shelfDestination(hasSong = false, browseId = "am:station:ra.1"),
+        )
+        // A live broadcast keeps its own page instead of starting a station queue.
+        assertEquals(
+            AppleIds.ShelfDestination.DETAIL,
+            AppleIds.shelfDestination(hasSong = false, browseId = "am:station:ra.live", isLive = true),
         )
         assertEquals(
             AppleIds.ShelfDestination.NONE,
@@ -645,6 +651,79 @@ class AppleRepositoryTest {
             AppleIds.ShelfDestination.NONE,
             AppleIds.shelfDestination(hasSong = false, browseId = null),
         )
+    }
+
+    @Test
+    fun stationNextMapsSongsAndTrimsStationId(): Unit = runBlocking {
+        val bridge = FakeBridge(
+            replies = mapOf(
+                "stationNext" to """
+                    {"songs":[
+                      {"id":"s1","title":"Next One","artist":"Artist","album":"Album","artwork":"https://art/1"},
+                      {"id":"s2","title":"Next Two","artist":"Artist"}
+                    ]}
+                """.trimIndent(),
+            ),
+        )
+        CoreBridgeRegistry.install(bridge)
+        val songs = AppleRepository.stationNext("  ra.u-123 ", limit = 25).getOrThrow()
+        assertEquals(listOf("Next One", "Next Two"), songs.map { it.title })
+        assertEquals("stationNext", bridge.calls.last().first)
+        val args = bridge.calls.last().second
+        assertTrue(args.contains("\"stationId\":\"ra.u-123\""), args)
+        assertTrue(args.contains("\"limit\":25"), args)
+        assertTrue(AppleRepository.stationNext("   ").getOrThrow().isEmpty())
+    }
+
+    @Test
+    fun personalStationsMapsStationsAndDropsBlankIds(): Unit = runBlocking {
+        CoreBridgeRegistry.install(
+            FakeBridge(
+                replies = mapOf(
+                    "personalStations" to """
+                        {"stations":[
+                          {"id":"ra.u-1","name":"Mertcan's Station","subtitle":"Made for You",
+                           "artworkUrl":"https://is1-ssl.mzstatic.com/image/thumb/Music/a/source/{w}x{h}bb.jpg",
+                           "wideUrl":"https://is1-ssl.mzstatic.com/image/thumb/Music/w/source/{w}x{h}bb.jpg"},
+                          {"id":"  ","name":"No Id"},
+                          {"id":"ra.2","wideUrl":"https://is1-ssl.mzstatic.com/image/thumb/Music/b/source/{w}x{h}bb.jpg","live":true}
+                        ]}
+                    """.trimIndent(),
+                ),
+            ),
+        )
+        val stations = AppleRepository.personalStations().getOrThrow()
+        assertEquals(listOf("ra.u-1", "ra.2"), stations.map { it.id })
+        val first = stations[0]
+        assertEquals("Mertcan's Station", first.name)
+        assertEquals("Made for You", first.subtitle)
+        assertTrue(first.artworkUrl!!.contains("600x600bb"), first.artworkUrl)
+        assertEquals(false, first.live)
+        assertTrue(stations[1].live)
+        assertTrue(stations[1].wideUrl!!.contains("720x405bb"), stations[1].wideUrl)
+    }
+
+    @Test
+    fun liveStationCardsCarryTheLiveFlag(): Unit = runBlocking {
+        CoreBridgeRegistry.install(
+            FakeBridge(
+                replies = mapOf(
+                    "home" to """
+                        {"sections":[
+                          {"kind":"live","title":"On Air","items":[
+                            {"kind":"station","id":"ra.live","title":"Apple Music 1","subtitle":"Live","isLive":true},
+                            {"kind":"station","id":"ra.u-1","title":"Your Station","subtitle":"Made for You"}
+                          ]}
+                        ]}
+                    """.trimIndent(),
+                ),
+            ),
+        )
+        val items = AppleRepository.home().getOrThrow().shelves.single().items
+        assertTrue(items[0].isLive)
+        assertEquals("am:station:ra.live", items[0].browseId)
+        assertFalse(items[1].isLive)
+        assertEquals("am:station:ra.u-1", items[1].browseId)
     }
 
     @Test

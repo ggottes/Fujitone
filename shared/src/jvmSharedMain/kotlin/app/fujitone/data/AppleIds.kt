@@ -144,12 +144,18 @@ object AppleIds {
         EXTERNAL_URL,
         /** An editorial page: opens as a page of shelves. */
         EDITORIAL_PAGE,
-        /** An album, playlist, artist, station or other detail page. */
+        /** An album, playlist, artist or other detail page. */
         DETAIL,
+        /** A station made of songs: starts playing straight away. */
+        STATION,
         NONE,
     }
 
-    fun shelfDestination(hasSong: Boolean, browseId: String?): ShelfDestination = when {
+    /**
+     * [isLive] marks an Apple live broadcast (`live` shelf cards): those keep
+     * their own detail page, while a station card starts playing directly.
+     */
+    fun shelfDestination(hasSong: Boolean, browseId: String?, isLive: Boolean = false): ShelfDestination = when {
         hasSong -> ShelfDestination.SONG
         browseId == null -> ShelfDestination.NONE
         !isApple(browseId) -> ShelfDestination.DETAIL
@@ -162,6 +168,7 @@ object AppleIds {
                 ShelfDestination.NONE
             }
         }
+        kindOf(browseId) == "station" && !isLive -> ShelfDestination.STATION
         kindOf(browseId) in EDITORIAL_PAGE_KINDS -> ShelfDestination.EDITORIAL_PAGE
         else -> ShelfDestination.DETAIL
     }
