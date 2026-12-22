@@ -4346,7 +4346,7 @@ private fun BitChordApp(
                                 // profile off its album pages too.
                                 if (!isReleaseDetail) TopBarAccountButton(
                                     account = account,
-                                    onClick = { navigator.push(AppRoute.AccountScrobbling) },
+                                    onClick = { navigator.push(AppRoute.Settings) },
                                     onSwipeProfile = { false },
                                 )
                             }
