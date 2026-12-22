@@ -135,6 +135,25 @@ internal data class AppleLimitArgs(val limit: Int)
 internal data class AppleSearchContinuation(val term: String, val offset: Int)
 
 @Serializable
+internal data class ApplePageArgs(val kind: String, val id: String)
+
+@Serializable
+internal data class AppleGroupingArgs(val name: String)
+
+@Serializable
+internal data class AppleRadioArgs(val seedId: String)
+
+@Serializable
+internal data class AppleRateArgs(val trackId: String, val on: Boolean)
+
+@Serializable
+internal data class AppleLibraryDto(
+    val liked: List<AppleSongDto> = emptyList(),
+    val songs: List<AppleSongDto> = emptyList(),
+    val sections: List<AppleSectionDto> = emptyList(),
+)
+
+@Serializable
 internal data class AppleStreamArgs(val trackId: String, val quality: String)
 
 @Serializable

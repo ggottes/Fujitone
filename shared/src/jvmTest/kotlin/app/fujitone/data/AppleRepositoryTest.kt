@@ -1,6 +1,7 @@
 package app.fujitone.data
 
 import app.fujitone.data.model.BrowseType
+import app.fujitone.data.model.LikeStatus
 import app.fujitone.data.model.SearchFilter
 import app.fujitone.data.model.SearchResult
 import app.fujitone.data.model.ShelfLayout
@@ -216,6 +217,144 @@ class AppleRepositoryTest {
         assertEquals(44100, target.sampleRate)
         assertTrue(bridge.calls.last().second.contains("\"quality\":\"lossless+headphones\""))
         assertTrue(AppleRepository.resolveStream("  ", "high").isFailure)
+    }
+
+    @Test
+    fun libraryMapsLikedSongsShelvesAndLikedCard(): Unit = runBlocking {
+        CoreBridgeRegistry.install(
+            FakeBridge(
+                replies = mapOf(
+                    "library" to """
+                        {"liked":[{"id":"s1","title":"One","artist":"A","artwork":"https://is1-ssl.mzstatic.com/image/thumb/1/source/{w}x{h}bb.jpg"}],
+                         "songs":[{"id":"s2","title":"Two","artist":"B"}],
+                         "sections":[{"kind":"square","title":"Albums","items":[
+                           {"kind":"album","id":"l.1","catalogId":"111","title":"An Album","subtitle":"Artist"}
+                         ]}]}
+                    """.trimIndent(),
+                ),
+            ),
+        )
+        val page = AppleRepository.library().getOrThrow()
+        assertEquals(listOf("One"), page.likedSongs.map { it.title })
+        assertEquals(listOf("Two"), page.librarySongs.map { it.title })
+        assertEquals(listOf("Liked Songs", "Albums"), page.shelves.map { it.title })
+        assertEquals(AppleRepository.LIKED_MUSIC, page.shelves[0].items.single().browseId)
+        assertEquals("am:album:111", page.shelves[1].items.single().browseId)
+
+        val liked = AppleRepository.browseSongs(AppleRepository.LIKED_MUSIC).getOrThrow()
+        assertEquals(listOf("One"), liked.songs.map { it.title })
+    }
+
+    @Test
+    fun detailPagesMapSongsHeaderAndDescription(): Unit = runBlocking {
+        val bridge = FakeBridge(
+            replies = mapOf(
+                "page" to """
+                    {"title":"Abbey Road","subtitle":"The Beatles · 1969","description":"Notes",
+                     "imageUrl":"https://is1-ssl.mzstatic.com/image/thumb/a/source/{w}x{h}bb.jpg",
+                     "sections":[
+                       {"kind":"tracks","items":[
+                         {"kind":"song","id":"s1","catalogId":"s1","title":"Come Together","artist":"The Beatles",
+                          "album":"Abbey Road","artistId":"a1","albumId":"al1","durationMs":259000}
+                       ]},
+                       {"kind":"square","title":"More by The Beatles","items":[{"kind":"album","id":"2","title":"Let It Be"}]}
+                     ]}
+                """.trimIndent(),
+            ),
+        )
+        CoreBridgeRegistry.install(bridge)
+        val page = AppleRepository.browseSongs("am:album:123").getOrThrow()
+        assertEquals(listOf("Come Together"), page.songs.map { it.title })
+        assertEquals("Abbey Road", page.header?.title)
+        assertEquals("The Beatles · 1969", page.header?.subtitle)
+        assertTrue(page.header?.thumbnailUrl?.endsWith("/600x600bb.jpg") == true)
+        assertEquals("Notes", page.description)
+        assertEquals("am:artist:a1", page.songs.single().artistId)
+        assertEquals("am:album:al1", page.songs.single().albumId)
+        assertTrue(bridge.calls.last().second.contains("\"kind\":\"album\""))
+        assertTrue(bridge.calls.last().second.contains("\"id\":\"123\""))
+
+        assertTrue(AppleRepository.browseSongs("local:page").getOrThrow().songs.isEmpty())
+    }
+
+    @Test
+    fun artistPageKeepsTopSongsAndAlbumShelves(): Unit = runBlocking {
+        CoreBridgeRegistry.install(
+            FakeBridge(
+                replies = mapOf(
+                    "page" to """
+                        {"title":"The Beatles","description":"Bio",
+                         "imageUrl":"https://is1-ssl.mzstatic.com/image/thumb/ar/source/{w}x{h}bb.jpg",
+                         "sections":[
+                           {"kind":"tracks","items":[{"kind":"song","id":"s1","title":"Hey Jude","artist":"The Beatles"}]},
+                           {"kind":"square","title":"Albums","items":[{"kind":"album","id":"2","title":"Let It Be"}]}
+                         ]}
+                    """.trimIndent(),
+                ),
+            ),
+        )
+        val artist = AppleRepository.artistPage("am:artist:136975").getOrThrow()
+        assertEquals(listOf("Hey Jude"), artist.songs.map { it.title })
+        assertEquals(listOf("Albums"), artist.sections.map { it.title })
+        assertEquals("Albums", artist.sections.single().title)
+        assertEquals("The Beatles", artist.name)
+        assertEquals("Bio", artist.description)
+        assertTrue(artist.thumbnailUrl?.endsWith("/600x600bb.jpg") == true)
+    }
+
+    @Test
+    fun exploreAndRadioTabsReadAppleGroupings(): Unit = runBlocking {
+        CoreBridgeRegistry.install(
+            FakeBridge(
+                replies = mapOf(
+                    "grouping" to """
+                        {"title":"New","sections":[
+                          {"kind":"hero","title":"Featured","items":[
+                            {"kind":"playlist","id":"pl.1","title":"New Music","subtitle":"Apple Music"}
+                          ]},
+                          {"kind":"square","title":"Latest Songs","items":[
+                            {"kind":"song","id":"s1","title":"Fresh","subtitle":"Artist"}
+                          ]}
+                        ]}
+                    """.trimIndent(),
+                ),
+            ),
+        )
+        val sections = AppleRepository.moodAndGenres().getOrThrow()
+        assertEquals(listOf("New"), sections.map { it.title })
+        assertEquals(listOf("Featured", "Latest Songs"), sections.single().items.map { it.title })
+        assertEquals(listOf("am:new:0", "am:new:1"), sections.single().items.map { it.browseId })
+
+        val shelves = AppleRepository.moodGenreShelves("am:new:1", null).getOrThrow()
+        assertEquals(listOf("Latest Songs"), shelves.map { it.title })
+        assertEquals("s1", shelves.single().items.single().videoId)
+
+        val mixes = AppleRepository.mixedForYouKeyed().getOrThrow()
+        assertEquals(
+            listOf("am:playlist:pl.1", "s1"),
+            mixes.map { it.item.browseId ?: it.item.videoId },
+        )
+        assertEquals("Fresh", mixes.last().englishTitle)
+    }
+
+    @Test
+    fun radioSeedAndFavoriteHeartCallCore(): Unit = runBlocking {
+        val bridge = FakeBridge(
+            replies = mapOf(
+                "radio" to """
+                    {"songs":[{"id":"seed","title":"Seed","artist":"A"},{"id":"r1","title":"Next","artist":"B"}]}
+                """.trimIndent(),
+                "rate" to "{}",
+            ),
+        )
+        CoreBridgeRegistry.install(bridge)
+        assertEquals(listOf("Next"), AppleRepository.radio("seed").getOrThrow().map { it.title })
+        assertTrue(bridge.calls.last().second.contains("\"seedId\":\"seed\""))
+
+        AppleRepository.rate("s1", LikeStatus.LIKE).getOrThrow()
+        assertTrue(bridge.calls.last().second.contains("\"on\":true"))
+        AppleRepository.rate("s1", LikeStatus.INDIFFERENT).getOrThrow()
+        assertTrue(bridge.calls.last().second.contains("\"on\":false"))
     }
 
     @Test

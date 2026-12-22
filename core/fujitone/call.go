@@ -15,7 +15,7 @@ import (
 // callers keep this off the main thread.
 //
 // Known methods: "home", "search", "searchSuggestions", "recent", "account",
-// "streamUrl".
+// "streamUrl", "page", "grouping", "radio", "library", "rate".
 func (c *Core) Call(method, argsJSON string) *Result {
 	method = strings.TrimSpace(method)
 	raw := strings.TrimSpace(argsJSON)
@@ -73,6 +73,53 @@ func (c *Core) Call(method, argsJSON string) *Result {
 			return fail(err)
 		}
 		return c.streamURL(a.AccountID, a.TrackID, a.Quality)
+	case "page":
+		var a struct {
+			AccountID string `json:"accountId"`
+			Kind      string `json:"kind"`
+			ID        string `json:"id"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.page(a.AccountID, a.Kind, a.ID)
+	case "grouping":
+		var a struct {
+			AccountID string `json:"accountId"`
+			Name      string `json:"name"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.groupingPage(a.AccountID, a.Name)
+	case "radio":
+		var a struct {
+			AccountID string `json:"accountId"`
+			SeedID    string `json:"seedId"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.radioSongs(a.AccountID, a.SeedID)
+	case "library":
+		var a struct {
+			AccountID string `json:"accountId"`
+			Kind      string `json:"kind"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.libraryPage(a.AccountID, a.Kind)
+	case "rate":
+		var a struct {
+			AccountID string `json:"accountId"`
+			TrackID   string `json:"trackId"`
+			On        bool   `json:"on"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.rate(a.AccountID, a.TrackID, a.On)
 	}
 	return fail(&Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "catalog method " + method})
 }

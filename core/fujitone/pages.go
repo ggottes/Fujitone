@@ -1,0 +1,400 @@
+package fujitone
+
+import (
+	"strings"
+
+	"github.com/SyngUp/amcore-hiro-go/ampapi/browse"
+	"github.com/SyngUp/amcore-hiro-go/ampapi/library"
+	"github.com/SyngUp/amcore-hiro-go/amsdk"
+)
+
+// songItem turns a playable Apple song into the item shape browse pages use.
+func songItem(s amsdk.Song) itemJSON {
+	id := s.CatalogID
+	if id == "" {
+		id = s.LibraryID
+	}
+	return itemJSON{
+		Kind:       "song",
+		ID:         id,
+		CatalogID:  s.CatalogID,
+		LibraryID:  s.LibraryID,
+		Title:      s.Title,
+		Subtitle:   s.ArtistName,
+		Artist:     s.ArtistName,
+		Album:      s.AlbumName,
+		Artwork:    s.ArtworkURL,
+		DurationMs: s.Duration.Milliseconds(),
+		Uploaded:   s.Uploaded,
+		Traits:     s.Hints.Traits,
+	}
+}
+
+func songsSection(songs []amsdk.Song) sectionJSON {
+	items := make([]itemJSON, 0, len(songs))
+	for _, s := range songs {
+		if s.CatalogID == "" && s.LibraryID == "" {
+			continue
+		}
+		items = append(items, songItem(s))
+	}
+	return sectionJSON{Kind: "tracks", Items: items}
+}
+
+func libraryItem(it library.Item) itemJSON {
+	kind := it.Type
+	if kind == "" {
+		switch {
+		case strings.HasPrefix(it.ID, "pl.") || strings.HasPrefix(it.ID, "p."):
+			kind = "playlist"
+		case strings.HasPrefix(it.ID, "l."):
+			kind = "album"
+		case strings.HasPrefix(it.ID, "r."):
+			kind = "artist"
+		default:
+			kind = "album"
+		}
+	}
+	// Apple's library "albums" type also covers playlists/artists; the id
+	// prefix is the reliable discriminator.
+	switch {
+	case strings.HasPrefix(it.ID, "pl.") || strings.HasPrefix(it.ID, "p."):
+		kind = "playlist"
+	case strings.HasPrefix(it.ID, "r."):
+		kind = "artist"
+	case strings.HasPrefix(it.ID, "l."):
+		kind = "album"
+	}
+	subtitle := it.ArtistName
+	if kind == "playlist" {
+		subtitle = it.Description
+		if subtitle == "" {
+			subtitle = it.ArtistName
+		}
+	}
+	art := it.ArtworkURL
+	return itemJSON{
+		Kind:       kind,
+		ID:         it.ID,
+		CatalogID:  it.CatalogID,
+		LibraryID:  it.ID,
+		Title:      it.Name,
+		Subtitle:   subtitle,
+		Artist:     it.ArtistName,
+		Album:      it.AlbumName,
+		Artwork:    art,
+		WideArt:    art,
+		DurationMs: it.DurationMS,
+		Track:      it.TrackNumber,
+		Disc:       it.DiscNumber,
+		Uploaded:   it.Uploaded,
+	}
+}
+
+// page returns the detail page of one Apple Music item: album, playlist,
+// artist, curator, room or grouping. The reply is a pageJSON.
+func (c *Core) page(accountID, kind, id string) *Result {
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return fail(&Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "empty page id"})
+	}
+	bc, sf, tok, err := c.editorial(accountID)
+	if err != nil {
+		return fail(err)
+	}
+	ctx := accountCtx(accountID)
+	opts := browse.DetailOptions{MediaUserToken: tok}
+	switch kind {
+	case "album":
+		p, err := bc.RichAlbum(ctx, sf, id, opts)
+		if err != nil {
+			return fail(err)
+		}
+		return ok(pageFromRich(p.Album, firstNonBlank(p.Notes, p.Tagline), p.Tracks, p.Sections))
+	case "playlist":
+		if strings.HasPrefix(id, "p.") {
+			return c.libraryPlaylistPage(accountID, id)
+		}
+		p, err := bc.RichPlaylist(ctx, sf, id, opts)
+		if err != nil {
+			return fail(err)
+		}
+		sub := p.CuratorName
+		if sub == "" {
+			sub = p.Playlist.Subtitle
+		}
+		album := p.Playlist
+		album.Subtitle = sub
+		return ok(pageFromRich(album, p.Description, p.Tracks, p.Sections))
+	case "artist":
+		p, err := bc.RichArtist(ctx, sf, id, opts)
+		if err != nil {
+			return fail(err)
+		}
+		page := pageFromRich(p.Artist, p.Bio, p.TopSongs, p.Sections)
+		if len(p.Albums) > 0 {
+			items := make([]itemJSON, 0, len(p.Albums))
+			for _, it := range p.Albums {
+				items = append(items, toItem(it))
+			}
+			page.Sections = append(page.Sections, sectionJSON{Kind: "square", Title: "Albums", Items: items})
+		}
+		return ok(page)
+	case "curator":
+		p, err := bc.Curator(ctx, sf, id, browse.EditorialOptions{MediaUserToken: tok})
+		if err != nil {
+			return fail(err)
+		}
+		return ok(toPage(p))
+	case "room":
+		p, err := bc.Room(ctx, sf, id, browse.EditorialOptions{MediaUserToken: tok})
+		if err != nil {
+			return fail(err)
+		}
+		return ok(toPage(p))
+	case "grouping":
+		p, err := bc.Grouping(ctx, sf, id, browse.EditorialOptions{MediaUserToken: tok})
+		if err != nil {
+			return fail(err)
+		}
+		return ok(toPage(p))
+	case "station":
+		mgr, err := c.manager()
+		if err != nil {
+			return fail(err)
+		}
+		info, err := mgr.AMPClient().Station(ctx, sf, id)
+		if err != nil {
+			return fail(err)
+		}
+		cl, err := c.client()
+		if err != nil {
+			return fail(err)
+		}
+		data, err := cl.Data(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		songs, _ := data.NextSongs(ctx, id, 50)
+		page := pageJSON{Title: info.Name, Subtitle: info.Format, ImageURL: info.ArtworkURL, WideURL: info.ArtworkURL}
+		page.Sections = []sectionJSON{songsSection(songs)}
+		return ok(page)
+	}
+	return fail(&Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "page kind " + kind})
+}
+
+func firstNonBlank(values ...string) string {
+	for _, v := range values {
+		if s := strings.TrimSpace(v); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func pageFromRich(header browse.Item, description string, tracks []browse.Item, extra []browse.Section) pageJSON {
+	page := pageJSON{
+		Title:       header.Title,
+		Subtitle:    header.Subtitle,
+		Description: description,
+		ImageURL:    header.ImageURL,
+		WideURL:     header.WideURL,
+		Color:       header.Colors.BgColor,
+	}
+	items := make([]itemJSON, 0, len(tracks))
+	for _, it := range tracks {
+		items = append(items, toItem(it))
+	}
+	if len(items) > 0 {
+		page.Sections = append(page.Sections, sectionJSON{Kind: "tracks", Items: items})
+	}
+	page.Sections = append(page.Sections, toSections(extra)...)
+	return page
+}
+
+// libraryPlaylistPage serves a library playlist (p.…): its tracks come from
+// the library API, its header from the same item listing.
+func (c *Core) libraryPlaylistPage(accountID, id string) *Result {
+	cl, err := c.client()
+	if err != nil {
+		return fail(err)
+	}
+	ctx := accountCtx(accountID)
+	data, err := cl.Data(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	songs, err := data.Playlists().Songs(ctx, id)
+	if err != nil {
+		return fail(err)
+	}
+	page := pageJSON{Sections: []sectionJSON{songsSection(songs)}}
+	if pg, perr := data.Library().Items(ctx, library.KindPlaylists, library.ItemsOptions{Limit: 100}); perr == nil {
+		for _, it := range pg.Items {
+			if it.ID == id {
+				page.Title = it.Name
+				page.Subtitle = it.ArtistName
+				page.ImageURL = it.ArtworkURL
+				page.WideURL = it.ArtworkURL
+				break
+			}
+		}
+	}
+	return ok(page)
+}
+
+// groupingPage serves the editorial groupings: "music" is New and "radio" is
+// Radio in Apple Music's own naming.
+func (c *Core) groupingPage(accountID, name string) *Result {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "music"
+	}
+	bc, sf, tok, err := c.editorial(accountID)
+	if err != nil {
+		return fail(err)
+	}
+	p, err := bc.Grouping(accountCtx(accountID), sf, name, browse.EditorialOptions{MediaUserToken: tok})
+	if err != nil {
+		return fail(err)
+	}
+	return ok(toPage(p))
+}
+
+// radioSongs asks the core for a station seeded by one track and returns the
+// first batch of songs it will play.
+func (c *Core) radioSongs(accountID, seedID string) *Result {
+	seedID = strings.TrimSpace(seedID)
+	out := recentJSON{Songs: []songJSON{}}
+	if seedID == "" {
+		return ok(out)
+	}
+	cl, err := c.client()
+	if err != nil {
+		return fail(err)
+	}
+	ctx := accountCtx(accountID)
+	data, err := cl.Data(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	stationID, songs, err := data.Radio(ctx, amsdk.SongFromID(seedID))
+	if err != nil {
+		return fail(err)
+	}
+	_ = stationID
+	for _, s := range songs {
+		out.Songs = append(out.Songs, toSong(s))
+	}
+	return ok(out)
+}
+
+// rate records a like on a track in the account's Apple Music library.
+func (c *Core) rate(accountID, trackID string, on bool) *Result {
+	trackID = strings.TrimSpace(trackID)
+	if trackID == "" {
+		return fail(&Error{Code: CodeSongID, Message: "This song cannot be played."})
+	}
+	cl, err := c.client()
+	if err != nil {
+		return fail(err)
+	}
+	ctx := accountCtx(accountID)
+	data, err := cl.Data(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	if err := data.Library().SetFavorite(ctx, amsdk.SongFromID(trackID), on); err != nil {
+		return fail(err)
+	}
+	return ok(nil)
+}
+
+type libraryJSON struct {
+	Liked    []songJSON    `json:"liked"`
+	Songs    []songJSON    `json:"songs"`
+	Sections []sectionJSON `json:"sections"`
+}
+
+// libraryPage returns the signed-in account's library: liked songs, songs,
+// and shelves for playlists, albums and artists.
+func (c *Core) libraryPage(accountID, kind string) *Result {
+	cl, err := c.client()
+	if err != nil {
+		return fail(err)
+	}
+	ctx := accountCtx(accountID)
+	data, err := cl.Data(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	lib := data.Library()
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	out := libraryJSON{Liked: []songJSON{}, Songs: []songJSON{}, Sections: []sectionJSON{}}
+	want := func(k string) bool { return kind == "" || kind == "all" || kind == k }
+
+	if want("songs") {
+		if page, err := lib.Items(ctx, library.KindSongs, library.ItemsOptions{FavoritesOnly: true, Limit: 50}); err == nil {
+			for _, it := range page.Items {
+				out.Liked = append(out.Liked, itemSong(it))
+			}
+		}
+		if songs, err := lib.Songs(ctx, library.ItemsOptions{Limit: 50}); err == nil {
+			for _, s := range songs {
+				out.Songs = append(out.Songs, toSong(s))
+			}
+		}
+	}
+	if want("playlists") {
+		if page, err := lib.Items(ctx, library.KindPlaylists, library.ItemsOptions{Limit: 50}); err == nil {
+			items := make([]itemJSON, 0, len(page.Items))
+			for _, it := range page.Items {
+				items = append(items, libraryItem(it))
+			}
+			if len(items) > 0 {
+				out.Sections = append(out.Sections, sectionJSON{Kind: "square", Title: "Playlists", Items: items})
+			}
+		}
+	}
+	if want("albums") {
+		if page, err := lib.Items(ctx, library.KindAlbums, library.ItemsOptions{Limit: 50}); err == nil {
+			items := make([]itemJSON, 0, len(page.Items))
+			for _, it := range page.Items {
+				items = append(items, libraryItem(it))
+			}
+			if len(items) > 0 {
+				out.Sections = append(out.Sections, sectionJSON{Kind: "square", Title: "Albums", Items: items})
+			}
+		}
+	}
+	if want("artists") {
+		if page, err := lib.Items(ctx, library.KindArtists, library.ItemsOptions{Limit: 50}); err == nil {
+			items := make([]itemJSON, 0, len(page.Items))
+			for _, it := range page.Items {
+				items = append(items, libraryItem(it))
+			}
+			if len(items) > 0 {
+				out.Sections = append(out.Sections, sectionJSON{Kind: "circle", Title: "Artists", Items: items})
+			}
+		}
+	}
+	return ok(out)
+}
+
+func itemSong(it library.Item) songJSON {
+	id := it.CatalogID
+	if id == "" {
+		id = it.ID
+	}
+	return songJSON{
+		ID:         id,
+		LibraryID:  it.ID,
+		Title:      it.Name,
+		Artist:     it.ArtistName,
+		Album:      it.AlbumName,
+		Artwork:    it.ArtworkURL,
+		DurationMs: it.DurationMS,
+		Uploaded:   it.Uploaded,
+	}
+}

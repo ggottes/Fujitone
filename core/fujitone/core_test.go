@@ -91,6 +91,11 @@ func TestCallWithoutAccountReturnsTypedError(t *testing.T) {
 		"recent":            `{"limit":10}`,
 		"account":           `{}`,
 		"streamUrl":         `{"trackId":"1440857781","quality":"lossless"}`,
+		"page":              `{"kind":"album","id":"1440857781"}`,
+		"grouping":          `{"name":"music"}`,
+		"radio":             `{"seedId":"1440857781"}`,
+		"library":           `{}`,
+		"rate":              `{"trackId":"1440857781","on":true}`,
 	} {
 		res := c.Call(name, args)
 		if res.OK {

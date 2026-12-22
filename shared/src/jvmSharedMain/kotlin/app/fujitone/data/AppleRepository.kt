@@ -11,6 +11,7 @@ import app.fujitone.data.model.KeyedMix
 import app.fujitone.data.model.LibraryPage
 import app.fujitone.data.model.LibraryState
 import app.fujitone.data.model.LikeStatus
+import app.fujitone.data.model.MoodGenre
 import app.fujitone.data.model.MoodGenreSection
 import app.fujitone.data.model.PlaylistPrivacy
 import app.fujitone.data.model.SearchFilter
@@ -117,10 +118,45 @@ object AppleRepository {
 
     const val RECENT_TITLE = "Recents"
 
-    suspend fun moodAndGenres(): Result<List<MoodGenreSection>> = Result.success(emptyList())
+    /**
+     * The Explore tab: Apple Music's New page ("music" grouping), shown as
+     * one section whose cards are that page's own shelves. Opening a card
+     * lists the shelf's items (see [moodGenreShelves]).
+     */
+    suspend fun moodAndGenres(): Result<List<MoodGenreSection>> = appleGrouping(GROUPING_NEW).map { page ->
+        val shelves = page.sections.mapNotNull { it.toHomeShelf() }
+        if (shelves.isEmpty()) {
+            emptyList()
+        } else {
+            listOf(
+                MoodGenreSection(
+                    title = page.title.ifBlank { "New" },
+                    items = shelves.mapIndexed { index, shelf ->
+                        MoodGenre(
+                            title = shelf.title,
+                            browseId = AppleIds.encode(KIND_NEW_SHELF, index.toString()),
+                            params = null,
+                            thumbnailUrl = shelf.items.firstNotNullOfOrNull { it.thumbnailUrl },
+                        )
+                    },
+                ),
+            )
+        }
+    }
 
-    suspend fun moodGenreShelves(browseId: String, params: String?): Result<List<HomeShelf>> =
-        Result.success(emptyList())
+    suspend fun moodGenreShelves(browseId: String, params: String?): Result<List<HomeShelf>> {
+        val id = AppleIds.idOf(browseId)
+        val kind = AppleIds.kindOf(browseId) ?: return Result.success(emptyList())
+        if (kind == KIND_NEW_SHELF) {
+            return appleGrouping(GROUPING_NEW).map { page ->
+                val shelves = page.sections.mapNotNull { it.toHomeShelf() }
+                listOfNotNull(shelves.getOrNull(id.toIntOrNull() ?: -1))
+            }
+        }
+        // Any other Apple page (playlist, curator, room, grouping) opens as
+        // its shelves.
+        return applePage(kind, id).map { page -> page.sections.mapNotNull { it.toHomeShelf() } }
+    }
 
     suspend fun moodGenreArtwork(browseId: String, params: String?): Result<String?> =
         Result.success(null)
@@ -202,16 +238,45 @@ object AppleRepository {
 
     suspend fun accountChannels(): Result<List<AccountChannel>> = Result.success(emptyList())
 
-    suspend fun library(): Result<LibraryPage> =
-        Result.success(LibraryPage(likedSongs = emptyList(), librarySongs = emptyList(), shelves = emptyList()))
+    /** The signed-in account's Apple Music library: liked songs, songs and shelves. */
+    suspend fun library(): Result<LibraryPage> = callResult("library", "{}") { raw ->
+        val dto = AppleJson.decodeFromString(AppleLibraryDto.serializer(), raw)
+        val liked = dto.liked.mapNotNull { it.toSong() }
+        val songs = dto.songs.mapNotNull { it.toSong() }
+        val shelves = ArrayList<HomeShelf>()
+        if (liked.isNotEmpty()) {
+            shelves += HomeShelf(
+                title = LIKED_SHELF,
+                items = listOf(
+                    ShelfItem(
+                        title = LIKED_TITLE,
+                        subtitle = "",
+                        thumbnailUrl = liked.firstNotNullOfOrNull { it.thumbnailUrl },
+                        videoId = null,
+                        browseId = LIKED_MUSIC,
+                    ),
+                ),
+                layout = ShelfLayout.CARDS,
+            )
+        }
+        shelves += dto.sections.mapNotNull { it.toHomeShelf() }
+        LibraryPage(likedSongs = liked, librarySongs = songs, shelves = shelves)
+    }
 
     suspend fun syncLikedMusic(
         firstToken: String?,
         loadNext: suspend (String) -> SongPage? = { moreSongs(it).getOrNull() },
     ) = Unit
 
-    suspend fun radio(videoId: String, preferVideo: Boolean = false): Result<List<Song>> =
-        Result.success(emptyList())
+    /** Tracks Apple's continuous station seeded by [videoId], without the seed itself. */
+    suspend fun radio(videoId: String, preferVideo: Boolean = false): Result<List<Song>> {
+        if (videoId.isBlank()) return Result.success(emptyList())
+        val args = AppleRadioArgs(seedId = videoId)
+        return callResult("radio", encodeArgs(AppleRadioArgs.serializer(), args)) { raw ->
+            val songs = AppleJson.decodeFromString(AppleSongsDto.serializer(), raw).songs.mapNotNull { it.toSong() }
+            songs.filterNot { it.videoId == videoId }.ifEmpty { songs }
+        }
+    }
 
     suspend fun findArtistPageId(name: String): Result<String?> = Result.success(null)
 
@@ -233,15 +298,30 @@ object AppleRepository {
         val description: String? = null,
     )
 
-    suspend fun browseSongs(browseId: String): Result<SongPage> =
-        Result.success(SongPage(songs = emptyList(), continuation = null))
+    suspend fun browseSongs(browseId: String): Result<SongPage> {
+        if (browseId == LIKED_MUSIC) {
+            return library().map { page ->
+                SongPage(
+                    songs = page.likedSongs,
+                    continuation = null,
+                    header = BrowseHeader(
+                        title = LIKED_TITLE,
+                        subtitle = "",
+                        thumbnailUrl = page.likedSongs.firstNotNullOfOrNull { it.thumbnailUrl },
+                    ),
+                )
+            }
+        }
+        val kind = AppleIds.kindOf(browseId) ?: return Result.success(SongPage(songs = emptyList(), continuation = null))
+        return applePage(kind, AppleIds.idOf(browseId)).map { it.toSongPage() }
+    }
 
     suspend fun moreSongs(token: String): Result<SongPage> =
         Result.success(SongPage(songs = emptyList(), continuation = null))
 
     suspend fun playlistOwned(browseId: String): Result<Boolean?> = Result.success(null)
 
-    suspend fun allSongs(browseId: String): Result<List<Song>> = Result.success(emptyList())
+    suspend fun allSongs(browseId: String): Result<List<Song>> = browseSongs(browseId).map { it.songs }
 
     const val MAX_PAGES = 10
     const val LIKED_MUSIC = "VLLM"
@@ -249,7 +329,12 @@ object AppleRepository {
 
     suspend fun songMenu(videoId: String): Result<SongMenu> = unsupported
 
-    suspend fun rate(videoId: String, status: LikeStatus): Result<Unit> = unsupported
+    /** Apple's library favorite is the heart: like adds the song, anything else removes it. */
+    suspend fun rate(videoId: String, status: LikeStatus): Result<Unit> {
+        if (videoId.isBlank()) return unsupported
+        val args = AppleRateArgs(trackId = videoId, on = status == LikeStatus.LIKE)
+        return callResult("rate", encodeArgs(AppleRateArgs.serializer(), args)) { Unit }
+    }
 
     suspend fun setLibraryStatus(token: String): Result<Unit> = unsupported
 
@@ -279,7 +364,7 @@ object AppleRepository {
         entries: List<Pair<String, String>>,
     ): Result<Unit> = unsupported
 
-    suspend fun playlistEntries(browseId: String): Result<List<Song>> = Result.success(emptyList())
+    suspend fun playlistEntries(browseId: String): Result<List<Song>> = browseSongs(browseId).map { it.songs }
 
     suspend fun reorderPlaylist(
         playlistId: String,
@@ -291,7 +376,27 @@ object AppleRepository {
 
     suspend fun deletePlaylist(playlistId: String): Result<Unit> = unsupported
 
-    suspend fun artistPage(browseId: String): Result<ArtistPage> = unsupported
+    suspend fun artistPage(browseId: String): Result<ArtistPage> {
+        val id = AppleIds.idOf(browseId)
+        if (id.isBlank()) return unsupported
+        return applePage("artist", id).map { page ->
+            val tracks = page.sections.firstOrNull { it.kind == "tracks" || it.kind == "list" }
+            val songs = tracks?.items.orEmpty()
+                .filter { it.kind == "song" || it.kind == "video" }
+                .mapNotNull { it.toSong() }
+            val sections = page.sections
+                .filter { it !== tracks }
+                .mapNotNull { it.toHomeShelf() }
+            ArtistPage(
+                songs = songs,
+                moreSongsBrowseId = null,
+                sections = sections,
+                thumbnailUrl = page.imageUrl.ifBlank { page.wideUrl }.let(::squareArtwork),
+                name = page.title.takeIf { it.isNotBlank() },
+                description = page.description.takeIf { it.isNotBlank() },
+            )
+        }
+    }
 
     suspend fun artistLanding(browseId: String): Result<ArtistPage> = unsupported
 
@@ -299,9 +404,16 @@ object AppleRepository {
 
     suspend fun playlistAsAudio(playlistId: String): Result<List<Song>> = Result.success(emptyList())
 
-    suspend fun mixedForYou(): Result<List<ShelfItem>> = Result.success(emptyList())
+    suspend fun mixedForYou(): Result<List<ShelfItem>> = mixedForYouKeyed().map { list -> list.map { it.item } }
 
-    suspend fun mixedForYouKeyed(): Result<List<KeyedMix>> = Result.success(emptyList())
+    /** The Radio tab: the stations and shows on Apple Music's "radio" grouping. */
+    suspend fun mixedForYouKeyed(): Result<List<KeyedMix>> = appleGrouping(GROUPING_RADIO).map { page ->
+        page.sections
+            .flatMap { section -> section.items.mapNotNull { it.toShelfItem() } }
+            .filter { it.title.isNotBlank() }
+            .distinctBy { it.browseId ?: it.videoId ?: it.title }
+            .map { KeyedMix(item = it, englishTitle = it.title) }
+    }
 
     suspend fun recentHistory(): Result<List<Song>> = Result.success(emptyList())
 
@@ -334,6 +446,51 @@ object AppleRepository {
         } catch (e: Throwable) {
             Result.failure(e)
         }
+
+    private const val GROUPING_NEW = "music"
+    private const val GROUPING_RADIO = "radio"
+    private const val KIND_NEW_SHELF = "new"
+    private const val LIKED_TITLE = "Liked Music"
+    private const val LIKED_SHELF = "Liked Songs"
+
+    private suspend fun applePage(kind: String, id: String): Result<ApplePageDto> {
+        val args = ApplePageArgs(kind = kind, id = id)
+        return callResult("page", encodeArgs(ApplePageArgs.serializer(), args)) { raw ->
+            AppleJson.decodeFromString(ApplePageDto.serializer(), raw)
+        }
+    }
+
+    private suspend fun appleGrouping(name: String): Result<ApplePageDto> {
+        val args = AppleGroupingArgs(name = name)
+        return callResult("grouping", encodeArgs(AppleGroupingArgs.serializer(), args)) { raw ->
+            AppleJson.decodeFromString(ApplePageDto.serializer(), raw)
+        }
+    }
+
+    private fun ApplePageDto.toSongPage(): SongPage = SongPage(
+        songs = trackSongs(),
+        continuation = null,
+        header = BrowseHeader(
+            title = title,
+            subtitle = subtitle,
+            thumbnailUrl = squareArtwork(imageUrl.ifBlank { wideUrl }),
+        ),
+        description = description.takeIf { it.isNotBlank() },
+    )
+
+    /** The playable tracks of a detail page: its tracks shelf, or every song it carries. */
+    private fun ApplePageDto.trackSongs(): List<Song> {
+        val tracks = sections
+            .filter { it.kind == "tracks" || it.kind == "list" }
+            .flatMap { it.items }
+            .filter { it.kind == "song" || it.kind == "video" }
+            .mapNotNull { it.toSong() }
+        return tracks.ifEmpty {
+            sections.flatMap { it.items }
+                .filter { it.kind == "song" || it.kind == "video" }
+                .mapNotNull { it.toSong() }
+        }
+    }
 
     private fun appleTypes(filter: SearchFilter): List<String>? = when (filter) {
         SearchFilter.ALL -> emptyList()
