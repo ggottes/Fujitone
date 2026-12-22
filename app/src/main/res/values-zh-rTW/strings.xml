@@ -1684,4 +1684,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">音樂檔案夾</string>
+    <string name="account_subscription">訂閱</string>
+    <string name="subscription_active">Apple Music 訂閱有效</string>
+    <string name="subscription_inactive">沒有有效的 Apple Music 訂閱</string>
+    <string name="subscription_unknown">訂閱狀態無法取得</string>
+    <string name="subscription_active_short">有效</string>
+    <string name="subscription_inactive_short">沒有訂閱</string>
+    <string name="accounts_footer">點一下帳號即可切換至該帳號。首頁、資料庫和帳號會就所選帳號重新載入。</string>
+    <string name="remove_account_title">移除帳號？</string>
+    <string name="remove_account_body">要從此裝置的 Fujitone 移除 %1$s 嗎？您隨時可以再次登入。</string>
+    <string name="devices_title">裝置</string>
+    <string name="devices_footer">您 Apple 帳號中已授權的裝置。移除裝置後，其名額會依 Apple 允許的方式釋放。</string>
+    <string name="devices_loading">正在載入裝置…</string>
+    <string name="devices_unavailable">裝置無法使用</string>
+    <string name="devices_failed">無法載入此帳號的裝置。</string>
+    <string name="devices_empty">此帳號沒有已授權的裝置。點一下即可重新整理。</string>
+    <string name="devices_count">已使用 %1$d 個名額（共 %2$d 個）</string>
+    <string name="device_unknown">Apple 裝置</string>
+    <string name="device_current">此裝置</string>
+    <string name="remove_device_title">移除裝置？</string>
+    <string name="remove_device_body">要從 %2$s 的裝置名額移除 %1$s 嗎？</string>
 </resources>

@@ -1690,4 +1690,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">โฟลเดอร์เพลง</string>
+    <string name="account_subscription">การสมัครสมาชิก</string>
+    <string name="subscription_active">การสมัครสมาชิก Apple Music ใช้งานอยู่</string>
+    <string name="subscription_inactive">ไม่มีการสมัครสมาชิก Apple Music ที่ใช้งานอยู่</string>
+    <string name="subscription_unknown">ไม่สามารถดูสถานะการสมัครสมาชิกได้</string>
+    <string name="subscription_active_short">ใช้งานอยู่</string>
+    <string name="subscription_inactive_short">ไม่มีการสมัครสมาชิก</string>
+    <string name="accounts_footer">แตะบัญชีเพื่อสลับไปใช้บัญชีนั้น หน้าแรก คลังเพลง และบัญชีจะโหลดใหม่สำหรับบัญชีที่เลือก</string>
+    <string name="remove_account_title">ลบบัญชี?</string>
+    <string name="remove_account_body">ลบ %1$s ออกจาก Fujitone บนอุปกรณ์นี้? คุณสามารถลงชื่อเข้าใช้อีกครั้งได้ทุกเมื่อ</string>
+    <string name="devices_title">อุปกรณ์</string>
+    <string name="devices_footer">อุปกรณ์ที่ได้รับอนุญาตในบัญชี Apple ของคุณ การลบอุปกรณ์จะคืนช่องตามที่ Apple อนุญาต</string>
+    <string name="devices_loading">กำลังโหลดอุปกรณ์…</string>
+    <string name="devices_unavailable">อุปกรณ์ไม่พร้อมใช้งาน</string>
+    <string name="devices_failed">ไม่สามารถโหลดอุปกรณ์สำหรับบัญชีนี้ได้</string>
+    <string name="devices_empty">ไม่มีอุปกรณ์ที่ได้รับอนุญาตในบัญชีนี้ แตะเพื่อรีเฟรช</string>
+    <string name="devices_count">ใช้ช่องแล้ว %1$d จาก %2$d</string>
+    <string name="device_unknown">อุปกรณ์ Apple</string>
+    <string name="device_current">อุปกรณ์นี้</string>
+    <string name="remove_device_title">ลบอุปกรณ์?</string>
+    <string name="remove_device_body">ลบ %1$s ออกจากช่องอุปกรณ์ของ %2$s?</string>
 </resources>

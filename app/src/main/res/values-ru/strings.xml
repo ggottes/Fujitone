@@ -1757,4 +1757,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">Папка «Музыка»</string>
+    <string name="account_subscription">Подписка</string>
+    <string name="subscription_active">Подписка Apple Music активна</string>
+    <string name="subscription_inactive">Нет активной подписки Apple Music</string>
+    <string name="subscription_unknown">Статус подписки недоступен</string>
+    <string name="subscription_active_short">Активна</string>
+    <string name="subscription_inactive_short">Без подписки</string>
+    <string name="accounts_footer">Нажмите на аккаунт, чтобы переключиться на него. Главная, Медиатека и Аккаунт перезагрузятся для выбранного аккаунта.</string>
+    <string name="remove_account_title">Удалить аккаунт?</string>
+    <string name="remove_account_body">Удалить %1$s из Fujitone на этом устройстве? Вы можете снова войти в любой момент.</string>
+    <string name="devices_title">Устройства</string>
+    <string name="devices_footer">Авторизованные устройства в вашем аккаунте Apple. Удаление устройства освобождает его слот, как это допускает Apple.</string>
+    <string name="devices_loading">Загрузка устройств…</string>
+    <string name="devices_unavailable">Устройства недоступны</string>
+    <string name="devices_failed">Не удалось загрузить устройства для этого аккаунта.</string>
+    <string name="devices_empty">В этом аккаунте нет авторизованных устройств. Нажмите, чтобы обновить.</string>
+    <string name="devices_count">Использовано слотов: %1$d из %2$d</string>
+    <string name="device_unknown">Устройство Apple</string>
+    <string name="device_current">Это устройство</string>
+    <string name="remove_device_title">Удалить устройство?</string>
+    <string name="remove_device_body">Удалить %1$s из слотов устройств аккаунта %2$s?</string>
 </resources>

@@ -1626,4 +1626,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">Music folder</string>
+    <string name="account_subscription">Subscription</string>
+    <string name="subscription_active">Apple Music subscription active</string>
+    <string name="subscription_inactive">No active Apple Music subscription</string>
+    <string name="subscription_unknown">Subscription status unavailable</string>
+    <string name="subscription_active_short">Active</string>
+    <string name="subscription_inactive_short">No subscription</string>
+    <string name="accounts_footer">Tap an account to switch to it. Home, Library and Account reload for the selected account.</string>
+    <string name="remove_account_title">Remove account?</string>
+    <string name="remove_account_body">Remove %1$s from Fujitone on this device? You can sign in again at any time.</string>
+    <string name="devices_title">Devices</string>
+    <string name="devices_footer">Authorized devices on your Apple Account. Removing a device frees its slot as Apple allows.</string>
+    <string name="devices_loading">Loading devices…</string>
+    <string name="devices_unavailable">Devices unavailable</string>
+    <string name="devices_failed">Couldn\'t load the devices for this account.</string>
+    <string name="devices_empty">No authorized devices on this account. Tap to refresh.</string>
+    <string name="devices_count">%1$d of %2$d slots used</string>
+    <string name="device_unknown">Apple device</string>
+    <string name="device_current">This device</string>
+    <string name="remove_device_title">Remove device?</string>
+    <string name="remove_device_body">Remove %1$s from the device slots on %2$s?</string>
 </resources>

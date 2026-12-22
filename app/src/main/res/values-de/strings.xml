@@ -1713,4 +1713,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">Musikordner</string>
+    <string name="account_subscription">Abonnement</string>
+    <string name="subscription_active">Apple-Music-Abonnement aktiv</string>
+    <string name="subscription_inactive">Kein aktives Apple-Music-Abonnement</string>
+    <string name="subscription_unknown">Abonnementstatus nicht verfügbar</string>
+    <string name="subscription_active_short">Aktiv</string>
+    <string name="subscription_inactive_short">Kein Abonnement</string>
+    <string name="accounts_footer">Tippe auf ein Konto, um dorthin zu wechseln. Start, Mediathek und Konto werden für das ausgewählte Konto neu geladen.</string>
+    <string name="remove_account_title">Konto entfernen?</string>
+    <string name="remove_account_body">„%1$s“ auf diesem Gerät aus Fujitone entfernen? Du kannst dich jederzeit wieder anmelden.</string>
+    <string name="devices_title">Geräte</string>
+    <string name="devices_footer">Autorisierte Geräte deines Apple Accounts. Beim Entfernen eines Geräts wird sein Platz frei, sobald Apple das zulässt.</string>
+    <string name="devices_loading">Geräte werden geladen…</string>
+    <string name="devices_unavailable">Geräte nicht verfügbar</string>
+    <string name="devices_failed">Die Geräte dieses Kontos konnten nicht geladen werden.</string>
+    <string name="devices_empty">Keine autorisierten Geräte für dieses Konto. Tippe zum Aktualisieren.</string>
+    <string name="devices_count">%1$d von %2$d Plätzen belegt</string>
+    <string name="device_unknown">Apple-Gerät</string>
+    <string name="device_current">Dieses Gerät</string>
+    <string name="remove_device_title">Gerät entfernen?</string>
+    <string name="remove_device_body">„%1$s“ aus den Geräteplätzen von %2$s entfernen?</string>
 </resources>

@@ -7,7 +7,9 @@ import androidx.lifecycle.viewModelScope
 import app.fujitone.R
 import app.fujitone.auth.AuthStore
 import app.fujitone.auth.SignedIn
+import app.fujitone.core.CoreResult
 import app.fujitone.core.FujitoneCore
+import app.fujitone.core.Account as CoreAccount
 import app.fujitone.data.AppUpdateChecker
 import app.fujitone.data.LocalMediaRepository
 import app.fujitone.data.LikeState
@@ -596,9 +598,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _account = MutableStateFlow<Account?>(null)
     val account: StateFlow<Account?> = _account.asStateFlow()
 
-    /** The single Apple Music account: Apple Music has no channels or
-     *  profiles to switch between, so the Google-era account picker state is
-     *  gone. */
+    /** Every Apple Account signed in on this device, as the core lists it. */
+    private val _accounts = MutableStateFlow<List<CoreAccount>>(emptyList())
+    val accounts: StateFlow<List<CoreAccount>> = _accounts.asStateFlow()
+
+    /** A failure from the last account switch, removal or add; cleared by the screen. */
+    private val _accountMessage = MutableStateFlow<String?>(null)
+    val accountMessage: StateFlow<String?> = _accountMessage.asStateFlow()
+
+    fun clearAccountMessage() {
+        _accountMessage.value = null
+    }
+
+    /** The account ids that were on the device before the add-account sheet opened. */
+    private var knownAccountIds: Set<String> = emptySet()
+    private var knownDefaultAccountId: String? = null
     private val _history = MutableStateFlow<UiState<List<Song>>>(UiState.Loading)
     val history: StateFlow<UiState<List<Song>>> = _history.asStateFlow()
 
@@ -1665,6 +1679,78 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val account = AppleRepository.account().getOrNull()
             if (identity != listenerKey()) return@launch
             _account.value = account
+            loadAccounts()
+        }
+    }
+
+    /** Reads the signed-in accounts (profile names, regions, subscription) from the core. */
+    fun loadAccounts() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { FujitoneCore.get(ctx).accounts() }
+            if (result is CoreResult.Ok) _accounts.value = result.value
+        }
+    }
+
+    /**
+     * Makes [accountId] the account catalogue and library calls act as, then
+     * reloads the listener's pages. The previous listener's in-memory cache
+     * and likes are dropped so nothing from the old account lingers.
+     */
+    fun switchAccount(accountId: String) {
+        if (accountId.isBlank() || accountId == activeAccountId) return
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                FujitoneCore.get(ctx).setDefaultAccount(accountId)
+            }
+            when (result) {
+                is CoreResult.Ok -> {
+                    _accountMessage.value = null
+                    activeAccountId = accountId
+                    clearListenerState()
+                    reloadForAccount()
+                    loadAccounts()
+                }
+                is CoreResult.Err -> _accountMessage.value = result.error.message
+            }
+        }
+    }
+
+    /** Called when the add-account sign-in sheet opens. */
+    fun beginAddAccount() {
+        knownAccountIds = _accounts.value.map { it.id }.toSet()
+        knownDefaultAccountId = _accounts.value.firstOrNull { it.isDefault }?.id
+        _accountMessage.value = null
+    }
+
+    /**
+     * Called after the add-account sign-in succeeds. Picks the account that
+     * was not on the device before and makes it the active one.
+     */
+    fun finishAddAccount() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val listed = withContext(Dispatchers.IO) { FujitoneCore.get(ctx).accounts() }
+            if (listed !is CoreResult.Ok) {
+                (listed as? CoreResult.Err)?.let { _accountMessage.value = it.error.message }
+                return@launch
+            }
+            _accounts.value = listed.value
+            val target = pickAddedAccountId(knownAccountIds, knownDefaultAccountId, listed.value)
+            if (target != null) {
+                val switched = withContext(Dispatchers.IO) {
+                    FujitoneCore.get(ctx).setDefaultAccount(target)
+                }
+                if (switched is CoreResult.Err) {
+                    _accountMessage.value = switched.error.message
+                    return@launch
+                }
+                activeAccountId = target
+                clearListenerState()
+            }
+            reloadForAccount()
+            if (listed.value.isEmpty()) loadAccounts()
         }
     }
 
@@ -3401,8 +3487,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** One Apple Music account, so the listener key is constant. */
-    private fun listenerKey(): String = listenerCacheKey("apple", "main")
+    /** The account the listener pages currently belong to; changed on an account switch. */
+    private var activeAccountId: String = "main"
+
+    private fun listenerKey(): String = listenerCacheKey("apple", activeAccountId)
 
     private fun clearListenerState(restoreCached: Boolean = false) {
         _account.value = null
@@ -3442,34 +3530,59 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun signOut() {
+    /**
+     * Removes [accountId] from the device, or the active account when null.
+     * Removing the account that is currently listening also stops playback and
+     * drops its cached listener state; removing another account leaves the
+     * active one alone.
+     */
+    fun signOut(accountId: String? = null) {
         val ctx = getApplication<Application>()
-        // Playback stops first: nothing should keep streaming on a session that
-        // is on its way out. Stopping the service cancels the player and the
-        // notification in one go.
-        runCatching { ctx.stopService(Intent(ctx, app.fujitone.playback.PlaybackService::class.java)) }
-        viewModelScope.launch { runCatching { app.fujitone.data.listentogether.ListenTogether.leaveParty() } }
-        authStore.signOut()
-        listenerCache.clear()
-        _account.value = null
-        _library.value = UiState.Loading
-        // Ratings and playlists belong to the account that just left; keeping
-        // them would show the next signed-in user someone else's hearts.
-        likedSyncJob?.cancel()
-        LikeState.clear()
-        _playlists.value = emptyList()
-        _playlistOwned.value = emptyMap()
-        ownershipInFlight.clear()
-        _songMenu.value = null
+        val currentDefaultId = _accounts.value.firstOrNull { it.isDefault }?.id
+        val removingActive = accountId == null || accountId.isBlank() || accountId == currentDefaultId
+        if (removingActive) {
+            // Playback stops first: nothing should keep streaming on a session that
+            // is on its way out. Stopping the service cancels the player and the
+            // notification in one go.
+            runCatching { ctx.stopService(Intent(ctx, app.fujitone.playback.PlaybackService::class.java)) }
+            viewModelScope.launch { runCatching { app.fujitone.data.listentogether.ListenTogether.leaveParty() } }
+            authStore.signOut()
+            listenerCache.clear()
+            activeAccountId = "main"
+            _account.value = null
+            _library.value = UiState.Loading
+            // Ratings and playlists belong to the account that just left; keeping
+            // them would show the next signed-in user someone else's hearts.
+            likedSyncJob?.cancel()
+            LikeState.clear()
+            _playlists.value = emptyList()
+            _playlistOwned.value = emptyMap()
+            ownershipInFlight.clear()
+            _songMenu.value = null
+        }
         // The Go session goes, the audio cache goes, and the gate hears about
         // it from [SignedIn.refresh] once both have actually happened.
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                runCatching { FujitoneCore.get(ctx).signOut(accountId = "", force = true) }
-                SignedIn.refresh(ctx)
+            val result = withContext(Dispatchers.IO) {
+                runCatching { FujitoneCore.get(ctx).signOut(accountId = accountId.orEmpty(), force = true) }
+                    .getOrElse { CoreResult.Err(app.fujitone.core.CoreError("unknown", it.message ?: "Something went wrong.")) }
             }
-            AudioCache.clear()
-            loadHome()
+            if (result is CoreResult.Err) {
+                _accountMessage.value = result.error.message
+                return@launch
+            }
+            val stillSignedIn = withContext(Dispatchers.IO) { SignedIn.refresh(ctx) }
+            if (removingActive) {
+                AudioCache.clear()
+                if (stillSignedIn) {
+                    reloadForAccount()
+                    loadAccounts()
+                } else {
+                    loadHome()
+                }
+            } else {
+                loadAccounts()
+            }
         }
     }
 
@@ -3509,6 +3622,19 @@ internal suspend fun <T : Any> retryingOrNull(waitsMs: LongArray, attempt: suspe
  * exactly the keys carrying its `"<accountId>:"` prefix — which is what makes it
  * possible to drop one account's cached library without touching another's.
  */
+/**
+ * The account an add-account sign-in should activate: the one that was not on
+ * the device before, or a changed default if Apple made one.
+ */
+internal fun pickAddedAccountId(
+    knownIds: Set<String>,
+    knownDefaultId: String?,
+    accounts: List<CoreAccount>,
+): String? {
+    accounts.firstOrNull { it.id !in knownIds }?.let { return it.id }
+    return accounts.firstOrNull { it.isDefault }?.id?.takeIf { it != knownDefaultId }
+}
+
 internal fun listenerCacheKey(accountId: String, profileId: String): String = "$accountId:$profileId"
 
 /** Every cache key still holding [accountId]'s listener data. */

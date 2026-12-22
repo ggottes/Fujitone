@@ -1765,4 +1765,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">Folder Muzyka</string>
+    <string name="account_subscription">Subskrypcja</string>
+    <string name="subscription_active">Aktywna subskrypcja Apple Music</string>
+    <string name="subscription_inactive">Brak aktywnej subskrypcji Apple Music</string>
+    <string name="subscription_unknown">Status subskrypcji niedostępny</string>
+    <string name="subscription_active_short">Aktywna</string>
+    <string name="subscription_inactive_short">Brak subskrypcji</string>
+    <string name="accounts_footer">Dotknij konta, aby na nie przełączyć. Strona główna, Biblioteka i Konto zostaną ponownie wczytane dla wybranego konta.</string>
+    <string name="remove_account_title">Usunąć konto?</string>
+    <string name="remove_account_body">Usunąć %1$s z Fujitone na tym urządzeniu? Możesz zalogować się ponownie w każdej chwili.</string>
+    <string name="devices_title">Urządzenia</string>
+    <string name="devices_footer">Urządzenia autoryzowane na Twoim koncie Apple. Usunięcie urządzenia zwalnia jego miejsce zgodnie z zasadami Apple.</string>
+    <string name="devices_loading">Ładowanie urządzeń…</string>
+    <string name="devices_unavailable">Urządzenia niedostępne</string>
+    <string name="devices_failed">Nie udało się wczytać urządzeń dla tego konta.</string>
+    <string name="devices_empty">Brak autoryzowanych urządzeń na tym koncie. Dotknij, aby odświeżyć.</string>
+    <string name="devices_count">Użyto %1$d z %2$d miejsc</string>
+    <string name="device_unknown">Urządzenie Apple</string>
+    <string name="device_current">To urządzenie</string>
+    <string name="remove_device_title">Usunąć urządzenie?</string>
+    <string name="remove_device_body">Usunąć %1$s z miejsc urządzeń na koncie %2$s?</string>
 </resources>

@@ -1624,4 +1624,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">Thư mục Âm nhạc</string>
+    <string name="account_subscription">Gói đăng ký</string>
+    <string name="subscription_active">Gói đăng ký Apple Music đang hoạt động</string>
+    <string name="subscription_inactive">Không có gói đăng ký Apple Music đang hoạt động</string>
+    <string name="subscription_unknown">Không có trạng thái gói đăng ký</string>
+    <string name="subscription_active_short">Đang hoạt động</string>
+    <string name="subscription_inactive_short">Không có gói đăng ký</string>
+    <string name="accounts_footer">Chạm vào một tài khoản để chuyển sang tài khoản đó. Trang chủ, Thư viện và Tài khoản sẽ tải lại cho tài khoản đã chọn.</string>
+    <string name="remove_account_title">Xóa tài khoản?</string>
+    <string name="remove_account_body">Xóa %1$s khỏi Fujitone trên thiết bị này? Bạn có thể đăng nhập lại bất cứ lúc nào.</string>
+    <string name="devices_title">Thiết bị</string>
+    <string name="devices_footer">Các thiết bị được ủy quyền trên tài khoản Apple của bạn. Xóa thiết bị sẽ giải phóng vị trí của nó theo giới hạn Apple cho phép.</string>
+    <string name="devices_loading">Đang tải thiết bị…</string>
+    <string name="devices_unavailable">Thiết bị không khả dụng</string>
+    <string name="devices_failed">Không thể tải thiết bị cho tài khoản này.</string>
+    <string name="devices_empty">Không có thiết bị được ủy quyền trên tài khoản này. Chạm để làm mới.</string>
+    <string name="devices_count">Đã dùng %1$d trên %2$d vị trí</string>
+    <string name="device_unknown">Thiết bị Apple</string>
+    <string name="device_current">Thiết bị này</string>
+    <string name="remove_device_title">Xóa thiết bị?</string>
+    <string name="remove_device_body">Xóa %1$s khỏi các vị trí thiết bị trên %2$s?</string>
 </resources>

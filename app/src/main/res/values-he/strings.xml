@@ -1723,4 +1723,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">תיקיית המוזיקה</string>
+    <string name="account_subscription">מנוי</string>
+    <string name="subscription_active">מנוי Apple Music פעיל</string>
+    <string name="subscription_inactive">אין מנוי Apple Music פעיל</string>
+    <string name="subscription_unknown">סטטוס המנוי אינו זמין</string>
+    <string name="subscription_active_short">פעיל</string>
+    <string name="subscription_inactive_short">ללא מנוי</string>
+    <string name="accounts_footer">הקישו על חשבון כדי לעבור אליו. בית, ספרייה וחשבון נטענים מחדש עבור החשבון שנבחר.</string>
+    <string name="remove_account_title">להסיר חשבון?</string>
+    <string name="remove_account_body">להסיר את %1$s מ-Fujitone במכשיר הזה? אפשר להתחבר שוב בכל עת.</string>
+    <string name="devices_title">מכשירים</string>
+    <string name="devices_footer">מכשירים מורשים בחשבון ה-Apple שלך. הסרת מכשיר משחררת את המשבצת שלו לפי מה ש-Apple מאפשרת.</string>
+    <string name="devices_loading">טוען מכשירים…</string>
+    <string name="devices_unavailable">המכשירים אינם זמינים</string>
+    <string name="devices_failed">לא ניתן היה לטעון את המכשירים עבור החשבון הזה.</string>
+    <string name="devices_empty">אין מכשירים מורשים בחשבון הזה. הקישו לרענון.</string>
+    <string name="devices_count">%1$d מתוך %2$d משבצות בשימוש</string>
+    <string name="device_unknown">מכשיר Apple</string>
+    <string name="device_current">המכשיר הזה</string>
+    <string name="remove_device_title">להסיר מכשיר?</string>
+    <string name="remove_device_body">להסיר את %1$s ממשבצות המכשירים של %2$s?</string>
 </resources>

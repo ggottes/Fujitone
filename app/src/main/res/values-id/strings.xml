@@ -1684,4 +1684,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">Folder Musik</string>
+    <string name="account_subscription">Langganan</string>
+    <string name="subscription_active">Langganan Apple Music aktif</string>
+    <string name="subscription_inactive">Tidak ada langganan Apple Music yang aktif</string>
+    <string name="subscription_unknown">Status langganan tidak tersedia</string>
+    <string name="subscription_active_short">Aktif</string>
+    <string name="subscription_inactive_short">Tanpa langganan</string>
+    <string name="accounts_footer">Ketuk akun untuk beralih ke akun itu. Beranda, Pustaka, dan Akun dimuat ulang untuk akun yang dipilih.</string>
+    <string name="remove_account_title">Hapus akun?</string>
+    <string name="remove_account_body">Hapus %1$s dari Fujitone di perangkat ini? Anda dapat masuk lagi kapan saja.</string>
+    <string name="devices_title">Perangkat</string>
+    <string name="devices_footer">Perangkat yang diotorisasi di akun Apple Anda. Menghapus perangkat membebaskan slotnya sesuai ketentuan Apple.</string>
+    <string name="devices_loading">Memuat perangkat…</string>
+    <string name="devices_unavailable">Perangkat tidak tersedia</string>
+    <string name="devices_failed">Tidak dapat memuat perangkat untuk akun ini.</string>
+    <string name="devices_empty">Tidak ada perangkat yang diotorisasi di akun ini. Ketuk untuk menyegarkan.</string>
+    <string name="devices_count">%1$d dari %2$d slot terpakai</string>
+    <string name="device_unknown">Perangkat Apple</string>
+    <string name="device_current">Perangkat ini</string>
+    <string name="remove_device_title">Hapus perangkat?</string>
+    <string name="remove_device_body">Hapus %1$s dari slot perangkat di %2$s?</string>
 </resources>

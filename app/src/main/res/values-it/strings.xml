@@ -1657,4 +1657,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">Cartella Musica</string>
+    <string name="account_subscription">Abbonamento</string>
+    <string name="subscription_active">Abbonamento Apple Music attivo</string>
+    <string name="subscription_inactive">Nessun abbonamento Apple Music attivo</string>
+    <string name="subscription_unknown">Stato dell\'abbonamento non disponibile</string>
+    <string name="subscription_active_short">Attivo</string>
+    <string name="subscription_inactive_short">Nessun abbonamento</string>
+    <string name="accounts_footer">Tocca un account per passare a quello. Home, Libreria e Account vengono ricaricati per l\'account selezionato.</string>
+    <string name="remove_account_title">Rimuovere l\'account?</string>
+    <string name="remove_account_body">Rimuovere %1$s da Fujitone su questo dispositivo? Puoi accedere di nuovo in qualsiasi momento.</string>
+    <string name="devices_title">Dispositivi</string>
+    <string name="devices_footer">Dispositivi autorizzati sul tuo account Apple. Rimuovendo un dispositivo si libera il suo slot come consente Apple.</string>
+    <string name="devices_loading">Caricamento dispositivi…</string>
+    <string name="devices_unavailable">Dispositivi non disponibili</string>
+    <string name="devices_failed">Impossibile caricare i dispositivi per questo account.</string>
+    <string name="devices_empty">Nessun dispositivo autorizzato su questo account. Tocca per aggiornare.</string>
+    <string name="devices_count">%1$d slot su %2$d utilizzati</string>
+    <string name="device_unknown">Dispositivo Apple</string>
+    <string name="device_current">Questo dispositivo</string>
+    <string name="remove_device_title">Rimuovere il dispositivo?</string>
+    <string name="remove_device_body">Rimuovere %1$s dagli slot dispositivo di %2$s?</string>
 </resources>

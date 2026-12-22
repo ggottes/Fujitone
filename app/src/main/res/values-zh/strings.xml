@@ -1684,4 +1684,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">音乐文件夹</string>
+    <string name="account_subscription">订阅</string>
+    <string name="subscription_active">Apple Music 订阅有效</string>
+    <string name="subscription_inactive">没有有效的 Apple Music 订阅</string>
+    <string name="subscription_unknown">订阅状态不可用</string>
+    <string name="subscription_active_short">有效</string>
+    <string name="subscription_inactive_short">无订阅</string>
+    <string name="accounts_footer">轻点一个账户即可切换到该账户。首页、资料库和账户会针对所选账户重新加载。</string>
+    <string name="remove_account_title">移除账户？</string>
+    <string name="remove_account_body">要从本设备的 Fujitone 中移除 %1$s 吗？您可以随时重新登录。</string>
+    <string name="devices_title">设备</string>
+    <string name="devices_footer">您 Apple 账户中已授权的设备。移除设备后，其名额将按 Apple 允许的方式释放。</string>
+    <string name="devices_loading">正在载入设备…</string>
+    <string name="devices_unavailable">设备不可用</string>
+    <string name="devices_failed">无法载入此账户的设备。</string>
+    <string name="devices_empty">此账户没有已授权的设备。轻点即可刷新。</string>
+    <string name="devices_count">已使用 %1$d 个名额（共 %2$d 个）</string>
+    <string name="device_unknown">Apple 设备</string>
+    <string name="device_current">此设备</string>
+    <string name="remove_device_title">移除设备？</string>
+    <string name="remove_device_body">要从 %2$s 的设备名额中移除 %1$s 吗？</string>
 </resources>

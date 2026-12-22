@@ -774,6 +774,7 @@ private fun BitChordApp(
     var showHomeLayoutEditor by remember { mutableStateOf(false) }
     var showAppLanguage by remember { mutableStateOf(false) }
     var showTranslationLanguage by remember { mutableStateOf(false) }
+    var showAddAccount by remember { mutableStateOf(false) }
     var showListenBrainzLogin by remember { mutableStateOf(false) }
     var showLastfmLogin by remember { mutableStateOf(false) }
     var showResonanceLogin by remember { mutableStateOf(false) }
@@ -1041,6 +1042,8 @@ private fun BitChordApp(
         }
     }
     val account by viewModel.account.collectAsStateWithLifecycle()
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val accountMessage by viewModel.accountMessage.collectAsStateWithLifecycle()
     val historyState by viewModel.history.collectAsStateWithLifecycle()
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     val lyricsSource by viewModel.lyricsSource.collectAsStateWithLifecycle()
@@ -3283,10 +3286,18 @@ private fun BitChordApp(
                                 AccountAndScrobblingScreen(
                                     signedIn = signedIn,
                                     account = account,
+                                    accounts = accounts,
+                                    accountMessage = accountMessage,
+                                    onClearAccountMessage = { viewModel.clearAccountMessage() },
                                     onSignIn = {
                                         navigator.clear()
                                     },
-                                    onSignOut = { viewModel.signOut() },
+                                    onRemoveAccount = { id -> viewModel.signOut(id) },
+                                    onSwitchAccount = { id -> viewModel.switchAccount(id) },
+                                    onAddAccount = {
+                                        viewModel.beginAddAccount()
+                                        showAddAccount = true
+                                    },
                                     onOpenListenBrainzLogin = { showListenBrainzLogin = true },
                                     onOpenLastfmLogin = { showLastfmLogin = true },
                                     onOpenResonanceLogin = { showResonanceLogin = true },
@@ -5805,6 +5816,17 @@ private fun BitChordApp(
         }
 
         // ---- Discord sign-in (full screen WebView) ----
+        if (showAddAccount) {
+            BackHandler { showAddAccount = false }
+            SignInScreen(
+                onSignedIn = {
+                    showAddAccount = false
+                    viewModel.finishAddAccount()
+                },
+                onCancel = { showAddAccount = false },
+            )
+        }
+
         if (showDiscordLogin) {
             BackHandler { showDiscordLogin = false }
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

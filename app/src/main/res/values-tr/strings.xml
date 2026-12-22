@@ -1670,4 +1670,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">Müzik klasörü</string>
+    <string name="account_subscription">Abonelik</string>
+    <string name="subscription_active">Apple Music aboneliği etkin</string>
+    <string name="subscription_inactive">Etkin Apple Music aboneliği yok</string>
+    <string name="subscription_unknown">Abonelik durumu kullanılamıyor</string>
+    <string name="subscription_active_short">Etkin</string>
+    <string name="subscription_inactive_short">Abonelik yok</string>
+    <string name="accounts_footer">Hesaba geçmek için dokunun. Ana sayfa, Kitaplık ve Hesap seçilen hesap için yeniden yüklenir.</string>
+    <string name="remove_account_title">Hesap kaldırılsın mı?</string>
+    <string name="remove_account_body">%1$s bu cihazda Fujitone\'dan kaldırılsın mı? Dilediğiniz zaman yeniden giriş yapabilirsiniz.</string>
+    <string name="devices_title">Cihazlar</string>
+    <string name="devices_footer">Apple hesabınızdaki yetkili cihazlar. Bir cihazı kaldırmak, Apple\'ın izin verdiği ölçüde yuvasını serbest bırakır.</string>
+    <string name="devices_loading">Cihazlar yükleniyor…</string>
+    <string name="devices_unavailable">Cihazlar kullanılamıyor</string>
+    <string name="devices_failed">Bu hesabın cihazları yüklenemedi.</string>
+    <string name="devices_empty">Bu hesapta yetkili cihaz yok. Yenilemek için dokunun.</string>
+    <string name="devices_count">%2$d yuvadan %1$d tanesi kullanılıyor</string>
+    <string name="device_unknown">Apple cihazı</string>
+    <string name="device_current">Bu cihaz</string>
+    <string name="remove_device_title">Cihaz kaldırılsın mı?</string>
+    <string name="remove_device_body">%1$s, %2$s hesabının cihaz yuvalarından kaldırılsın mı?</string>
 </resources>

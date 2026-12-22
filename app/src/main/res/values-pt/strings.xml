@@ -1723,4 +1723,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">Pasta Música</string>
+    <string name="account_subscription">Assinatura</string>
+    <string name="subscription_active">Assinatura do Apple Music ativa</string>
+    <string name="subscription_inactive">Nenhuma assinatura ativa do Apple Music</string>
+    <string name="subscription_unknown">Status da assinatura indisponível</string>
+    <string name="subscription_active_short">Ativa</string>
+    <string name="subscription_inactive_short">Sem assinatura</string>
+    <string name="accounts_footer">Toque em uma conta para alternar para ela. Início, Biblioteca e Conta são recarregados para a conta selecionada.</string>
+    <string name="remove_account_title">Remover conta?</string>
+    <string name="remove_account_body">Remover %1$s do Fujitone neste dispositivo? Você pode fazer login novamente a qualquer momento.</string>
+    <string name="devices_title">Dispositivos</string>
+    <string name="devices_footer">Dispositivos autorizados na sua conta Apple. Remover um dispositivo libera seu espaço conforme a Apple permite.</string>
+    <string name="devices_loading">Carregando dispositivos…</string>
+    <string name="devices_unavailable">Dispositivos indisponíveis</string>
+    <string name="devices_failed">Não foi possível carregar os dispositivos desta conta.</string>
+    <string name="devices_empty">Nenhum dispositivo autorizado nesta conta. Toque para atualizar.</string>
+    <string name="devices_count">%1$d de %2$d espaços usados</string>
+    <string name="device_unknown">Dispositivo Apple</string>
+    <string name="device_current">Este dispositivo</string>
+    <string name="remove_device_title">Remover dispositivo?</string>
+    <string name="remove_device_body">Remover %1$s dos espaços de dispositivo em %2$s?</string>
 </resources>

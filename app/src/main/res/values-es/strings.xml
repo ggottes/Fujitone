@@ -1690,4 +1690,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">Carpeta Música</string>
+    <string name="account_subscription">Suscripción</string>
+    <string name="subscription_active">Suscripción de Apple Music activa</string>
+    <string name="subscription_inactive">Sin suscripción activa de Apple Music</string>
+    <string name="subscription_unknown">Estado de la suscripción no disponible</string>
+    <string name="subscription_active_short">Activa</string>
+    <string name="subscription_inactive_short">Sin suscripción</string>
+    <string name="accounts_footer">Toca una cuenta para cambiarla. Inicio, Biblioteca y Cuenta se recargan para la cuenta seleccionada.</string>
+    <string name="remove_account_title">¿Quitar cuenta?</string>
+    <string name="remove_account_body">¿Quitar %1$s de Fujitone en este dispositivo? Puedes iniciar sesión de nuevo cuando quieras.</string>
+    <string name="devices_title">Dispositivos</string>
+    <string name="devices_footer">Dispositivos autorizados en tu cuenta de Apple. Al quitar un dispositivo se libera su plaza según lo permita Apple.</string>
+    <string name="devices_loading">Cargando dispositivos…</string>
+    <string name="devices_unavailable">Dispositivos no disponibles</string>
+    <string name="devices_failed">No se pudieron cargar los dispositivos de esta cuenta.</string>
+    <string name="devices_empty">No hay dispositivos autorizados en esta cuenta. Toca para actualizar.</string>
+    <string name="devices_count">%1$d de %2$d plazas usadas</string>
+    <string name="device_unknown">Dispositivo Apple</string>
+    <string name="device_current">Este dispositivo</string>
+    <string name="remove_device_title">¿Quitar dispositivo?</string>
+    <string name="remove_device_body">¿Quitar %1$s de las plazas de dispositivo de %2$s?</string>
 </resources>

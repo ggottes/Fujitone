@@ -1719,4 +1719,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">Dossier Musique</string>
+    <string name="account_subscription">Abonnement</string>
+    <string name="subscription_active">Abonnement Apple Music actif</string>
+    <string name="subscription_inactive">Aucun abonnement Apple Music actif</string>
+    <string name="subscription_unknown">État de l\'abonnement indisponible</string>
+    <string name="subscription_active_short">Actif</string>
+    <string name="subscription_inactive_short">Sans abonnement</string>
+    <string name="accounts_footer">Touchez un compte pour passer à celui-ci. Accueil, Bibliothèque et Compte se rechargent pour le compte sélectionné.</string>
+    <string name="remove_account_title">Supprimer le compte ?</string>
+    <string name="remove_account_body">Supprimer %1$s de Fujitone sur cet appareil ? Vous pourrez vous reconnecter à tout moment.</string>
+    <string name="devices_title">Appareils</string>
+    <string name="devices_footer">Appareils autorisés sur votre compte Apple. Supprimer un appareil libère sa place comme Apple l\'autorise.</string>
+    <string name="devices_loading">Chargement des appareils…</string>
+    <string name="devices_unavailable">Appareils indisponibles</string>
+    <string name="devices_failed">Impossible de charger les appareils pour ce compte.</string>
+    <string name="devices_empty">Aucun appareil autorisé sur ce compte. Touchez pour actualiser.</string>
+    <string name="devices_count">%1$d places sur %2$d utilisées</string>
+    <string name="device_unknown">Appareil Apple</string>
+    <string name="device_current">Cet appareil</string>
+    <string name="remove_device_title">Supprimer l\'appareil ?</string>
+    <string name="remove_device_body">Supprimer %1$s des places d\'appareils de %2$s ?</string>
 </resources>

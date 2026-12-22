@@ -166,6 +166,8 @@ private enum class SignInStep { ACCOUNT, PASSWORD, CODE }
 fun SignInScreen(
     onSignedIn: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Shown as a back button on the account step, for adding another account to a signed-in app. */
+    onCancel: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -315,11 +317,11 @@ fun SignInScreen(
         when (step) {
             SignInStep.CODE -> leaveCodeStep()
             SignInStep.PASSWORD -> leavePasswordStep()
-            SignInStep.ACCOUNT -> Unit
+            SignInStep.ACCOUNT -> onCancel?.invoke()
         }
     }
 
-    BackHandler(enabled = step != SignInStep.ACCOUNT) { goBack() }
+    BackHandler(enabled = step != SignInStep.ACCOUNT || onCancel != null) { goBack() }
 
     Box(
         modifier
@@ -367,7 +369,12 @@ fun SignInScreen(
             ) {
                 Spacer(Modifier.height(20.dp))
                 if (step == SignInStep.ACCOUNT) {
-                    Spacer(Modifier.height(36.dp))
+                    if (onCancel != null) {
+                        BackButton(onCancel)
+                        Spacer(Modifier.height(14.dp))
+                    } else {
+                        Spacer(Modifier.height(36.dp))
+                    }
                     Image(
                         painter = painterResource(Res.drawable.ic_logo),
                         contentDescription = null,

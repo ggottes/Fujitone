@@ -1685,4 +1685,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">ミュージックフォルダ</string>
+    <string name="account_subscription">サブスクリプション</string>
+    <string name="subscription_active">Apple Music サブスクリプション有効</string>
+    <string name="subscription_inactive">有効な Apple Music サブスクリプションなし</string>
+    <string name="subscription_unknown">サブスクリプションの状態を取得できません</string>
+    <string name="subscription_active_short">有効</string>
+    <string name="subscription_inactive_short">サブスクリプションなし</string>
+    <string name="accounts_footer">アカウントをタップすると切り替わります。選択したアカウントのホーム、ライブラリ、アカウントが再読み込みされます。</string>
+    <string name="remove_account_title">アカウントを削除しますか？</string>
+    <string name="remove_account_body">このデバイスの Fujitone から %1$s を削除しますか？いつでも再度ログインできます。</string>
+    <string name="devices_title">デバイス</string>
+    <string name="devices_footer">Apple アカウントで認証されたデバイス。デバイスを削除すると、Apple が許可する範囲でスロットが解放されます。</string>
+    <string name="devices_loading">デバイスを読み込み中…</string>
+    <string name="devices_unavailable">デバイスを利用できません</string>
+    <string name="devices_failed">このアカウントのデバイスを読み込めませんでした。</string>
+    <string name="devices_empty">このアカウントに認証されたデバイスはありません。タップして更新します。</string>
+    <string name="devices_count">%2$d 個中 %1$d 個のスロットを使用中</string>
+    <string name="device_unknown">Apple デバイス</string>
+    <string name="device_current">このデバイス</string>
+    <string name="remove_device_title">デバイスを削除しますか？</string>
+    <string name="remove_device_body">%2$s のデバイススロットから %1$s を削除しますか？</string>
 </resources>

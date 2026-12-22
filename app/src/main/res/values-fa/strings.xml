@@ -1482,4 +1482,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">پوشه موسیقی</string>
+    <string name="account_subscription">اشتراک</string>
+    <string name="subscription_active">اشتراک Apple Music فعال است</string>
+    <string name="subscription_inactive">اشتراک فعال Apple Music وجود ندارد</string>
+    <string name="subscription_unknown">وضعیت اشتراک در دسترس نیست</string>
+    <string name="subscription_active_short">فعال</string>
+    <string name="subscription_inactive_short">بدون اشتراک</string>
+    <string name="accounts_footer">برای جابه‌جایی روی یک حساب بزنید. خانه، کتابخانه و حساب برای حساب انتخاب‌شده دوباره بارگذاری می‌شوند.</string>
+    <string name="remove_account_title">حساب حذف شود؟</string>
+    <string name="remove_account_body">%1$s از Fujitone روی این دستگاه حذف شود؟ هر زمان می‌توانید دوباره وارد شوید.</string>
+    <string name="devices_title">دستگاه‌ها</string>
+    <string name="devices_footer">دستگاه‌های مجاز حساب Apple شما. با حذف یک دستگاه، جایگاه آن طبق مجوز Apple آزاد می‌شود.</string>
+    <string name="devices_loading">در حال بارگذاری دستگاه‌ها…</string>
+    <string name="devices_unavailable">دستگاه‌ها در دسترس نیستند</string>
+    <string name="devices_failed">بارگذاری دستگاه‌های این حساب ممکن نشد.</string>
+    <string name="devices_empty">هیچ دستگاه مجازی برای این حساب وجود ندارد. برای تازه‌سازی بزنید.</string>
+    <string name="devices_count">%1$d از %2$d جایگاه استفاده شده</string>
+    <string name="device_unknown">دستگاه Apple</string>
+    <string name="device_current">این دستگاه</string>
+    <string name="remove_device_title">دستگاه حذف شود؟</string>
+    <string name="remove_device_body">%1$s از جایگاه‌های دستگاه %2$s حذف شود؟</string>
 </resources>

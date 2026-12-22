@@ -1577,4 +1577,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">Musikmappen</string>
+    <string name="account_subscription">Prenumeration</string>
+    <string name="subscription_active">Apple Music-prenumeration aktiv</string>
+    <string name="subscription_inactive">Ingen aktiv Apple Music-prenumeration</string>
+    <string name="subscription_unknown">Prenumerationsstatus inte tillgänglig</string>
+    <string name="subscription_active_short">Aktiv</string>
+    <string name="subscription_inactive_short">Ingen prenumeration</string>
+    <string name="accounts_footer">Tryck på ett konto för att byta till det. Hem, Bibliotek och Konto läses om för det valda kontot.</string>
+    <string name="remove_account_title">Ta bort konto?</string>
+    <string name="remove_account_body">Ta bort %1$s från Fujitone på den här enheten? Du kan logga in igen när som helst.</string>
+    <string name="devices_title">Enheter</string>
+    <string name="devices_footer">Auktoriserade enheter på ditt Apple-konto. När du tar bort en enhet frigörs dess plats enligt Apples villkor.</string>
+    <string name="devices_loading">Läser in enheter…</string>
+    <string name="devices_unavailable">Enheter inte tillgängliga</string>
+    <string name="devices_failed">Det gick inte att läsa in enheterna för det här kontot.</string>
+    <string name="devices_empty">Inga auktoriserade enheter på det här kontot. Tryck för att uppdatera.</string>
+    <string name="devices_count">%1$d av %2$d platser används</string>
+    <string name="device_unknown">Apple-enhet</string>
+    <string name="device_current">Den här enheten</string>
+    <string name="remove_device_title">Ta bort enhet?</string>
+    <string name="remove_device_body">Ta bort %1$s från enhetsplatserna på %2$s?</string>
 </resources>

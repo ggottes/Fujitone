@@ -1559,4 +1559,24 @@
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
     <string name="export_downloads_subtitle">음악 폴더</string>
+    <string name="account_subscription">구독</string>
+    <string name="subscription_active">Apple Music 구독 활성</string>
+    <string name="subscription_inactive">활성 Apple Music 구독 없음</string>
+    <string name="subscription_unknown">구독 상태를 확인할 수 없음</string>
+    <string name="subscription_active_short">활성</string>
+    <string name="subscription_inactive_short">구독 없음</string>
+    <string name="accounts_footer">계정을 탭하면 해당 계정으로 전환됩니다. 선택한 계정의 홈, 보관함, 계정이 새로고침됩니다.</string>
+    <string name="remove_account_title">계정을 제거할까요?</string>
+    <string name="remove_account_body">이 기기의 Fujitone에서 %1$s을(를) 제거할까요? 언제든 다시 로그인할 수 있습니다.</string>
+    <string name="devices_title">기기</string>
+    <string name="devices_footer">Apple 계정에 승인된 기기입니다. 기기를 제거하면 Apple이 허용하는 범위에서 슬롯이 해제됩니다.</string>
+    <string name="devices_loading">기기 불러오는 중…</string>
+    <string name="devices_unavailable">기기를 사용할 수 없음</string>
+    <string name="devices_failed">이 계정의 기기를 불러오지 못했습니다.</string>
+    <string name="devices_empty">이 계정에 승인된 기기가 없습니다. 탭하여 새로고침하세요.</string>
+    <string name="devices_count">%2$d개 중 %1$d개 슬롯 사용 중</string>
+    <string name="device_unknown">Apple 기기</string>
+    <string name="device_current">이 기기</string>
+    <string name="remove_device_title">기기를 제거할까요?</string>
+    <string name="remove_device_body">%2$s의 기기 슬롯에서 %1$s을(를) 제거할까요?</string>
 </resources>
