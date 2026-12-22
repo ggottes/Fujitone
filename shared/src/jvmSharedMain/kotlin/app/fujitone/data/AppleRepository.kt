@@ -65,6 +65,11 @@ object AppleRepository {
         // Apple Music's Listen Now has no mood chips; an old chip request
         // answers honestly with nothing rather than a different feed.
         if (chipParams != null) return Result.success(HomeFeed(shelves = emptyList(), continuation = null))
+        // Listen Now is personalized and needs a signed-in account; signed out,
+        // Apple's own Home is the New page, as the Music app shows it.
+        if (CoreBridgeRegistry.bridge?.signedIn() == false) {
+            return newFeed().map { shelves -> HomeFeed(shelves = shelves, continuation = null, chips = emptyList()) }
+        }
         return callResult("home", "{}") { raw ->
             val page = AppleJson.decodeFromString(ApplePageDto.serializer(), raw)
             HomeFeed(
@@ -73,6 +78,24 @@ object AppleRepository {
                 chips = emptyList(),
             )
         }
+    }
+
+    /** The New tab: Apple's editorial "music" grouping, section by section. */
+    suspend fun newFeed(): Result<List<HomeShelf>> = appleGrouping(GROUPING_NEW).map { page ->
+        page.sections.mapNotNull { it.toHomeShelf() }
+    }
+
+    /** The Radio tab: Apple's editorial "radio" grouping, section by section. */
+    suspend fun radioHub(): Result<List<HomeShelf>> = appleGrouping(GROUPING_RADIO).map { page ->
+        page.sections.mapNotNull { it.toHomeShelf() }
+    }
+
+    /** A shelf's "See All": one of Apple's editorial rooms, recommendations or groupings. */
+    suspend fun shelfPage(browseId: String): Result<List<HomeShelf>> {
+        val kind = AppleIds.kindOf(browseId) ?: return Result.success(emptyList())
+        val id = AppleIds.idOf(browseId)
+        if (id.isBlank()) return Result.success(emptyList())
+        return applePage(kind, id).map { page -> page.sections.mapNotNull { it.toHomeShelf() } }
     }
 
     suspend fun homeRecentlyPlayed(): Result<HomeShelf?> {
@@ -411,7 +434,7 @@ object AppleRepository {
 
     suspend fun mixedForYou(): Result<List<ShelfItem>> = mixedForYouKeyed().map { list -> list.map { it.item } }
 
-    /** The Radio tab: the stations and shows on Apple Music's "radio" grouping. */
+    /** The stations and shows on Apple Music's "radio" grouping, as one flat list. */
     suspend fun mixedForYouKeyed(): Result<List<KeyedMix>> = appleGrouping(GROUPING_RADIO).map { page ->
         page.sections
             .flatMap { section -> section.items.mapNotNull { it.toShelfItem() } }
@@ -577,11 +600,25 @@ object AppleRepository {
     }
 
     private fun AppleSectionDto.toHomeShelf(): HomeShelf? {
+        val style = kind.lowercase()
         val items = items.mapNotNull { it.toShelfItem() }
-        if (items.isEmpty()) return null
         val heading = title.ifBlank { kicker }
-        if (heading.isBlank()) return null
-        val layout = when (kind.lowercase()) {
+        if (items.isEmpty()) {
+            // Apple's paragraph blocks carry their words in the subtitle and no cards.
+            if (style == "text" && subtitle.isNotBlank()) {
+                return HomeShelf(
+                    title = heading,
+                    items = emptyList(),
+                    subtitle = subtitle,
+                    style = style,
+                    kicker = kicker,
+                )
+            }
+            return null
+        }
+        // Hero and live shelves are headed by their cards, not by Apple's section name.
+        if (heading.isBlank() && style != "hero" && style != "live" && style != "featured") return null
+        val layout = when (style) {
             "tracks", "list" -> ShelfLayout.LIST
             "live" -> ShelfLayout.VIDEO
             else -> if (items.all { it.isVideo }) ShelfLayout.VIDEO else ShelfLayout.CARDS
@@ -596,6 +633,9 @@ object AppleRepository {
             subtitle = subtitle,
             moreBrowseId = more,
             layout = layout,
+            style = style,
+            kicker = kicker,
+            seed = seed?.toShelfItem(),
         )
     }
 
@@ -612,6 +652,9 @@ object AppleRepository {
                     videoId = songId,
                     browseId = null,
                     isVideo = false,
+                    badge = badge,
+                    note = note,
+                    isExplicit = explicit,
                 )
             }
         }
@@ -627,6 +670,10 @@ object AppleRepository {
                     videoId = videoId,
                     browseId = null,
                     isVideo = true,
+                    badge = badge,
+                    note = note,
+                    wideThumbnailUrl = wideArtworkUrl(wideArtwork.ifBlank { artwork }),
+                    isExplicit = explicit,
                 )
             }
         }
@@ -641,6 +688,11 @@ object AppleRepository {
                     thumbnailUrl = squareArtwork(artwork.ifBlank { tallArtwork.ifBlank { wideArtwork } }),
                     videoId = null,
                     browseId = AppleIds.encode(kind, itemId),
+                    isVideo = false,
+                    badge = badge,
+                    note = note,
+                    wideThumbnailUrl = wideArtworkUrl(wideArtwork.ifBlank { tallArtwork.ifBlank { artwork } }),
+                    isExplicit = explicit,
                 )
             }
         }
@@ -655,6 +707,10 @@ object AppleRepository {
                     thumbnailUrl = squareArtwork(artwork.ifBlank { wideArtwork }),
                     videoId = null,
                     browseId = AppleIds.encode(targetKind.ifBlank { "link" }, target),
+                    isVideo = false,
+                    badge = badge,
+                    note = note,
+                    wideThumbnailUrl = wideArtworkUrl(wideArtwork.ifBlank { artwork }),
                 )
             }
         }

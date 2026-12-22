@@ -28,6 +28,7 @@ type sectionJSON struct {
 	MoreURL  string     `json:"moreUrl,omitempty"`
 	MoreKind string     `json:"moreKind,omitempty"` // "See all" target, parsed from the store link
 	MoreID   string     `json:"moreId,omitempty"`
+	Seed     *itemJSON  `json:"seed,omitempty"` // the primary-content card a recommendation row is built around
 	Items    []itemJSON `json:"items"`
 }
 
@@ -38,6 +39,8 @@ type itemJSON struct {
 	LibraryID   string   `json:"libraryId,omitempty"`
 	Title       string   `json:"title,omitempty"`
 	Subtitle    string   `json:"subtitle,omitempty"`
+	Note        string   `json:"note,omitempty"`
+	Badge       string   `json:"badge,omitempty"`
 	Artist      string   `json:"artist,omitempty"`
 	Album       string   `json:"album,omitempty"`
 	ArtistID    string   `json:"artistId,omitempty"`
@@ -51,8 +54,12 @@ type itemJSON struct {
 	DurationMs  int64    `json:"durationMs,omitempty"`
 	Track       int      `json:"track,omitempty"`
 	Disc        int      `json:"disc,omitempty"`
+	TrackCount  int      `json:"trackCount,omitempty"`
+	ReleaseDate string   `json:"releaseDate,omitempty"`
+	Genre       string   `json:"genre,omitempty"`
 	Explicit    bool     `json:"explicit,omitempty"`
 	IsLive      bool     `json:"isLive,omitempty"`
+	Popular     bool     `json:"popular,omitempty"`
 	Uploaded    bool     `json:"uploaded,omitempty"`
 	InLibrary   bool     `json:"inLibrary,omitempty"`
 	InFavorites bool     `json:"inFavorites,omitempty"`
@@ -71,6 +78,8 @@ func toItem(it browse.Item) itemJSON {
 		LibraryID:   it.LibraryID,
 		Title:       it.Title,
 		Subtitle:    it.Subtitle,
+		Note:        it.Note,
+		Badge:       it.Badge,
 		Artist:      it.Artists,
 		Album:       it.AlbumName,
 		ArtistID:    it.ArtistID,
@@ -84,8 +93,12 @@ func toItem(it browse.Item) itemJSON {
 		DurationMs:  it.DurationMS,
 		Track:       it.TrackNumber,
 		Disc:        it.DiscNumber,
+		TrackCount:  it.TrackCount,
+		ReleaseDate: it.ReleaseDate,
+		Genre:       it.Genre,
 		Explicit:    it.Explicit,
 		IsLive:      it.IsLive,
+		Popular:     it.Popular,
 		Uploaded:    it.Uploaded,
 		InLibrary:   it.InLibrary,
 		InFavorites: it.InFavorites,
@@ -115,7 +128,10 @@ func toSections(sections []browse.Section) []sectionJSON {
 		for _, it := range s.Items {
 			items = append(items, toItem(it))
 		}
-		if len(items) == 0 {
+		// A paragraph is the one editorial block that carries its words in the
+		// subtitle instead of in items, so it stays even with no cards.
+		isText := s.Style == browse.ShelfText && strings.TrimSpace(s.Subtitle) != ""
+		if len(items) == 0 && !isText {
 			continue
 		}
 		sec := sectionJSON{
@@ -129,6 +145,10 @@ func toSections(sections []browse.Section) []sectionJSON {
 		if s.MoreTarget != nil {
 			sec.MoreKind = string(s.MoreTarget.Kind)
 			sec.MoreID = s.MoreTarget.ID
+		}
+		if s.Seed != nil {
+			seed := toItem(*s.Seed)
+			sec.Seed = &seed
 		}
 		out = append(out, sec)
 	}

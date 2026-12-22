@@ -146,6 +146,7 @@ import app.fujitone.data.model.BrowseType
 import app.fujitone.data.model.HomeLayout
 import app.fujitone.data.model.HomeSectionPref
 import app.fujitone.data.model.HomeShelf
+import app.fujitone.data.AppleIds
 import app.fujitone.data.model.LikeStatus
 import app.fujitone.data.model.PlaybackSourceType
 import app.fujitone.data.model.SearchFilter
@@ -364,7 +365,9 @@ import app.fujitone.data.toGroup
 import app.fujitone.data.settings.LibraryViewType
 import app.fujitone.data.settings.LocalMusicSort
 import app.fujitone.ui.screens.HomeScreen
-import app.fujitone.ui.screens.MixesScreen
+import app.fujitone.ui.screens.NewScreen
+import app.fujitone.ui.screens.RadioScreen
+import app.fujitone.ui.screens.ShelfShowAllScreen
 import app.fujitone.ui.screens.LibraryGridPage
 import app.fujitone.ui.screens.LibraryScreen
 import app.fujitone.ui.screens.MoodGenrePlaylistsScreen
@@ -667,7 +670,8 @@ private fun BitChordApp(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     // Explore loads the first time it's shown, not at launch beside Home.
     LaunchedEffect(selectedTab) {
-        if (selectedTab == TAB_EXPLORE) viewModel.onExploreShown()
+        if (selectedTab == TAB_EXPLORE) viewModel.onNewShown()
+        if (selectedTab == TAB_RADIO) viewModel.onRadioShown()
     }
     /**
      * Whether the player's sheet is up. The player is always a full-screen
@@ -1006,6 +1010,9 @@ private fun BitChordApp(
     val mixesState by viewModel.mixes.collectAsStateWithLifecycle()
     val selectedMoodGenre by viewModel.selectedMoodGenre.collectAsStateWithLifecycle()
     val moodGenreShelves by viewModel.moodGenreShelves.collectAsStateWithLifecycle()
+    val newFeedState by viewModel.newFeed.collectAsStateWithLifecycle()
+    val radioHubState by viewModel.radioHub.collectAsStateWithLifecycle()
+    val shelfShowAllState by viewModel.shelfShowAll.collectAsStateWithLifecycle()
     val libraryState by viewModel.library.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
@@ -1318,6 +1325,7 @@ private fun BitChordApp(
     val libraryListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
     val libraryShowAllGridState = rememberLazyGridState()
+    val shelfShowAllListState = rememberLazyListState()
     val moodsGridState = rememberLazyGridState()
     val searchListState = rememberLazyListState()
     val mixesListState = rememberLazyListState()
@@ -1355,7 +1363,7 @@ private fun BitChordApp(
     // Keyed on the account too: the mixes are one listener's, and a sign-in
     // or switch while the page is open is a different set of them.
     LaunchedEffect(currentFeed, signedIn, account) {
-        if (currentFeed == MainViewModel.Feed.MIXES) viewModel.onMixesShown()
+        if (currentFeed == MainViewModel.Feed.MIXES) viewModel.onRadioShown()
     }
 
     val currentPull = when (currentFeed) {
@@ -2193,6 +2201,32 @@ private fun BitChordApp(
                 artist = artistFromSubtitle(item.subtitle),
                 thumbnailUrl = item.thumbnailUrl,
                 isVideo = item.isVideo,
+            )
+        }
+    }
+
+    /**
+     * A card on Home, New, Radio or one of their shelf pages: a song starts its
+     * radio, an editorial page (room, multiroom, curator, grouping or a
+     * recommendation) opens as a page of shelves, and everything else is the
+     * album/playlist/artist/station detail page.
+     */
+    val openShelfItem: (ShelfItem, String, PlaybackSourceType) -> Unit = { item, shelfTitle, source ->
+        val song = shelfSong(item)
+        val browseId = item.browseId
+        val kind = browseId?.let { AppleIds.kindOf(it) }
+        when {
+            song != null -> playRadio(song, QueueSource(shelfTitle, source))
+            browseId != null && kind in EDITORIAL_PAGE_KINDS -> navigator.push(
+                AppRoute.ShelfShowAll(
+                    HomeShelf(title = item.title, items = emptyList(), moreBrowseId = browseId),
+                ),
+            )
+            browseId != null -> viewModel.openDetail(
+                browseId = browseId,
+                title = item.title,
+                subtitle = item.subtitle,
+                thumbnailUrl = item.thumbnailUrl,
             )
         }
     }
@@ -3187,6 +3221,23 @@ private fun BitChordApp(
                                         contentPadding = listPadding,
                                     )
                                 }
+                            } else if (pageRoute is AppRoute.ShelfShowAll) {
+                                LaunchedEffect(pageRoute.shelf.moreBrowseId) {
+                                    viewModel.loadShelfShowAll(pageRoute.shelf)
+                                }
+                                ShelfShowAllScreen(
+                                    state = shelfShowAllState,
+                                    listState = shelfShowAllListState,
+                                    onItemClick = { item, shelfTitle ->
+                                        openShelfItem(item, shelfTitle, PlaybackSourceType.BROWSE)
+                                    },
+                                    onItemLongPress = onShelfLongPress,
+                                    onShelfShowAll = { shelf -> navigator.push(AppRoute.ShelfShowAll(shelf)) },
+                                    onRetry = { viewModel.loadShelfShowAll(pageRoute.shelf, force = true) },
+                                    currentSong = player.song,
+                                    isPlaying = player.isPlaying,
+                                    contentPadding = listPadding,
+                                )
                             } else if (pageRoute == AppRoute.Moods) {
                                 MoodGridPage(
                                     gridState = moodsGridState,
@@ -3581,28 +3632,13 @@ private fun BitChordApp(
                                     listState = homeListState,
                                     currentSong = player.song,
                                     isPlaying = player.isPlaying,
-                                    title = stringResource(R.string.listen_now),
+                                    title = stringResource(R.string.home),
                                     signedIn = signedIn,
                                     onSignIn = {},
                                     onItemClick = { item, shelfTitle ->
-                                        val song = shelfSong(item)
-                                        // Hoisted because ShelfItem lives in :shared, and
-                                        // Kotlin will not smart-cast a public nullable
-                                        // property declared in another module.
-                                        val browseId = item.browseId
-                                        when {
-                                            song != null -> playRadio(
-                                                song,
-                                                QueueSource(shelfTitle, PlaybackSourceType.HOME),
-                                            )
-                                            browseId != null -> viewModel.openDetail(
-                                                browseId = browseId,
-                                                title = item.title,
-                                                subtitle = item.subtitle,
-                                                thumbnailUrl = item.thumbnailUrl,
-                                            )
-                                        }
+                                        openShelfItem(item, shelfTitle, PlaybackSourceType.HOME)
                                     },
+                                    onShelfShowAll = { shelf -> navigator.push(AppRoute.ShelfShowAll(shelf)) },
                                     onItemLongPress = onShelfLongPress,
                                     onRetry = {
                                         selectedHomeChip?.let(viewModel::selectHomeChip) ?: viewModel.loadHome()
@@ -3646,48 +3682,22 @@ private fun BitChordApp(
                                         }
                                     },
                                 )
-                                TAB_EXPLORE -> selectedMoodGenre?.let { category ->
-                                    MoodGenrePlaylistsScreen(
-                                        title = category.title,
-                                        state = moodGenreShelves,
-                                        listState = moodGenreListState,
-                                        onItemClick = { item ->
-                                            item.videoId?.let { videoId ->
-                                                playRadio(
-                                                    Song(
-                                                        videoId = videoId,
-                                                        title = item.title,
-                                                        artist = artistFromSubtitle(item.subtitle),
-                                                        thumbnailUrl = item.thumbnailUrl,
-                                                        isVideo = item.isVideo,
-                                                    ),
-                                                    QueueSource(
-                                                        category.title,
-                                                        PlaybackSourceType.EXPLORE,
-                                                        category.browseId,
-                                                    ),
-                                                )
-                                            } ?: item.browseId?.let { browseId ->
-                                                viewModel.openDetail(
-                                                    browseId = browseId,
-                                                    title = item.title,
-                                                    subtitle = item.subtitle,
-                                                    thumbnailUrl = item.thumbnailUrl,
-                                                )
-                                            }
-                                        },
-                                        onRetry = { viewModel.openMoodGenre(category) },
-                                        contentPadding = listPadding,
-                                    )
-                                } ?: ExploreScreen(
-                                    state = exploreState,
+                                TAB_EXPLORE -> NewScreen(
+                                    title = exploreLabel,
+                                    state = newFeedState,
                                     listState = exploreListState,
-                                    onCategoryClick = viewModel::openMoodGenre,
-                                    onRetry = viewModel::loadExplore,
+                                    onItemClick = { item, shelfTitle ->
+                                        openShelfItem(item, shelfTitle, PlaybackSourceType.EXPLORE)
+                                    },
+                                    onItemLongPress = onShelfLongPress,
+                                    onShelfShowAll = { shelf -> navigator.push(AppRoute.ShelfShowAll(shelf)) },
+                                    onRetry = viewModel::loadNewFeed,
                                     refreshing = MainViewModel.Feed.EXPLORE in refreshing,
                                     onRefresh = { viewModel.refresh(MainViewModel.Feed.EXPLORE) },
                                     pullState = explorePull,
                                     contentPadding = listPadding,
+                                    currentSong = player.song,
+                                    isPlaying = player.isPlaying,
                                 )
                                 TAB_SEARCH -> SearchScreen(
                                     query = query,
@@ -3872,30 +3882,22 @@ private fun BitChordApp(
                                         )
                                     },
                                 )
-                                TAB_RADIO -> MixesScreen(
+                                TAB_RADIO -> RadioScreen(
                                     title = radioLabel,
-                                    state = mixesState,
-                                    signedIn = signedIn,
+                                    state = radioHubState,
                                     listState = mixesListState,
-                                    // A mix opens as the playlist it is, as its card
-                                    // does on Home and in the web player.
-                                    onItemClick = { item ->
-                                        item.browseId?.let { browseId ->
-                                            viewModel.openDetail(
-                                                browseId = browseId,
-                                                title = item.title,
-                                                subtitle = item.subtitle,
-                                                thumbnailUrl = item.thumbnailUrl,
-                                            )
-                                        }
+                                    onItemClick = { item, shelfTitle ->
+                                        openShelfItem(item, shelfTitle, PlaybackSourceType.BROWSE)
                                     },
                                     onItemLongPress = onShelfLongPress,
-                                    onRetry = viewModel::loadMixes,
-                                    onSignIn = {},
+                                    onShelfShowAll = { shelf -> navigator.push(AppRoute.ShelfShowAll(shelf)) },
+                                    onRetry = viewModel::loadRadioHub,
                                     refreshing = MainViewModel.Feed.MIXES in refreshing,
                                     onRefresh = { viewModel.refresh(MainViewModel.Feed.MIXES) },
                                     pullState = mixesPull,
                                     contentPadding = listPadding,
+                                    currentSong = player.song,
+                                    isPlaying = player.isPlaying,
                                 )
                                 else -> LibraryScreen(
                                     signedIn = signedIn,
@@ -4024,6 +4026,7 @@ private fun BitChordApp(
                             AppRoute.Discord -> "Discord"
                             AppRoute.History -> stringResource(R.string.history)
                             is AppRoute.LibraryShowAll -> route.shelf.title
+                            is AppRoute.ShelfShowAll -> route.shelf.title
                             is AppRoute.ArtistShelf -> route.shelf.title
                             AppRoute.Moods -> stringResource(R.string.find_your_mood)
                             AppRoute.AccountScrobbling -> stringResource(R.string.account_scrobbling)
@@ -6231,6 +6234,9 @@ private object PlayerSheetShape : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
         Outline.Rectangle(Rect(0f, -size.height, size.width, size.height))
 }
+
+/** Apple browse ids that are pages of shelves rather than a track list. */
+private val EDITORIAL_PAGE_KINDS = setOf("room", "multiroom", "curator", "grouping", "recommendation")
 
 private const val TAB_HOME = 0
 private const val TAB_EXPLORE = 1

@@ -189,6 +189,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _moodGenreShelves = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
     val moodGenreShelves: StateFlow<UiState<List<HomeShelf>>> = _moodGenreShelves.asStateFlow()
 
+    /** The New tab: Apple's editorial "music" grouping, section by section. */
+    private val _newFeed = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
+    val newFeed: StateFlow<UiState<List<HomeShelf>>> = _newFeed.asStateFlow()
+
+    /** The Radio tab: Apple's editorial "radio" grouping, section by section. */
+    private val _radioHub = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
+    val radioHub: StateFlow<UiState<List<HomeShelf>>> = _radioHub.asStateFlow()
+
+    /** The page behind a shelf's "See All" chevron. */
+    private val _shelfShowAll = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
+    val shelfShowAll: StateFlow<UiState<List<HomeShelf>>> = _shelfShowAll.asStateFlow()
+    private var shelfShowAllKey: String? = null
+
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
@@ -1682,9 +1695,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // underneath, as it was, until the chip is left.
                 Feed.HOME -> _selectedHomeChip.value?.let { fetchHomeChip(it, identity, keepShown = true) }
                     ?: refreshHome(identity)
-                Feed.EXPLORE -> fetchExplore()
+                Feed.EXPLORE -> fetchNewFeed()
                 Feed.LIBRARY -> fetchLibrary(identity)
-                Feed.MIXES -> fetchMixes(identity)
+                Feed.MIXES -> fetchRadioHub(identity)
             }
             _refreshing.value = _refreshing.value - feed
         }
@@ -1732,6 +1745,72 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // A switch while this was in flight has already asked for the new
         // listener's; this answer is for someone who is no longer here.
         if (identity == listenerKey()) _mixes.value = state
+    }
+
+    private var newRequested = false
+
+    fun loadNewFeed() {
+        newRequested = true
+        _newFeed.value = UiState.Loading
+        viewModelScope.launch { fetchNewFeed() }
+    }
+
+    /** Call when the New tab becomes visible; loads it the first time. */
+    fun onNewShown() {
+        if (!newRequested) loadNewFeed()
+    }
+
+    private suspend fun fetchNewFeed() {
+        _newFeed.value = AppleRepository.newFeed().fold(
+            onSuccess = { shelves ->
+                if (shelves.isEmpty()) UiState.Error(text(R.string.nothing_to_explore)) else UiState.Success(shelves)
+            },
+            onFailure = { UiState.Error(it.friendly()) },
+        )
+    }
+
+    private var radioRequestedFor: String? = null
+    private var radioRequested = false
+
+    fun loadRadioHub() {
+        radioRequested = true
+        val identity = listenerKey()
+        radioRequestedFor = identity
+        _radioHub.value = UiState.Loading
+        viewModelScope.launch { fetchRadioHub(identity) }
+    }
+
+    /** Call when the Radio tab becomes visible, and again whenever the listener may have changed. */
+    fun onRadioShown() {
+        if (!_signedIn.value) return
+        if (!radioRequested || radioRequestedFor != listenerKey()) loadRadioHub()
+    }
+
+    private suspend fun fetchRadioHub(identity: String?) {
+        val state = AppleRepository.radioHub().fold(
+            onSuccess = { shelves ->
+                if (shelves.isEmpty()) UiState.Error(text(R.string.nothing_to_explore)) else UiState.Success(shelves)
+            },
+            onFailure = { UiState.Error(it.friendly()) },
+        )
+        if (identity == listenerKey()) _radioHub.value = state
+    }
+
+    /** Loads the page behind a shelf's "See All" chevron. */
+    fun loadShelfShowAll(shelf: HomeShelf, force: Boolean = false) {
+        val key = shelf.moreBrowseId ?: return
+        if (!force && key == shelfShowAllKey && _shelfShowAll.value is UiState.Success) return
+        shelfShowAllKey = key
+        _shelfShowAll.value = UiState.Loading
+        viewModelScope.launch {
+            val state = AppleRepository.shelfPage(key).fold(
+                onSuccess = { shelves ->
+                    if (shelves.isEmpty()) UiState.Error(text(R.string.nothing_to_explore)) else UiState.Success(shelves)
+                },
+                onFailure = { UiState.Error(it.friendly()) },
+            )
+            if (shelfShowAllKey == key) _shelfShowAll.value = state
+        }
     }
 
     private suspend fun fetchExplore() {

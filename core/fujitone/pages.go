@@ -154,6 +154,13 @@ func (c *Core) page(accountID, kind, id string) *Result {
 		}
 		c.noteSectionsHints(sf, p.Sections)
 		return ok(toPage(p))
+	case "multiroom":
+		p, err := bc.MultiRoom(ctx, sf, id, browse.EditorialOptions{MediaUserToken: tok})
+		if err != nil {
+			return fail(err)
+		}
+		c.noteSectionsHints(sf, p.Sections)
+		return ok(toPage(p))
 	case "room":
 		p, err := bc.Room(ctx, sf, id, browse.EditorialOptions{MediaUserToken: tok})
 		if err != nil {
@@ -163,6 +170,18 @@ func (c *Core) page(accountID, kind, id string) *Result {
 		return ok(toPage(p))
 	case "grouping":
 		p, err := bc.Grouping(ctx, sf, id, browse.EditorialOptions{MediaUserToken: tok})
+		if err != nil {
+			return fail(err)
+		}
+		c.noteSectionsHints(sf, p.Sections)
+		return ok(toPage(p))
+	case "recommendation":
+		// A Listen Now shelf's "See All": Apple expands one personal
+		// recommendation into its full grid.
+		if strings.TrimSpace(tok) == "" {
+			return fail(&Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "recommendation page needs a signed-in account"})
+		}
+		p, err := bc.RecommendationSeeAll(ctx, tok, id, browse.ListenNowOptions{})
 		if err != nil {
 			return fail(err)
 		}
@@ -266,7 +285,12 @@ func (c *Core) groupingPage(accountID, name string) *Result {
 	if err != nil {
 		return fail(err)
 	}
-	p, err := bc.Grouping(accountCtx(accountID), sf, name, browse.EditorialOptions{MediaUserToken: tok})
+	// Subscribers get Apple's subscriber tab of the grouping (the full Radio
+	// hub, the full New page); signed out it is the public one.
+	p, err := bc.Grouping(accountCtx(accountID), sf, name, browse.EditorialOptions{
+		Subscriber:     strings.TrimSpace(tok) != "",
+		MediaUserToken: tok,
+	})
 	if err != nil {
 		return fail(err)
 	}

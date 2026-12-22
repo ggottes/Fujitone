@@ -1,4 +1,4 @@
-package app.fujitone.ui.screens
+﻿package app.fujitone.ui.screens
 
 import app.fujitone.ui.components.trackArtSize
 import app.fujitone.ui.components.contextClick
@@ -168,6 +168,8 @@ fun HomeScreen(
     onMoodClick: ((TopPickMood, String) -> Unit)? = null,
     /** Find Your Mood's Show all: every mood and activity. */
     onMoodsShowAll: () -> Unit = {},
+    /** A shelf's heading chevron: its full page (Apple's editorial room or recommendation). */
+    onShelfShowAll: ((HomeShelf) -> Unit)? = null,
     /** Whether the Top Picks and mood artwork may animate — see [LocalArtworkMotion]. */
     artworkMotion: Boolean = true,
     /** The Replay year story's button beside the wordmark, or null for none. See [ReplayYearButton]. */
@@ -299,6 +301,7 @@ fun HomeScreen(
                         onTopPickLongPress = onTopPickLongPress,
                         onMoodClick = onMoodClick.takeUnless { chipFeed },
                         onMoodsShowAll = onMoodsShowAll,
+                        onShelfShowAll = onShelfShowAll,
                         moodSeed = moodSeed,
                         onItemClick = onItemClick,
                         onItemLongPress = onItemLongPress,
@@ -415,6 +418,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
     onTopPickLongPress: ((TopPick) -> Unit)?,
     onMoodClick: ((TopPickMood, String) -> Unit)?,
     onMoodsShowAll: () -> Unit,
+    onShelfShowAll: ((HomeShelf) -> Unit)?,
     moodSeed: Int,
     onItemClick: (ShelfItem, String) -> Unit,
     onItemLongPress: ((ShelfItem) -> Unit)?,
@@ -422,30 +426,39 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
     isPlaying: Boolean,
     speedDialGrid: Boolean,
 ) {
+    // Apple's Listen Now carries its own "Top Picks for You" shelf. When the
+    // built-in row is the one on screen, that shelf is the same row twice.
+    val builtInTopPicks = onTopPickClick != null &&
+        (!topPicks.isNullOrEmpty() || (topPicks == null && topPicksLoading))
+    val shownShelves = if (builtInTopPicks) {
+        shelves.filterNot { it.title.equals("Top Picks for You", ignoreCase = true) }
+    } else {
+        shelves
+    }
     val speedDialKey = if (speedDialGrid) {
-        shelves.firstOrNull { isSpeedDialSource(it.title) && it.items.isNotEmpty() }
+        shownShelves.firstOrNull { isSpeedDialSource(it.title) && it.items.isNotEmpty() }
             ?.let { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
     } else {
         null
     }
     val natural = buildList {
-        if (onTopPickClick != null) {
+        if (onTopPickClick != null && builtInTopPicks) {
             add(HomeSectionPref(HomeLayout.TOP_PICKS, "Top Picks"))
         }
-        shelves.forEachIndexed { index, shelf ->
+        shownShelves.forEachIndexed { index, shelf ->
             add(HomeSectionPref(HomeLayout.keyForShelf(shelf.title, RECENTS_TITLE), shelf.title))
             // Find Your Mood follows the lead shelf, as on Apple Music's Home.
             if (index == 0 && onMoodClick != null) {
                 add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, "Find Your Mood"))
             }
         }
-        if (shelves.isEmpty() && onMoodClick != null) {
+        if (shownShelves.isEmpty() && onMoodClick != null) {
             add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, "Find Your Mood"))
         }
     }.distinctBy { it.key }
     // The feed already avoids repeat titles, but a duplicate key must never
     // reach the lazy list: two items with one key would crash on scroll.
-    val shelfByKey = shelves.distinctBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
+    val shelfByKey = shownShelves.distinctBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
         .associateBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
     layout.arrange(natural).withSpeedDialLeading(speedDialKey, layout).forEach { section ->
         when (section.key) {
@@ -466,6 +479,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
             else -> shelfByKey[section.key]?.let { shelf ->
                 item(key = section.key) {
                     val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelf.title) }
+                    val showAll = shelfShowAllAction(shelf, onShelfShowAll)
                     if (section.key == speedDialKey) {
                         val title = stringResource(Res.string.speed_dial)
                         SpeedDialShelf(
@@ -487,6 +501,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
                             onItemLongPress = onItemLongPress,
                             currentSong = currentSong,
                             isPlaying = isPlaying,
+                            onShowAll = showAll,
                         )
                     } else {
                         Shelf(
@@ -496,6 +511,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
                             currentSong = currentSong,
                             isPlaying = isPlaying,
                             largeHeader = true,
+                            cardWidth = HOME_SHELF_CARD_WIDTH,
+                            onShowAll = showAll,
                         )
                     }
                 }
@@ -503,6 +520,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
         }
     }
 }
+
+/** Home's cards a size up from BitChord's compact rows, as iOS 27 shows them. */
+private val HOME_SHELF_CARD_WIDTH = 162.dp
 
 /**
  * Speed dial at the head of Home, unless the listener has placed its shelf.
@@ -526,9 +546,14 @@ private fun RecentShelf(
     onItemLongPress: ((ShelfItem) -> Unit)?,
     currentSong: Song?,
     isPlaying: Boolean,
+    onShowAll: (() -> Unit)? = null,
 ) {
     Column(Modifier.padding(bottom = 26.dp)) {
-        RecentSectionHeader(title = localizeShelfTitle(shelf.title), subtitle = localizeShelfSubtitle(shelf.subtitle))
+        RecentSectionHeader(
+            title = shelf.title,
+            subtitle = shelf.subtitle,
+            onShowAll = onShowAll,
+        )
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         BoxWithConstraints {
             val columnWidth = trackColumnWidth(maxWidth)
@@ -555,29 +580,8 @@ private fun RecentShelf(
 }
 
 @Composable
-private fun RecentSectionHeader(title: String, subtitle: String) {
-    Column(
-        modifier = Modifier
-            .padding(horizontal = PAGE_GUTTER, vertical = 10.dp)
-            .fillMaxWidth(),
-    ) {
-        Text(
-            text = title,
-            style = largeSectionTitleStyle(),
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (SHOW_HOME_SECTION_SUBTITLES && subtitle.isNotBlank()) {
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+private fun RecentSectionHeader(title: String, subtitle: String, onShowAll: (() -> Unit)? = null) {
+    SectionHeader(title = title, subtitle = subtitle, onShowAll = onShowAll, large = true)
 }
 
 @Composable
@@ -597,6 +601,7 @@ private fun RecentTrackRow(
         isCurrent = isCurrent,
         isPlaying = isPlaying,
         isVideo = item.isVideo,
+        isExplicit = item.isExplicit,
     )
 }
 
@@ -616,9 +621,12 @@ fun CompactTrackRow(
     isPlaying: Boolean = false,
     /** A music video: its thumbnail at 16:9 rather than squared off. */
     isVideo: Boolean = false,
+    /** Shows a small "E" badge after the title when the catalogue marks it explicit. */
+    isExplicit: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress)
@@ -640,13 +648,28 @@ fun CompactTrackRow(
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (isExplicit) {
+                    Text(
+                        text = "E",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f))
+                            .padding(horizontal = 3.dp, vertical = 1.dp),
+                    )
+                }
+            }
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
@@ -675,35 +698,28 @@ private fun HomeTitle(
     replayYear: ReplayYearBadge? = null,
     modifier: Modifier = Modifier,
 ) {
-    val style = MaterialTheme.typography.displayLarge
-    val logoHeight = with(LocalDensity.current) { (style.fontSize * LOGO_TO_FONT).toDp() }
-    Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp)) {
-        // The wordmark, and the year story's button right after it when there
-        // is a year to tell. Sized off the wordmark so the two keep their
-        // proportion under the system font scale.
-        Row(
-            modifier = Modifier.padding(bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painter = painterResource(Res.drawable.ic_logo),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier
-                    .height(logoHeight)
-                    .aspectRatio(LOGO_ASPECT),
-            )
-            if (replayYear != null) {
-                Spacer(Modifier.width(14.dp))
-                ReplayYearButton(replayYear, height = logoHeight * 0.68f)
-            }
+    // iOS 27's Home opens with the large "Home" heading top-left, the same
+    // big-title head New, Radio and Library use. The year story's button sits
+    // beside it when there is a year to tell.
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = PAGE_GUTTER)
+            .padding(top = 8.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.displayLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (replayYear != null) {
+            Spacer(Modifier.width(14.dp))
+            ReplayYearButton(replayYear, height = 30.dp)
         }
-        // "Listen now" is hidden for now; the wordmark above stays.
-        // Text(
-        //     text = title,
-        //     style = style,
-        //     color = MaterialTheme.colorScheme.onBackground,
-        // )
     }
 }
 
@@ -810,10 +826,11 @@ internal fun localizeShelfTitle(title: String): String {
     val trimmed = title.trim()
     return when {
         trimmed.equals("Recents", ignoreCase = true) ||
-            trimmed.equals("Recently played", ignoreCase = true) ||
             trimmed.equals("Gần đây", ignoreCase = true) ||
             trimmed.equals("最近", ignoreCase = true) ->
             stringResource(Res.string.shelf_recents)
+        // Apple's own heading, as iOS 27 spells it.
+        trimmed.equals("Recently played", ignoreCase = true) -> "Recently Played"
         trimmed.equals("Playlists", ignoreCase = true) ||
             trimmed.equals("Danh sách phát", ignoreCase = true) ||
             trimmed.equals("再生リスト", ignoreCase = true) ->
@@ -993,9 +1010,13 @@ internal fun Shelf(
     isPlaying: Boolean = false,
     /** Home's bigger heading; Explore and Mixes keep the smaller one. */
     largeHeader: Boolean = false,
+    /** The card's own width; Home and New draw a size larger than BitChord's rows. */
+    cardWidth: Dp = SHELF_CARD_WIDTH,
+    /** The heading's chevron: the shelf's full page. */
+    onShowAll: (() -> Unit)? = null,
 ) {
     Column(Modifier.padding(bottom = 26.dp)) {
-        SectionHeader(shelf.title, shelf.subtitle, large = largeHeader)
+        SectionHeader(shelf.title, shelf.subtitle, onShowAll = onShowAll, large = largeHeader)
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
@@ -1010,6 +1031,7 @@ internal fun Shelf(
                         onLongPress = onItemLongPress?.let { { it(item) } },
                         isCurrent = isCurrentItem(item),
                         isPlaying = isCurrentItem(item) && isPlaying,
+                        modifier = Modifier.width(if (cardWidth == SHELF_CARD_WIDTH) VIDEO_CARD_WIDTH else cardWidth * (VIDEO_ASPECT)),
                     )
                 } else {
                     ShelfCard(
@@ -1018,6 +1040,7 @@ internal fun Shelf(
                         onLongPress = onItemLongPress?.let { { it(item) } },
                         isCurrent = isCurrentItem(item),
                         isPlaying = isCurrentItem(item) && isPlaying,
+                        modifier = Modifier.width(cardWidth),
                     )
                 }
             }
@@ -1263,6 +1286,15 @@ internal fun ShelfCard(
             }
         }
         Spacer(Modifier.height(10.dp))
+        if (item.badge.isNotBlank()) {
+            Text(
+                text = item.badge,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

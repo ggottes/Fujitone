@@ -512,6 +512,14 @@ data class ShelfItem(
      * picture the player can show. Drawn as a 16:9 card, as the web player does.
      */
     val isVideo: Boolean = false,
+    /** Apple's badge / recommendation reason ("Made for You", "Listen Again", "BEST OF 2026"). */
+    val badge: String = "",
+    /** Apple's editorial note / design tag under a hero card. */
+    val note: String = "",
+    /** Widescreen artwork, when the item carries one (hero and live cards). */
+    val wideThumbnailUrl: String? = null,
+    /** The catalogue's explicit-content mark. */
+    val isExplicit: Boolean = false,
 )
 
 /**
@@ -580,6 +588,12 @@ data class HomeShelf(
     val moreBrowseId: String? = null,
     val moreParams: String? = null,
     val layout: ShelfLayout = ShelfLayout.CARDS,
+    /** Apple's browse shelf style: "hero", "portrait", "square", "tracks", "live", "links", "text"… */
+    val style: String = "",
+    /** Apple's `titleWithoutName` kicker (the line above a seeded shelf's title). */
+    val kicker: String = "",
+    /** The primary-content card a seeded recommendation shelf is built around. */
+    val seed: ShelfItem? = null,
 )
 
 /** These shelves without their music videos, and without any shelf that leaves empty. */
