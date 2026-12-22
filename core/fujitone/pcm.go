@@ -54,6 +54,80 @@ func toStreamJSON(st *playback.Stream, id string, kind string, quality string) s
 	return out
 }
 
+// streamURLJSON is the reply of the streamUrl endpoint. The URL it carries is
+// the core's own loopback helper (never a signed Apple URL), so it is safe to
+// hand to the phone's player.
+type streamURLJSON struct {
+	ID               string            `json:"id"`
+	URL              string            `json:"url"`
+	Headers          map[string]string `json:"headers,omitempty"`
+	Type             string            `json:"type,omitempty"`
+	Codec            string            `json:"codec,omitempty"`
+	RequestedQuality string            `json:"requestedQuality,omitempty"`
+	Quality          string            `json:"quality,omitempty"`
+	FallbackReason   string            `json:"fallbackReason,omitempty"`
+	SampleRate       int               `json:"sampleRate,omitempty"`
+	BitDepth         int               `json:"bitDepth,omitempty"`
+	BitRate          int               `json:"bitRate,omitempty"`
+	Atmos            bool              `json:"atmos,omitempty"`
+	NoAtmos          bool              `json:"noAtmos,omitempty"`
+	DurationMs       int64             `json:"durationMs,omitempty"`
+	Size             int64             `json:"size,omitempty"`
+}
+
+// streamURL resolves trackID and returns a playable URL plus format facts for
+// the Android player's resolving data source.
+func (c *Core) streamURL(accountID, trackID, quality string) *Result {
+	id := trimSpace(trackID)
+	if id == "" {
+		return fail(&Error{Code: CodeSongID, Message: "This song cannot be played."})
+	}
+	cl, err := c.client()
+	if err != nil {
+		return fail(err)
+	}
+	q := trimSpace(quality)
+	st, err := cl.Resolve(accountCtx(accountID), streamRequest(id, q))
+	if err != nil {
+		return fail(err)
+	}
+	if st == nil || trimSpace(st.URL) == "" {
+		return fail(&Error{Code: CodePlayback, Message: "Could not resolve this song.", Detail: "empty stream"})
+	}
+	headers := map[string]string{}
+	for k, vs := range st.Headers {
+		if len(vs) == 0 {
+			continue
+		}
+		joined := ""
+		for i, v := range vs {
+			if i > 0 {
+				joined += ", "
+			}
+			joined += v
+		}
+		headers[k] = joined
+	}
+	base := toStreamJSON(st, id, string(playback.KindCatalog), q)
+	return ok(streamURLJSON{
+		ID:               base.ID,
+		URL:              st.URL,
+		Headers:          headers,
+		Type:             base.Type,
+		Codec:            base.Codec,
+		RequestedQuality: base.RequestedQuality,
+		Quality:          base.Quality,
+		FallbackReason:   base.FallbackReason,
+		SampleRate:       base.SampleRate,
+		BitDepth:         base.BitDepth,
+		BitRate:          base.BitRate,
+		Atmos:            base.Atmos,
+		NoAtmos:          base.NoAtmos,
+		DurationMs:       base.DurationMs,
+		Size:             base.Size,
+	})
+}
+
 func streamRequest(trackID, quality string) playback.Request {
 	return playback.Request{
 		ID:      trackID,

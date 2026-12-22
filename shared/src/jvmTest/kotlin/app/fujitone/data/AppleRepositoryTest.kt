@@ -197,6 +197,28 @@ class AppleRepositoryTest {
     }
 
     @Test
+    fun resolveStreamReadsUrlHeadersAndFormat(): Unit = runBlocking {
+        val bridge = FakeBridge(
+            replies = mapOf(
+                "streamUrl" to """
+                    {"id":"1440857781","url":"http://127.0.0.1:4321/song/1440857781.m4a?kind=aac",
+                     "headers":{"X-Test":"1"},"type":"m4a","codec":"alac","quality":"lossless",
+                     "sampleRate":44100,"bitDepth":16,"durationMs":200000}
+                """.trimIndent(),
+            ),
+        )
+        CoreBridgeRegistry.install(bridge)
+        val target = AppleRepository.resolveStream("1440857781", "lossless+headphones").getOrThrow()
+        assertEquals("http://127.0.0.1:4321/song/1440857781.m4a?kind=aac", target.url)
+        assertEquals(mapOf("X-Test" to "1"), target.headers)
+        assertEquals("alac", target.codec)
+        assertEquals("lossless", target.quality)
+        assertEquals(44100, target.sampleRate)
+        assertTrue(bridge.calls.last().second.contains("\"quality\":\"lossless+headphones\""))
+        assertTrue(AppleRepository.resolveStream("  ", "high").isFailure)
+    }
+
+    @Test
     fun coreFailuresSurfaceAsFailedResults(): Unit = runBlocking {
         CoreBridgeRegistry.install(object : CoreBridge {
             override fun signedIn(): Boolean = true

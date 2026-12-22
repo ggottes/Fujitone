@@ -1640,10 +1640,9 @@ class PlaybackService : MediaLibraryService() {
                 .collect { requestOutputReconfiguration() }
         }
         // Stream resolution hook. The player's data source asks here for the
-        // URL a queued item should open; resolution against the rebuilt core
-        // will be wired in at this seam. Until then items pass through
-        // unchanged, so local and already-resolved URIs open as-is.
-        val streamResolver = ResolvingDataSource.Resolver { dataSpec -> dataSpec }
+        // URL a queued item should open: Apple Music tracks are resolved
+        // through the Go core, local and already-resolved URIs pass through.
+        val streamResolver = ResolvingDataSource.Resolver { dataSpec -> AppleStreamResolver.resolve(dataSpec) }
 
         this.streamResolver = streamResolver
 

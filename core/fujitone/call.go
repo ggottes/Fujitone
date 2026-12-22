@@ -14,7 +14,8 @@ import (
 // and playback vertical slice. Endpoints that touch the network run here, so
 // callers keep this off the main thread.
 //
-// Known methods: "home", "search", "searchSuggestions", "recent", "account".
+// Known methods: "home", "search", "searchSuggestions", "recent", "account",
+// "streamUrl".
 func (c *Core) Call(method, argsJSON string) *Result {
 	method = strings.TrimSpace(method)
 	raw := strings.TrimSpace(argsJSON)
@@ -62,6 +63,16 @@ func (c *Core) Call(method, argsJSON string) *Result {
 			return fail(err)
 		}
 		return c.catalogAccount(a.AccountID)
+	case "streamUrl":
+		var a struct {
+			AccountID string `json:"accountId"`
+			TrackID   string `json:"trackId"`
+			Quality   string `json:"quality"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.streamURL(a.AccountID, a.TrackID, a.Quality)
 	}
 	return fail(&Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "catalog method " + method})
 }

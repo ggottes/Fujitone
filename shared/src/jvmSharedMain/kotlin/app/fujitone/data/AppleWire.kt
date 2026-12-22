@@ -133,3 +133,39 @@ internal data class AppleLimitArgs(val limit: Int)
 
 @Serializable
 internal data class AppleSearchContinuation(val term: String, val offset: Int)
+
+@Serializable
+internal data class AppleStreamArgs(val trackId: String, val quality: String)
+
+@Serializable
+internal data class AppleStreamUrlDto(
+    val id: String = "",
+    val url: String = "",
+    val headers: Map<String, String> = emptyMap(),
+    val type: String = "",
+    val codec: String = "",
+    val requestedQuality: String = "",
+    val quality: String = "",
+    val fallbackReason: String = "",
+    val sampleRate: Int = 0,
+    val bitDepth: Int = 0,
+    val bitRate: Int = 0,
+    val atmos: Boolean = false,
+    val noAtmos: Boolean = false,
+    val durationMs: Long = 0,
+    val size: Long = 0,
+)
+
+/** A playable stream: the URL the phone's player opens and the format facts beside it. */
+data class StreamTarget(
+    val url: String,
+    val headers: Map<String, String> = emptyMap(),
+    val type: String = "",
+    val codec: String = "",
+    val quality: String = "",
+    val sampleRate: Int = 0,
+    val bitDepth: Int = 0,
+    val bitRate: Int = 0,
+    val atmos: Boolean = false,
+    val durationMs: Long = 0,
+)

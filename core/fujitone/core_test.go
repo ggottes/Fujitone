@@ -90,6 +90,7 @@ func TestCallWithoutAccountReturnsTypedError(t *testing.T) {
 		"searchSuggestions": `{"term":"beat"}`,
 		"recent":            `{"limit":10}`,
 		"account":           `{}`,
+		"streamUrl":         `{"trackId":"1440857781","quality":"lossless"}`,
 	} {
 		res := c.Call(name, args)
 		if res.OK {
@@ -173,6 +174,9 @@ func TestResolveAndPcmRejectBlankTrackID(t *testing.T) {
 	}
 	if res := c.PcmOpen("", "", "high"); res.OK || res.Error == nil || res.Error.Code != CodeSongID {
 		t.Fatalf("PcmOpen(blank) = ok=%v error=%+v, want code %q", res.OK, res.Error, CodeSongID)
+	}
+	if res := c.Call("streamUrl", `{"trackId":"  "}`); res.OK || res.Error == nil || res.Error.Code != CodeSongID {
+		t.Fatalf("Call(streamUrl, blank) = ok=%v error=%+v, want code %q", res.OK, res.Error, CodeSongID)
 	}
 }
 

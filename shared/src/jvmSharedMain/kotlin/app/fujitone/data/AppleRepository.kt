@@ -170,6 +170,31 @@ object AppleRepository {
 
     suspend fun resolveVideo(song: Song): Song? = null
 
+    /**
+     * Resolves the stream a track plays through at [quality] (one of Apple's
+     * level names, optionally with an Atmos suffix such as
+     * `lossless+headphones`). The URL is the core's loopback stream endpoint.
+     */
+    suspend fun resolveStream(trackId: String, quality: String): Result<StreamTarget> {
+        if (trackId.isBlank()) return Result.failure(IllegalArgumentException("This song cannot be played."))
+        val args = AppleStreamArgs(trackId = trackId, quality = quality)
+        return callResult("streamUrl", encodeArgs(AppleStreamArgs.serializer(), args)) { raw ->
+            val dto = AppleJson.decodeFromString(AppleStreamUrlDto.serializer(), raw)
+            StreamTarget(
+                url = dto.url,
+                headers = dto.headers,
+                type = dto.type,
+                codec = dto.codec,
+                quality = dto.quality.ifBlank { dto.requestedQuality },
+                sampleRate = dto.sampleRate,
+                bitDepth = dto.bitDepth,
+                bitRate = dto.bitRate,
+                atmos = dto.atmos,
+                durationMs = dto.durationMs,
+            )
+        }
+    }
+
     suspend fun account(): Result<Account> = callResult("account", "{}") { raw ->
         val dto = AppleJson.decodeFromString(AppleAccountDto.serializer(), raw)
         Account(name = dto.name, email = "", thumbnailUrl = null)
