@@ -533,11 +533,13 @@ enum class ShelfLayout {
     VIDEO,
 }
 
-/** The signed-in Google account, as YouTube Music reports it. */
+/** The signed-in account, as the catalogue reports it (a Fujitone Apple Account). */
 data class Account(
     val name: String,
     val email: String,
     val thumbnailUrl: String?,
+    /** Apple Music storefront region code, e.g. "TR"; null when the core reported none. */
+    val storefront: String? = null,
 )
 
 /**

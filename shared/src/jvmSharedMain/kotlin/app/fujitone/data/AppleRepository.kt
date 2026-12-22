@@ -233,7 +233,12 @@ object AppleRepository {
 
     suspend fun account(): Result<Account> = callResult("account", "{}") { raw ->
         val dto = AppleJson.decodeFromString(AppleAccountDto.serializer(), raw)
-        Account(name = dto.name, email = "", thumbnailUrl = null)
+        Account(
+            name = dto.name,
+            email = "",
+            thumbnailUrl = null,
+            storefront = dto.region.uppercase().takeIf { it.isNotBlank() },
+        )
     }
 
     suspend fun accountChannels(): Result<List<AccountChannel>> = Result.success(emptyList())

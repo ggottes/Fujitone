@@ -2523,7 +2523,7 @@ internal fun AccountCard(
             Text(
                 text = account?.email?.takeIf { it.isNotBlank() }
                     ?: stringResource(
-                        if (signedIn) R.string.youtube_music_account else R.string.tap_to_sign_in_google,
+                        if (signedIn) R.string.apple_music_account else R.string.tap_to_sign_in,
                     ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

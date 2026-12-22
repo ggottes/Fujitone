@@ -770,7 +770,6 @@ private fun BitChordApp(
     var showHomeLayoutEditor by remember { mutableStateOf(false) }
     var showAppLanguage by remember { mutableStateOf(false) }
     var showTranslationLanguage by remember { mutableStateOf(false) }
-    var showAccountSelector by remember { mutableStateOf(false) }
     var showListenBrainzLogin by remember { mutableStateOf(false) }
     var showLastfmLogin by remember { mutableStateOf(false) }
     var showResonanceLogin by remember { mutableStateOf(false) }
@@ -3233,12 +3232,8 @@ private fun BitChordApp(
                                 AccountAndScrobblingScreen(
                                     signedIn = signedIn,
                                     account = account,
-                                    channelName = account?.name,
                                     onSignIn = {
                                         navigator.clear()
-                                    },
-                                    onSwitchChannel = {
-                                        // Account switching lands with the Apple account screen (Faz 5).
                                     },
                                     onSignOut = { viewModel.signOut() },
                                     onOpenListenBrainzLogin = { showListenBrainzLogin = true },
@@ -4349,9 +4344,7 @@ private fun BitChordApp(
                                 // profile off its album pages too.
                                 if (!isReleaseDetail) TopBarAccountButton(
                                     account = account,
-                                    onClick = {
-                                        showAccountSelector = true
-                                    },
+                                    onClick = { navigator.push(AppRoute.AccountScrobbling) },
                                     onSwipeProfile = { false },
                                 )
                             }

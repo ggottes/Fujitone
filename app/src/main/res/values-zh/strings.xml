@@ -1709,4 +1709,6 @@
     <string name="connect_addon_already">%1$s已存在</string>
     <string name="connect_addon_failed">无法添加%1$s</string>
     <string name="connect_footer">适用于同一 Wi-Fi 或以太网、本手机的热点以及 USB 网络共享。已配对的电脑会自动重新连接，即使重启或 IP 地址变更后也一样。</string>
+    <string name="apple_music_account">Apple Music account</string>
+    <string name="storefront">Storefront</string>
 </resources>

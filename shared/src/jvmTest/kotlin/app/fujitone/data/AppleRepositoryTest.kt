@@ -195,6 +195,7 @@ class AppleRepositoryTest {
         val account = AppleRepository.account().getOrThrow()
         assertEquals("Listener", account.name)
         assertEquals("", account.email)
+        assertEquals("TR", account.storefront)
     }
 
     @Test

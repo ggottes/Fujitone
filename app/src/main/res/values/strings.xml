@@ -1652,4 +1652,6 @@
     <string translatable="false" name="signin_error_timeout">The request timed out. Check your connection and try again.</string>
     <string translatable="false" name="signin_error_offline">No internet connection. Check your network and try again.</string>
     <string translatable="false" name="signin_error_core_unavailable">Fujitone\'s core could not start on this device.</string>
+    <string name="apple_music_account">Apple Music account</string>
+    <string name="storefront">Storefront</string>
 </resources>
