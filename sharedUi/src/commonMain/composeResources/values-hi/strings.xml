@@ -223,4 +223,5 @@
     <string name="mixes_yours">आपके मिक्स</string>
     <string name="mixes_none">अभी कोई मिक्स नहीं है। सुनते रहें और Apple Music आपके लिए कुछ बनाएगा।</string>
     <string name="home_chip_empty">अभी यहाँ कुछ नहीं है।</string>
+<string name="nothing_to_explore">अभी एक्सप्लोर करने के लिए कुछ नहीं है</string>
 </resources>

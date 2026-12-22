@@ -48,9 +48,6 @@ sealed interface AppRoute {
      */
     data class ArtistShelf(val browseId: String, val shelf: HomeShelf) : AppRoute
 
-    /** Find Your Mood's Show all: every mood and activity, as a grid. */
-    data object Moods : AppRoute
-
     /** One category of Settings, opened from its row on the main Settings page. */
     data class SettingsSection(val category: SettingsCategory) : AppRoute
 

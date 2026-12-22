@@ -223,4 +223,5 @@
     <string name="mixes_yours">你的混音</string>
     <string name="mixes_none">还没有混音。继续聆听，Apple Music 会为你制作。</string>
     <string name="home_chip_empty">这里暂时没有内容。</string>
+<string name="nothing_to_explore">目前没有可探索的内容</string>
 </resources>

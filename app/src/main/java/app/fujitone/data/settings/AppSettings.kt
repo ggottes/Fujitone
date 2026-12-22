@@ -1,6 +1,7 @@
 package app.fujitone.data.settings
 
 import app.fujitone.data.model.HomeLayout
+import app.fujitone.data.model.withoutLegacySections
 import app.fujitone.ui.components.VideoThumbnails
 import app.fujitone.ui.haptics.HapticsSettings
 import android.content.Context
@@ -570,21 +571,6 @@ object AppSettings {
     /** Music videos come off the Home feed, along with any shelf left with nothing else on it. */
     val hideHomeVideos = MutableStateFlow(false)
 
-    /** Home's Top Picks for You shelf. */
-    val hideTopPicks = MutableStateFlow(false)
-
-    /**
-     * Speed dial on Home: YouTube's Listen again — what the account plays
-     * most, the shelf YouTube Music's own apps now call Speed dial — drawn as
-     * a grid at the head of Home. Off keeps it as the feed sends it.
-     */
-    val homeSpeedDial = MutableStateFlow(false)
-
-    /** Home's row of category chips (Podcasts, Romance, Relax…) at the top of the feed. */
-    val hideHomeChips = MutableStateFlow(false)
-
-    /** Home's Find Your Mood shelf. Explore's moods are a page the listener opened, so they stay. */
-    val hideHomeMoods = MutableStateFlow(false)
 
     /**
      * The listener's own order and visibility for Home's rows. An empty layout
@@ -1283,14 +1269,11 @@ object AppSettings {
         preferMusicOnly.value = prefs.getBoolean(KEY_PREFER_MUSIC_ONLY, false)
         hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
         hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
-        hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
-        homeSpeedDial.value = prefs.getBoolean(KEY_HOME_SPEED_DIAL, false)
         karaokeFeature.value = prefs.getBoolean(KEY_KARAOKE_FEATURE, false)
-        hideHomeChips.value = prefs.getBoolean(KEY_HIDE_HOME_CHIPS, false)
-        hideHomeMoods.value = prefs.getBoolean(KEY_HIDE_HOME_MOODS, false)
         homeLayout.value = prefs.getString(KEY_HOME_LAYOUT, null)
             ?.let { stored ->
                 runCatching { homeLayoutJson.decodeFromString(HomeLayout.serializer(), stored) }.getOrNull()
+                    ?.withoutLegacySections()
             }
             ?: HomeLayout.Default
         squareVideoThumbnails.value = prefs.getBoolean(KEY_SQUARE_VIDEO_THUMBNAILS, false)
@@ -1824,31 +1807,12 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_KARAOKE_FEATURE, value).apply()
     }
 
-    fun setHomeSpeedDial(value: Boolean) {
-        homeSpeedDial.value = value
-        prefs.edit().putBoolean(KEY_HOME_SPEED_DIAL, value).apply()
-    }
-
-    fun setHideTopPicks(value: Boolean) {
-        hideTopPicks.value = value
-        prefs.edit().putBoolean(KEY_HIDE_TOP_PICKS, value).apply()
-    }
-
-    fun setHideHomeChips(value: Boolean) {
-        hideHomeChips.value = value
-        prefs.edit().putBoolean(KEY_HIDE_HOME_CHIPS, value).apply()
-    }
-
-    fun setHideHomeMoods(value: Boolean) {
-        hideHomeMoods.value = value
-        prefs.edit().putBoolean(KEY_HIDE_HOME_MOODS, value).apply()
-    }
-
     /** Saves the listener's Home order and visibility. An empty layout restores the default. */
     fun setHomeLayout(layout: HomeLayout) {
-        homeLayout.value = layout
+        val cleaned = layout.withoutLegacySections()
+        homeLayout.value = cleaned
         prefs.edit()
-            .putString(KEY_HOME_LAYOUT, homeLayoutJson.encodeToString(HomeLayout.serializer(), layout))
+            .putString(KEY_HOME_LAYOUT, homeLayoutJson.encodeToString(HomeLayout.serializer(), cleaned))
             .apply()
     }
 
@@ -2723,12 +2687,8 @@ object AppSettings {
     private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
     private const val KEY_HIDE_RECENTS = "hide_recents"
     private const val KEY_HIDE_HOME_VIDEOS = "hide_home_videos"
-    private const val KEY_HIDE_TOP_PICKS = "hide_top_picks"
-    private const val KEY_HOME_SPEED_DIAL = "home_speed_dial"
     private const val KEY_KARAOKE_FEATURE = "karaoke_feature"
-    private const val KEY_HIDE_HOME_CHIPS = "hide_home_chips"
     private const val KEY_HOME_LAYOUT = "home_layout"
-    private const val KEY_HIDE_HOME_MOODS = "hide_home_moods"
     private const val KEY_SQUARE_VIDEO_THUMBNAILS = "square_video_thumbnails"
     private const val KEY_SMART_VERSION_ALIGNMENT = "smart_version_alignment"
     private const val KEY_REDUCE_BLUR = "reduce_dynamic_blur"

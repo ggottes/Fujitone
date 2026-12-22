@@ -31,11 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import app.fujitone.ui.haptics.HapticsSettings
 import app.fujitone.ui.components.ShelfRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -47,13 +42,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import kotlin.random.Random
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -77,7 +67,6 @@ import androidx.compose.material.icons.rounded.Storage
 import app.fujitone.ui.icons.FujitoneIcons
 import coil3.compose.AsyncImage
 import app.fujitone.data.model.CARD_ART_PX
-import app.fujitone.data.model.HomeChip
 import app.fujitone.data.model.HomeLayout
 import app.fujitone.data.model.HomeSectionPref
 import app.fujitone.data.model.HomeShelf
@@ -86,8 +75,6 @@ import app.fujitone.data.model.ROW_ART_PX
 import app.fujitone.data.model.ShelfItem
 import app.fujitone.data.model.ShelfLayout
 import app.fujitone.data.model.Song
-import app.fujitone.data.model.TopPick
-import app.fujitone.data.model.TopPickMood
 import app.fujitone.data.model.UiState
 import java.util.Locale
 import app.fujitone.data.model.artworkAt
@@ -153,62 +140,16 @@ fun HomeScreen(
     recentlyPlayedLoading: Boolean = false,
     currentSong: Song? = null,
     isPlaying: Boolean = false,
-    /**
-     * The "Top Picks for You" row above Recents. Null while it has not been
-     * built yet, empty when there is nothing to pick from. The row is only
-     * drawn by a caller that can act on it, i.e. passes [onTopPickClick].
-     */
-    topPicks: List<TopPick>? = null,
-    topPicksLoading: Boolean = false,
-    /** The signed-in account's name, for the personal station's "Name's Station". */
-    listenerName: String? = null,
-    onTopPickClick: ((TopPick, String) -> Unit)? = null,
-    onTopPickLongPress: ((TopPick) -> Unit)? = null,
-    /** A Find Your Mood tile, and its name. The shelf is only drawn when this is set. */
-    onMoodClick: ((TopPickMood, String) -> Unit)? = null,
-    /** Find Your Mood's Show all: every mood and activity. */
-    onMoodsShowAll: () -> Unit = {},
     /** A shelf's heading chevron: its full page (Apple's editorial room or recommendation). */
     onShelfShowAll: ((HomeShelf) -> Unit)? = null,
-    /** Whether the Top Picks and mood artwork may animate — see [LocalArtworkMotion]. */
-    artworkMotion: Boolean = true,
     /** The Replay year story's button beside the wordmark, or null for none. See [ReplayYearButton]. */
     replayYear: ReplayYearBadge? = null,
     /**
-     * YouTube Music's chips across the top of Home (Energize, Workout,
-     * Relax…). The row is only drawn when [onChipSelect] is set. While one is
-     * [selectedChip], [state] is that chip's feed and the page's own shelves
-     * (Top Picks, Find Your Mood, Recents) step aside, as on the official app.
-     */
-    chips: List<HomeChip> = emptyList(),
-    selectedChip: HomeChip? = null,
-    /** A chip, or null for "All": the whole feed. */
-    onChipSelect: ((HomeChip?) -> Unit)? = null,
-    /**
      * The listener's own order and visibility for the rows. An empty layout is
-     * the default: the feed's order, every row shown. Not applied to a chip's
-     * feed, which is YouTube's category page rather than the listener's Home.
+     * the default: the feed's order, every row shown.
      */
     homeLayout: HomeLayout = HomeLayout.Default,
 ) {
-    // YouTube's Listen again drawn as Speed dial, a grid at the head of Home
-    // (see [SpeedDialShelf]); off leaves the shelf as the feed's other rows are.
-    val speedDialOn by SpeedDialSetting.enabled.collectAsState()
-    val chipFeed = selectedChip != null
-    // Find Your Mood's order: shuffled anew on each launch and each pull to
-    // refresh, held still while the page is scrolled or left and come back to.
-    var moodSeed by rememberSaveable { mutableIntStateOf(Random.nextInt()) }
-    LaunchedEffect(refreshing) { if (refreshing) moodSeed = Random.nextInt() }
-    // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
-    val feedReady = state !is UiState.Loading
-    CompositionLocalProvider(
-        LocalArtworkMotion provides (artworkMotion && feedReady),
-        LocalArtworkImages provides feedReady,
-    ) {
-    // The loops also hold still while the feed is being scrolled — see
-    // LocalArtworkScrolling for why that is asked rather than provided.
-    PausedWhileScrolling(listState) {
-
     PullToRefresh(
         refreshing = refreshing,
         onRefresh = onRefresh,
@@ -239,41 +180,13 @@ fun HomeScreen(
                     SignInBanner(
                         onSignIn = onSignIn,
                         modifier = Modifier.padding(bottom = 8.dp),
-                        motion = LocalArtworkMotion.current && !listState.isScrollInProgress,
+                        motion = !listState.isScrollInProgress,
                     )
-                }
-            }
-            if (onChipSelect != null && chips.isNotEmpty()) {
-                item(key = "home-chips") {
-                    HomeChipRow(chips, selectedChip, onChipSelect)
-                }
-            }
-            // Speed dial leads Home once the feed lands (see
-            // [withSpeedDialLeading]), so its grid holds that place meanwhile.
-            if (state is UiState.Loading && speedDialOn && !chipFeed) {
-                speedDialSkeleton()
-            }
-            // Top Picks can paint before the feed lands. Once it has, every
-            // row — Top Picks, moods and shelves alike — is drawn in the
-            // listener's own order by [homeRows].
-            if (state !is UiState.Success && onTopPickClick != null && !chipFeed &&
-                homeLayout.isVisible(HomeLayout.TOP_PICKS)
-            ) {
-                when {
-                    !topPicks.isNullOrEmpty() -> item(key = "top-picks") {
-                        TopPicksShelf(
-                            picks = topPicks,
-                            listenerName = listenerName,
-                            onClick = onTopPickClick,
-                            onLongPress = onTopPickLongPress,
-                        )
-                    }
-                    topPicks == null && topPicksLoading -> topPicksSkeleton()
                 }
             }
             when (state) {
                 is UiState.Loading -> {
-                    if (recentlyPlayedLoading && !chipFeed) {
+                    if (recentlyPlayedLoading) {
                         recentlyPlayedSkeleton()
                     }
                     feedSkeleton()
@@ -282,41 +195,28 @@ fun HomeScreen(
                     MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
                 }
                 is UiState.Success -> {
-                    if (recentlyPlayedLoading && !chipFeed) {
+                    if (recentlyPlayedLoading) {
                         recentlyPlayedSkeleton()
                     }
-                    if (chipFeed && state.data.isEmpty()) {
-                        item { MessageState(stringResource(Res.string.home_chip_empty)) }
+                    if (state.data.isEmpty() && !recentlyPlayedLoading) {
+                        item(key = "home-empty") {
+                            MessageState(stringResource(Res.string.nothing_to_explore))
+                        }
+                    } else {
+                        homeRows(
+                            shelves = state.data,
+                            layout = homeLayout,
+                            onShelfShowAll = onShelfShowAll,
+                            onItemClick = onItemClick,
+                            onItemLongPress = onItemLongPress,
+                            currentSong = currentSong,
+                            isPlaying = isPlaying,
+                        )
                     }
-                    // A chip's feed is YouTube's category page: the page's own
-                    // rows step aside, and the listener's Home order is not
-                    // imposed on shelves it was never arranged for.
-                    homeRows(
-                        shelves = state.data,
-                        layout = if (chipFeed) HomeLayout.Default else homeLayout,
-                        topPicks = topPicks,
-                        topPicksLoading = topPicksLoading,
-                        listenerName = listenerName,
-                        onTopPickClick = onTopPickClick.takeUnless { chipFeed },
-                        onTopPickLongPress = onTopPickLongPress,
-                        onMoodClick = onMoodClick.takeUnless { chipFeed },
-                        onMoodsShowAll = onMoodsShowAll,
-                        onShelfShowAll = onShelfShowAll,
-                        moodSeed = moodSeed,
-                        onItemClick = onItemClick,
-                        onItemLongPress = onItemLongPress,
-                        currentSong = currentSong,
-                        isPlaying = isPlaying,
-                        // A chip's feed is YouTube's page, not the listener's Home.
-                        speedDialGrid = speedDialOn && !chipFeed,
-                    )
                     if (loadingMore) feedMoreSkeleton()
                 }
             }
         }
-    }
-
-    }
     }
 
     if (onLoadMore != null && state is UiState.Success) {
@@ -340,182 +240,54 @@ fun HomeScreen(
 }
 
 /**
- * Home's chips, as YouTube Music draws them: separate rounded rectangles in a
- * faint fill that scroll sideways, the selected one solid. There is no "All":
- * tapping the selected chip again clears it, back to the whole feed.
+ * Home's Apple shelves, in the listener's saved order. Duplicate titles are
+ * dropped so two items can never share a lazy-list key.
  */
-@Composable
-private fun HomeChipRow(
-    chips: List<HomeChip>,
-    selected: HomeChip?,
-    onSelect: (HomeChip?) -> Unit,
-) {
-    val haptics = LocalHapticFeedback.current
-    LazyRow(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
-        contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-        horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING),
-    ) {
-        items(chips) { chip ->
-            HomeChipItem(
-                title = chip.title,
-                selected = chip == selected,
-                onClick = {
-                    if (HapticsSettings.enabled) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                    onSelect(if (chip == selected) null else chip)
-                },
-            )
-        }
+internal fun homeShelfRows(shelves: List<HomeShelf>, layout: HomeLayout): List<HomeShelf> {
+    val unique = shelves.distinctBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
+    val byKey = unique.associateBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
+    val natural = unique.map { shelf ->
+        HomeSectionPref(HomeLayout.keyForShelf(shelf.title, RECENTS_TITLE), shelf.title)
     }
+    return layout.arrange(natural).mapNotNull { section -> byKey[section.key] }
 }
 
-@Composable
-private fun HomeChipItem(title: String, selected: Boolean, onClick: () -> Unit) {
-    val ink = MaterialTheme.colorScheme.onSurface
-    val fill by animateColorAsState(if (selected) ink else ink.copy(alpha = CHIP_FILL_ALPHA), label = "chipFill")
-    val label by animateColorAsState(if (selected) MaterialTheme.colorScheme.surface else ink, label = "chipLabel")
-    Box(
-        modifier = Modifier
-            .clip(ChipShape)
-            .background(fill)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = label,
-            maxLines = 1,
-        )
-    }
-}
-
-private val ChipShape = RoundedCornerShape(8.dp)
-private val CHIP_SPACING = 8.dp
-/** The unselected chip's fill: the page's ink, faint enough to sit on the backdrop. */
-private const val CHIP_FILL_ALPHA = 0.1f
-
-/**
- * Home's rows in the listener's order.
- *
- * [shelves] is the feed as it arrived; the layout is an arrangement of keys,
- * so this builds the feed's own order first (Top Picks, the lead shelf, Find
- * Your Mood, the rest) and lets [HomeLayout.arrange] reorder and hide it. A
- * row the layout has never seen stays at the end, in feed order, which is how
- * a shelf YouTube has just added, or a built-in added in a later version,
- * appears without the listener having to opt in.
- */
 private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
     shelves: List<HomeShelf>,
     layout: HomeLayout,
-    topPicks: List<TopPick>?,
-    topPicksLoading: Boolean,
-    listenerName: String?,
-    onTopPickClick: ((TopPick, String) -> Unit)?,
-    onTopPickLongPress: ((TopPick) -> Unit)?,
-    onMoodClick: ((TopPickMood, String) -> Unit)?,
-    onMoodsShowAll: () -> Unit,
     onShelfShowAll: ((HomeShelf) -> Unit)?,
-    moodSeed: Int,
     onItemClick: (ShelfItem, String) -> Unit,
     onItemLongPress: ((ShelfItem) -> Unit)?,
     currentSong: Song?,
     isPlaying: Boolean,
-    speedDialGrid: Boolean,
 ) {
-    // Apple's Listen Now carries its own "Top Picks for You" shelf. When the
-    // built-in row is the one on screen, that shelf is the same row twice.
-    val builtInTopPicks = onTopPickClick != null &&
-        (!topPicks.isNullOrEmpty() || (topPicks == null && topPicksLoading))
-    val shownShelves = if (builtInTopPicks) {
-        shelves.filterNot { it.title.equals("Top Picks for You", ignoreCase = true) }
-    } else {
-        shelves
-    }
-    val speedDialKey = if (speedDialGrid) {
-        shownShelves.firstOrNull { isSpeedDialSource(it.title) && it.items.isNotEmpty() }
-            ?.let { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
-    } else {
-        null
-    }
-    val natural = buildList {
-        if (onTopPickClick != null && builtInTopPicks) {
-            add(HomeSectionPref(HomeLayout.TOP_PICKS, "Top Picks"))
-        }
-        shownShelves.forEachIndexed { index, shelf ->
-            add(HomeSectionPref(HomeLayout.keyForShelf(shelf.title, RECENTS_TITLE), shelf.title))
-            // Find Your Mood follows the lead shelf, as on Apple Music's Home.
-            if (index == 0 && onMoodClick != null) {
-                add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, "Find Your Mood"))
-            }
-        }
-        if (shownShelves.isEmpty() && onMoodClick != null) {
-            add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, "Find Your Mood"))
-        }
-    }.distinctBy { it.key }
-    // The feed already avoids repeat titles, but a duplicate key must never
-    // reach the lazy list: two items with one key would crash on scroll.
-    val shelfByKey = shownShelves.distinctBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
-        .associateBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
-    layout.arrange(natural).withSpeedDialLeading(speedDialKey, layout).forEach { section ->
-        when (section.key) {
-            HomeLayout.TOP_PICKS -> when {
-                !topPicks.isNullOrEmpty() -> item(key = "top-picks") {
-                    TopPicksShelf(
-                        picks = topPicks,
-                        listenerName = listenerName,
-                        onClick = onTopPickClick!!,
-                        onLongPress = onTopPickLongPress,
-                    )
-                }
-                topPicks == null && topPicksLoading -> topPicksSkeleton()
-            }
-            HomeLayout.FIND_YOUR_MOOD -> item(key = "find-your-mood") {
-                FindYourMoodShelf(onMoodClick!!, onMoodsShowAll, moodSeed)
-            }
-            else -> shelfByKey[section.key]?.let { shelf ->
-                item(key = section.key) {
-                    val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelf.title) }
-                    val showAll = shelfShowAllAction(shelf, onShelfShowAll)
-                    if (section.key == speedDialKey) {
-                        val title = stringResource(Res.string.speed_dial)
-                        SpeedDialShelf(
-                            shelf = shelf,
-                            title = title,
-                            onItemClick = { item -> onItemClick(item, title) },
-                            onItemLongPress = onItemLongPress,
-                            currentSong = currentSong,
-                            isPlaying = isPlaying,
-                        )
-                    // Listen again and Quick picks are lists on the web player,
-                    // as Recents is here: one pager for all three.
-                    } else if (shelf.layout == ShelfLayout.LIST ||
-                        shelf.title.equals(RECENTS_TITLE, ignoreCase = true)
-                    ) {
-                        RecentShelf(
-                            shelf = shelf,
-                            onItemClick = openItem,
-                            onItemLongPress = onItemLongPress,
-                            currentSong = currentSong,
-                            isPlaying = isPlaying,
-                            onShowAll = showAll,
-                        )
-                    } else {
-                        Shelf(
-                            shelf = shelf,
-                            onItemClick = openItem,
-                            onItemLongPress = onItemLongPress,
-                            currentSong = currentSong,
-                            isPlaying = isPlaying,
-                            largeHeader = true,
-                            cardWidth = HOME_SHELF_CARD_WIDTH,
-                            onShowAll = showAll,
-                        )
-                    }
-                }
+    homeShelfRows(shelves, layout).forEach { shelf ->
+        item(key = HomeLayout.keyForShelf(shelf.title, RECENTS_TITLE)) {
+            val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelf.title) }
+            val showAll = shelfShowAllAction(shelf, onShelfShowAll)
+            if (shelf.layout == ShelfLayout.LIST ||
+                shelf.title.equals(RECENTS_TITLE, ignoreCase = true)
+            ) {
+                RecentShelf(
+                    shelf = shelf,
+                    onItemClick = openItem,
+                    onItemLongPress = onItemLongPress,
+                    currentSong = currentSong,
+                    isPlaying = isPlaying,
+                    onShowAll = showAll,
+                )
+            } else {
+                Shelf(
+                    shelf = shelf,
+                    onItemClick = openItem,
+                    onItemLongPress = onItemLongPress,
+                    currentSong = currentSong,
+                    isPlaying = isPlaying,
+                    largeHeader = true,
+                    cardWidth = HOME_SHELF_CARD_WIDTH,
+                    onShowAll = showAll,
+                    rawTitles = true,
+                )
             }
         }
     }
@@ -524,19 +296,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
 /** Home's cards a size up from BitChord's compact rows, as iOS 27 shows them. */
 private val HOME_SHELF_CARD_WIDTH = 162.dp
 
-/**
- * Speed dial at the head of Home, unless the listener has placed its shelf.
- *
- * Switched on, it is the row meant to be at hand, so it leads. A listener who
- * has moved that shelf in the Home editor has said where they want it, and
- * that place stands.
- */
-private fun List<HomeSectionPref>.withSpeedDialLeading(key: String?, layout: HomeLayout): List<HomeSectionPref> {
-    if (key == null || layout.sections.any { it.key == key }) return this
-    val at = indexOfFirst { it.key == key }
-    if (at <= 0) return this
-    return toMutableList().also { it.add(0, it.removeAt(at)) }
-}
 
 /** The same four-rows-per-page treatment used by an artist's Top songs. */
 @Composable
@@ -581,7 +340,7 @@ private fun RecentShelf(
 
 @Composable
 private fun RecentSectionHeader(title: String, subtitle: String, onShowAll: (() -> Unit)? = null) {
-    SectionHeader(title = title, subtitle = subtitle, onShowAll = onShowAll, large = true)
+    SectionHeader(title = title, subtitle = subtitle, onShowAll = onShowAll, large = true, rawTitles = true)
 }
 
 @Composable
@@ -765,9 +524,11 @@ internal fun SectionHeader(
     subtitle: String = "",
     onShowAll: (() -> Unit)? = null,
     large: Boolean = false,
+    /** Keep Apple's title and subtitle exactly as the feed sent them. */
+    rawTitles: Boolean = false,
 ) {
-    val displayTitle = localizeShelfTitle(title)
-    val displaySubtitle = localizeShelfSubtitle(subtitle)
+    val displayTitle = if (rawTitles) title else localizeShelfTitle(title)
+    val displaySubtitle = if (rawTitles) subtitle else localizeShelfSubtitle(subtitle)
     Row(
         modifier = Modifier
             .padding(horizontal = PAGE_GUTTER, vertical = 10.dp)
@@ -1014,9 +775,11 @@ internal fun Shelf(
     cardWidth: Dp = SHELF_CARD_WIDTH,
     /** The heading's chevron: the shelf's full page. */
     onShowAll: (() -> Unit)? = null,
+    /** Keep Apple's titles and item subtitles exactly as the feed sent them. */
+    rawTitles: Boolean = false,
 ) {
     Column(Modifier.padding(bottom = 26.dp)) {
-        SectionHeader(shelf.title, shelf.subtitle, onShowAll = onShowAll, large = largeHeader)
+        SectionHeader(shelf.title, shelf.subtitle, onShowAll = onShowAll, large = largeHeader, rawTitles = rawTitles)
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
@@ -1032,6 +795,7 @@ internal fun Shelf(
                         isCurrent = isCurrentItem(item),
                         isPlaying = isCurrentItem(item) && isPlaying,
                         modifier = Modifier.width(if (cardWidth == SHELF_CARD_WIDTH) VIDEO_CARD_WIDTH else cardWidth * (VIDEO_ASPECT)),
+                        localizeSubtitle = !rawTitles,
                     )
                 } else {
                     ShelfCard(
@@ -1041,6 +805,7 @@ internal fun Shelf(
                         isCurrent = isCurrentItem(item),
                         isPlaying = isCurrentItem(item) && isPlaying,
                         modifier = Modifier.width(cardWidth),
+                        localizeSubtitle = !rawTitles,
                     )
                 }
             }
@@ -1065,6 +830,7 @@ fun VideoShelfCard(
     titleColor: Color = MaterialTheme.colorScheme.onBackground,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     placeholderColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    localizeSubtitle: Boolean = true,
 ) {
     Column(
         modifier = modifier
@@ -1098,7 +864,7 @@ fun VideoShelfCard(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = localizeCardSubtitle(item.subtitle),
+            text = if (localizeSubtitle) localizeCardSubtitle(item.subtitle) else item.subtitle,
             style = MaterialTheme.typography.bodyMedium,
             color = subtitleColor,
             maxLines = 1,
@@ -1216,6 +982,7 @@ internal fun ShelfCard(
     isPinned: Boolean = false,
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
+    localizeSubtitle: Boolean = true,
 ) {
     Column(
         modifier = modifier
@@ -1317,7 +1084,7 @@ internal fun ShelfCard(
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
-        val displaySubtitle = localizeCardSubtitle(item.subtitle)
+        val displaySubtitle = if (localizeSubtitle) localizeCardSubtitle(item.subtitle) else item.subtitle
         Text(
             text = displaySubtitle,
             style = MaterialTheme.typography.bodyMedium,

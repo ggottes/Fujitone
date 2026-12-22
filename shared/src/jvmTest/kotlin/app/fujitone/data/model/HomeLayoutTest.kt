@@ -12,11 +12,10 @@ class HomeLayoutTest {
         HomeSectionPref(key = key, title = title, visible = visible)
 
     private val natural = listOf(
-        section(HomeLayout.TOP_PICKS, "Top Picks"),
+        section(HomeLayout.shelfKey("Top Picks for You"), "Top Picks for You"),
         section(HomeLayout.shelfKey("Quick picks"), "Quick picks"),
-        section(HomeLayout.FIND_YOUR_MOOD, "Find Your Mood"),
         section(HomeLayout.RECENTS, "Recents"),
-        section(HomeLayout.shelfKey("Mixed for you"), "Mixed for you"),
+        section(HomeLayout.shelfKey("Stations for You"), "Stations for You"),
     )
 
     @Test
@@ -31,7 +30,7 @@ class HomeLayoutTest {
         val layout = HomeLayout(
             listOf(
                 section(HomeLayout.RECENTS, "Recents"),
-                section(HomeLayout.TOP_PICKS, "Top Picks"),
+                section(HomeLayout.shelfKey("Top Picks for You"), "Top Picks for You"),
             ),
         )
         val arranged = layout.arrange(natural)
@@ -40,10 +39,9 @@ class HomeLayoutTest {
         assertEquals(
             listOf(
                 HomeLayout.RECENTS,
-                HomeLayout.TOP_PICKS,
+                HomeLayout.shelfKey("Top Picks for You"),
                 HomeLayout.shelfKey("Quick picks"),
-                HomeLayout.FIND_YOUR_MOOD,
-                HomeLayout.shelfKey("Mixed for you"),
+                HomeLayout.shelfKey("Stations for You"),
             ),
             arranged.map { it.key },
         )
@@ -53,20 +51,20 @@ class HomeLayoutTest {
     fun hiddenRowsAreDroppedAndStayDropped() {
         val layout = HomeLayout(
             listOf(
-                section(HomeLayout.TOP_PICKS, "Top Picks", visible = false),
-                section(HomeLayout.FIND_YOUR_MOOD, "Find Your Mood", visible = false),
+                section(HomeLayout.shelfKey("Top Picks for You"), "Top Picks for You", visible = false),
+                section(HomeLayout.shelfKey("Quick picks"), "Quick picks", visible = false),
             ),
         )
         val arranged = layout.arrange(natural)
-        assertFalse(arranged.any { it.key == HomeLayout.TOP_PICKS })
-        assertFalse(arranged.any { it.key == HomeLayout.FIND_YOUR_MOOD })
-        assertEquals(3, arranged.size)
+        assertFalse(arranged.any { it.key == HomeLayout.shelfKey("Top Picks for You") })
+        assertFalse(arranged.any { it.key == HomeLayout.shelfKey("Quick picks") })
+        assertEquals(2, arranged.size)
     }
 
     @Test
     fun aShelfThatAppearedAfterTheLayoutWasSavedStillShows() {
         val layout = HomeLayout(
-            listOf(section(HomeLayout.TOP_PICKS, "Top Picks", visible = false)),
+            listOf(section(HomeLayout.shelfKey("Quick picks"), "Quick picks", visible = false)),
         )
         val withNewShelf = natural + section(HomeLayout.shelfKey("New shelf"), "New shelf")
         val arranged = layout.arrange(withNewShelf)
@@ -78,9 +76,9 @@ class HomeLayoutTest {
         val layout = HomeLayout(
             listOf(
                 section(HomeLayout.RECENTS, "Recents"),
-                section(HomeLayout.TOP_PICKS, "Top Picks", visible = false),
+                section(HomeLayout.shelfKey("Quick picks"), "Quick picks", visible = false),
                 // A shelf this feed no longer serves stays editable, so it can
-                // be turned back on if YouTube brings it back.
+                // be turned back on if Apple brings it back.
                 section(HomeLayout.shelfKey("Gone"), "Gone"),
             ),
         )
@@ -88,15 +86,29 @@ class HomeLayoutTest {
         assertEquals(
             listOf(
                 HomeLayout.RECENTS,
-                HomeLayout.TOP_PICKS,
-                HomeLayout.shelfKey("Gone"),
                 HomeLayout.shelfKey("Quick picks"),
-                HomeLayout.FIND_YOUR_MOOD,
-                HomeLayout.shelfKey("Mixed for you"),
+                HomeLayout.shelfKey("Gone"),
+                HomeLayout.shelfKey("Top Picks for You"),
+                HomeLayout.shelfKey("Stations for You"),
             ),
             editable.map { it.key },
         )
-        assertFalse(editable.first { it.key == HomeLayout.TOP_PICKS }.visible)
+        assertFalse(editable.first { it.key == HomeLayout.shelfKey("Quick picks") }.visible)
+    }
+
+    @Test
+    fun retiredBuiltInRowsAreDroppedFromSavedAndEditedLayouts() {
+        val layout = HomeLayout(
+            listOf(
+                section("top_picks", "Top Picks"),
+                section(HomeLayout.RECENTS, "Recents"),
+                section("find_your_mood", "Find Your Mood", visible = false),
+            ),
+        )
+        val cleaned = layout.withoutLegacySections()
+        assertEquals(listOf(HomeLayout.RECENTS), cleaned.sections.map { it.key })
+        assertFalse(layout.arrange(natural).any { HomeLayout.isLegacyKey(it.key) })
+        assertFalse(layout.editableSections(natural).any { HomeLayout.isLegacyKey(it.key) })
     }
 
     @Test
@@ -126,7 +138,7 @@ class HomeLayoutTest {
         val layout = HomeLayout(
             listOf(
                 section(HomeLayout.RECENTS, "Recents"),
-                section(HomeLayout.TOP_PICKS, "Top Picks", visible = false),
+                section(HomeLayout.shelfKey("Top Picks for You"), "Top Picks for You", visible = false),
             ),
         )
         val json = Json.encodeToString(HomeLayout.serializer(), layout)
@@ -136,11 +148,11 @@ class HomeLayoutTest {
     @Test
     fun visibilityFollowsTheSavedLayoutAndDefaultsToShown() {
         val layout = HomeLayout(
-            listOf(section(HomeLayout.TOP_PICKS, "Top Picks", visible = false)),
+            listOf(section(HomeLayout.shelfKey("Top Picks for You"), "Top Picks for You", visible = false)),
         )
-        assertFalse(layout.isVisible(HomeLayout.TOP_PICKS))
+        assertFalse(layout.isVisible(HomeLayout.shelfKey("Top Picks for You")))
         // A row the listener has never arranged stays on.
         assertTrue(layout.isVisible(HomeLayout.shelfKey("New shelf")))
-        assertTrue(HomeLayout.Default.isVisible(HomeLayout.TOP_PICKS))
+        assertTrue(HomeLayout.Default.isVisible(HomeLayout.RECENTS))
     }
 }

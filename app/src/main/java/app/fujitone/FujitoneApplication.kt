@@ -70,7 +70,6 @@ class FujitoneApplication : Application(), SingletonImageLoader.Factory, Configu
         // The shared catalogue layer (AppleRepository) reaches the Go core
         // through this bridge; the core opens lazily on its first call.
         app.fujitone.data.CoreBridgeRegistry.install(app.fujitone.core.AndroidCoreBridge(this))
-        app.fujitone.ui.screens.SpeedDialSetting.enabled = AppSettings.homeSpeedDial
         app.fujitone.ui.AppUi.install(app.fujitone.ui.AndroidAppUiHost)
         // BitChord Connect: the desktop app on the same network finds this
         // phone while the process is up. Keys are read lazily off disk here;

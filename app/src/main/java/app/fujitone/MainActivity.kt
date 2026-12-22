@@ -210,7 +210,6 @@ import app.fujitone.playback.QueueBuilder
 import app.fujitone.playback.QueueCoordinator
 import app.fujitone.playback.QueueCoordinator.asQueueEntry
 import app.fujitone.playback.QueueShuffle
-import app.fujitone.ui.screens.isSpeedDialSource
 import app.fujitone.playback.QueueSource
 import app.fujitone.playback.cast.CastController
 import app.fujitone.data.model.QueueTier
@@ -313,11 +312,6 @@ import app.fujitone.ui.components.FieldConfig
 import app.fujitone.ui.icons.FujitoneIcons
 import androidx.media3.common.Player
 import app.fujitone.data.AppleRepository
-import app.fujitone.data.TopPicks
-import app.fujitone.data.model.TopPick
-import app.fujitone.data.model.TopPickKind
-import app.fujitone.data.model.TopPickMood
-import app.fujitone.ui.screens.MoodGridPage
 import app.fujitone.ui.player.NowPlayingScreen
 import app.fujitone.ui.player.QueueAutoMixPill
 import app.fujitone.playback.audio.bitperfect.BitPerfectOutput
@@ -350,7 +344,6 @@ import app.fujitone.ui.player.LocalPlayerDock
 import app.fujitone.ui.player.PlayerDock
 import app.fujitone.ui.screens.DetailScreen
 import app.fujitone.ui.screens.sortedForDetail
-import app.fujitone.ui.screens.ExploreScreen
 import app.fujitone.ui.screens.LocalFolder
 import app.fujitone.ui.screens.LocalFolderState
 import app.fujitone.ui.screens.LocalFolderTab
@@ -369,7 +362,6 @@ import app.fujitone.ui.screens.RadioScreen
 import app.fujitone.ui.screens.ShelfShowAllScreen
 import app.fujitone.ui.screens.LibraryGridPage
 import app.fujitone.ui.screens.LibraryScreen
-import app.fujitone.ui.screens.MoodGenrePlaylistsScreen
 import app.fujitone.ui.screens.SearchScreen
 import app.fujitone.data.settings.SongSort
 import app.fujitone.auth.SignedIn
@@ -682,15 +674,9 @@ private fun BitChordApp(
     // The DAC's own volume while direct USB output owns it; the full player
     // has its own bar for that, so the HUD stays out of its way.
     androidx.compose.runtime.SideEffect { VolumeHud.suppressed = showNowPlaying }
-    // The Top Picks and mood artwork loop forever; nobody sees it with the
-    // app in the background or Now Playing pulled up over the page.
+    // Nobody sees the page under Now Playing, nor scrolls for the bars, with
+    // the app in the background.
     val appForeground = app.fujitone.ui.rememberIsForeground()
-    val artworkMotion = appForeground && !showNowPlaying
-    // Top Picks turns over each hour; coming back to the app after a
-    // turn-over is an open too.
-    LaunchedEffect(appForeground) {
-        if (appForeground) viewModel.refreshTopPicksIfStale()
-    }
     // Where the two ends of opening and closing the player meet: the mini
     // player's cover reports itself here, the sheet its offset, and the player
     // flies its artwork between them — see [PlayerDock].
@@ -947,11 +933,7 @@ private fun BitChordApp(
     val homeState by viewModel.home.collectAsStateWithLifecycle()
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
-    val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
-    val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
-    val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     val homeLayout by AppSettings.homeLayout.collectAsStateWithLifecycle()
-    // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
     val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
         val loaded = homeState as? UiState.Success
         if (loaded != null && (hideHomeVideos || hideRecents)) {
@@ -964,23 +946,7 @@ private fun BitChordApp(
         }
     }
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()
-    val homeChips by viewModel.homeChips.collectAsStateWithLifecycle()
-    val selectedHomeChip by viewModel.selectedHomeChip.collectAsStateWithLifecycle()
-    // Hiding the chips mid-chip would strand Home on that category with no
-    // chip left to tap back out: back to the whole feed instead.
-    LaunchedEffect(hideHomeChips) {
-        if (hideHomeChips && viewModel.selectedHomeChip.value != null) viewModel.selectHomeChip(null)
-    }
-    val homeChipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
-    val homeChipLoadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
-    // A chip's feed goes through the same video filter as the whole one.
-    val visibleHomeChipFeed = remember(homeChipFeed, hideHomeVideos) {
-        val loaded = homeChipFeed as? UiState.Success
-        if (loaded != null && hideHomeVideos) UiState.Success(loaded.data.withoutVideos()) else homeChipFeed
-    }
     val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
-    val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
-    val topPicksLoading by viewModel.topPicksLoading.collectAsStateWithLifecycle()
 
     // The top bar's icon is the quiet, always-there nudge; this is the
     // once-per-launch popup version of the same news. `updateDialogShown`
@@ -1005,10 +971,6 @@ private fun BitChordApp(
     }
     val query by viewModel.query.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
-    val exploreState by viewModel.explore.collectAsStateWithLifecycle()
-    val mixesState by viewModel.mixes.collectAsStateWithLifecycle()
-    val selectedMoodGenre by viewModel.selectedMoodGenre.collectAsStateWithLifecycle()
-    val moodGenreShelves by viewModel.moodGenreShelves.collectAsStateWithLifecycle()
     val newFeedState by viewModel.newFeed.collectAsStateWithLifecycle()
     val radioHubState by viewModel.radioHub.collectAsStateWithLifecycle()
     val shelfShowAllState by viewModel.shelfShowAll.collectAsStateWithLifecycle()
@@ -1322,17 +1284,15 @@ private fun BitChordApp(
 
     val homeListState = rememberLazyListState()
     val exploreListState = rememberLazyListState()
-    val moodGenreListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
     val libraryShowAllGridState = rememberLazyGridState()
     val shelfShowAllListState = rememberLazyListState()
-    val moodsGridState = rememberLazyGridState()
     val searchListState = rememberLazyListState()
     val mixesListState = rememberLazyListState()
     val currentListState = when (selectedTab) {
         TAB_HOME -> homeListState
-        TAB_EXPLORE -> if (selectedMoodGenre == null) exploreListState else moodGenreListState
+        TAB_EXPLORE -> exploreListState
         TAB_RADIO -> mixesListState
         TAB_LIBRARY -> libraryListState
         else -> searchListState
@@ -1822,62 +1782,6 @@ private fun BitChordApp(
                 ).show()
             }
         }
-    }
-    /**
-     * A Top Picks card: opens the release, or starts the station behind it.
-     *
-     * A station is YouTube Music's own queue for it — the Supermix, the
-     * artist's Mix, a mood playlist's radio — fetched only now, on the tap,
-     * and loaded before the player is touched so a failed request leaves the
-     * current queue playing. It then replaces the queue the way [startRadio]
-     * does, and AutoPlay carries it on past its last track.
-     */
-    val openTopPick: (TopPick, String) -> Unit = { pick, label ->
-        val browseId = pick.browseId
-        if (pick.kind == TopPickKind.LATEST_RELEASE && browseId != null) {
-            viewModel.openDetail(
-                browseId = browseId,
-                title = pick.title,
-                subtitle = pick.artistName.orEmpty(),
-                thumbnailUrl = pick.images.firstOrNull(),
-            )
-        } else if (controller != null && !refusedByHost()) {
-            val request = ++playRequestGeneration
-            scope.launch {
-                val songs = TopPicks.queue(pick).getOrNull().orEmpty()
-                if (request != playRequestGeneration) return@launch
-                val activeController = controller ?: return@launch
-                if (songs.isEmpty()) {
-                    Toast.makeText(context, R.string.couldnt_load_tracks, Toast.LENGTH_SHORT).show()
-                    return@launch
-                }
-                val sourceId = pick.watch?.playlistId ?: pick.mood?.name
-                val station = songs.map {
-                    it.copy(
-                        radioName = label,
-                        playbackSource = label,
-                        playbackSourceType = PlaybackSourceType.HOME,
-                        playbackSourceId = sourceId,
-                    )
-                }
-                activeRadioSeed = null
-                activeController.beginRadioQueue()
-                activeController.playSongs(station, 0)
-                activeController.commitRadioQueue()
-            }
-        }
-    }
-    /**
-     * A Find Your Mood tile, on Home or on its Show all grid: that mood's
-     * station, steered by the same scene words the Mood for You card was
-     * built with.
-     */
-    val playMood: (TopPickMood, String) -> Unit = { mood, title ->
-        val hints = topPicks?.firstOrNull { it.kind == TopPickKind.MOOD }?.hints
-        openTopPick(
-            if (hints != null) TopPicks.moodStation(mood, hints) else TopPicks.moodStation(mood),
-            title,
-        )
     }
     val addToQueue: (Song) -> Unit = { song ->
         scope.launch {
@@ -3006,15 +2910,12 @@ private fun BitChordApp(
                 when (sourceType) {
                     PlaybackSourceType.BROWSE -> {
                         val id = sourceId ?: return@openSource
-                        viewModel.closeMoodGenre()
                         viewModel.openDetail(id, sourceTitle)
                     }
                     PlaybackSourceType.HOME -> {
-                        viewModel.closeMoodGenre()
                         selectedTab = TAB_HOME
                     }
                     PlaybackSourceType.SEARCH -> {
-                        viewModel.closeMoodGenre()
                         selectedTab = TAB_SEARCH
                     }
                     PlaybackSourceType.HISTORY -> {
@@ -3061,15 +2962,15 @@ private fun BitChordApp(
         )
     }
 
-    // One step back, from anywhere: the page on top of the stack, then a mood
-    // or genre opened inside Explore, then any tab but Home back to Home. Only
-    // Home itself hands back to the system, which is what actually closes or
-    // minimizes the app. The gesture and the bar's back button both come here,
-    // so they can never disagree about what is on top.
+    // One step back, from anywhere: the page on top of the stack, then any tab
+    // but Home back to Home. Only Home itself hands back to the system, which
+    // is what actually closes or minimizes the app. The gesture and the bar's
+    // back button both come here, so they can never disagree about what is on
+    // top.
     val canGoBack = navigator.entries.isNotEmpty() || detailStack.isNotEmpty() ||
-        selectedMoodGenre != null || selectedTab != TAB_HOME
+        selectedTab != TAB_HOME
     val goBack: () -> Unit = {
-        if (!navigator.pop() && !viewModel.closeMoodGenre()) selectedTab = TAB_HOME
+        if (!navigator.pop()) selectedTab = TAB_HOME
     }
 
     Box(
@@ -3276,12 +3177,6 @@ private fun BitChordApp(
                                     onRetry = { viewModel.loadShelfShowAll(pageRoute.shelf, force = true) },
                                     currentSong = player.song,
                                     isPlaying = player.isPlaying,
-                                    contentPadding = listPadding,
-                                )
-                            } else if (pageRoute == AppRoute.Moods) {
-                                MoodGridPage(
-                                    gridState = moodsGridState,
-                                    onClick = playMood,
                                     contentPadding = listPadding,
                                 )
                             } else if (pageRoute == AppRoute.Replay) {
@@ -3664,7 +3559,7 @@ private fun BitChordApp(
                                 )
                             } else when ((destination as? AppDestination.Tab)?.index ?: selectedTab) {
                                 TAB_HOME -> HomeScreen(
-                                    state = if (selectedHomeChip != null) visibleHomeChipFeed else visibleHomeState,
+                                    state = visibleHomeState,
                                     listState = homeListState,
                                     currentSong = player.song,
                                     isPlaying = player.isPlaying,
@@ -3676,47 +3571,16 @@ private fun BitChordApp(
                                     },
                                     onShelfShowAll = openShelfShowAll,
                                     onItemLongPress = onShelfLongPress,
-                                    onRetry = {
-                                        selectedHomeChip?.let(viewModel::selectHomeChip) ?: viewModel.loadHome()
-                                    },
+                                    onRetry = viewModel::loadHome,
                                     refreshing = MainViewModel.Feed.HOME in refreshing,
                                     onRefresh = { viewModel.refresh(MainViewModel.Feed.HOME) },
                                     pullState = homePull,
                                     contentPadding = listPadding,
-                                    onLoadMore = if (selectedHomeChip != null) viewModel::loadMoreHomeChip else viewModel::loadMoreHome,
-                                    loadingMore = if (selectedHomeChip != null) homeChipLoadingMore else homeLoadingMore,
-                                    chips = homeChips,
-                                    selectedChip = selectedHomeChip,
-                                    onChipSelect = if (hideHomeChips) null else { chip ->
-                                        viewModel.selectHomeChip(chip)
-                                        // The chip row is at the head of the feed; a new feed starts there.
-                                        scope.launch { homeListState.scrollToItem(0) }
-                                    },
+                                    onLoadMore = viewModel::loadMoreHome,
+                                    loadingMore = homeLoadingMore,
                                     recentlyPlayedLoading = homeRecentlyPlayedLoading && !hideRecents,
-                                    topPicks = topPicks,
-                                    topPicksLoading = topPicksLoading,
-                                    listenerName = account?.name,
-                                    // Neither shelf is drawn without its callback.
-                                    onTopPickClick = openTopPick.takeUnless { hideTopPicks },
-                                    onMoodClick = playMood.takeUnless { hideHomeMoods },
-                                    onMoodsShowAll = { navigator.push(AppRoute.Moods) },
-                                    // Nothing on Home is seen while the greeting covers it.
-                                    artworkMotion = artworkMotion,
                                     replayYear = replayYearBadge,
                                     homeLayout = homeLayout,
-                                    onTopPickLongPress = { pick ->
-                                        pick.browseId?.let { browseId ->
-                                            onShelfLongPress(
-                                                ShelfItem(
-                                                    title = pick.title,
-                                                    subtitle = pick.artistName.orEmpty(),
-                                                    thumbnailUrl = pick.images.firstOrNull(),
-                                                    videoId = null,
-                                                    browseId = browseId,
-                                                ),
-                                            )
-                                        }
-                                    },
                                 )
                                 TAB_EXPLORE -> NewScreen(
                                     title = exploreLabel,
@@ -3979,7 +3843,7 @@ private fun BitChordApp(
                         // The playing bars hold still with the player up, the app in
                         // the background, or this page on its way out: each frame of
                         // them redraws the page under the glass, for nobody.
-                        val barsMotion = artworkMotion && transition.targetState == EnterExitState.Visible
+                        val barsMotion = appForeground && !showNowPlaying && transition.targetState == EnterExitState.Visible
                         CompositionLocalProvider(LocalPlayingBarsMotion provides barsMotion) {
                             if (destination is AppDestination.Tab) {
                                 pageContent()
@@ -4064,7 +3928,6 @@ private fun BitChordApp(
                             is AppRoute.LibraryShowAll -> route.shelf.title
                             is AppRoute.ShelfShowAll -> route.shelf.title
                             is AppRoute.ArtistShelf -> route.shelf.title
-                            AppRoute.Moods -> stringResource(R.string.find_your_mood)
                             AppRoute.AccountScrobbling -> stringResource(R.string.account_scrobbling)
                             AppRoute.Sources -> stringResource(R.string.sources)
                             AppRoute.ListenTogether -> stringResource(R.string.listen_together)
@@ -4081,7 +3944,6 @@ private fun BitChordApp(
                             null -> when {
                                 detail != null && detailActiveShelf != null -> detailActiveShelf?.title.orEmpty()
                                 detail != null -> detail.title
-                                selectedMoodGenre != null -> selectedMoodGenre?.title.orEmpty()
                                 else -> tabs[selectedTab].let {
                                     if (it.label == "Play") stringResource(R.string.listen_now) else it.label
                                 }
@@ -4103,7 +3965,6 @@ private fun BitChordApp(
                                 route != null -> true
                                 detail != null && detailActiveShelf != null -> true
                                 detail != null -> detailScrolled
-                                selectedMoodGenre != null -> true
                                 else -> scrolled || selectedTab == TAB_SEARCH
                             }
                         },
@@ -4112,13 +3973,13 @@ private fun BitChordApp(
                         // The same step the back gesture takes — see [goBack] —
                         // offered on anything pushed over a tab.
                         onBack = when {
-                            route != null || detail != null || selectedMoodGenre != null -> goBack
+                            route != null || detail != null -> goBack
                             else -> null
                         },
                         modifier = Modifier.align(Alignment.TopCenter),
                         // Only on the Search tab itself, not on anything pushed over it.
                         accessory = if (
-                            selectedTab == TAB_SEARCH && route == null && detail == null && selectedMoodGenre == null
+                            selectedTab == TAB_SEARCH && route == null && detail == null
                         ) {
                             {
                                 // The search field lives up here in the bar, beside the
@@ -4415,7 +4276,6 @@ private fun BitChordApp(
                     // routes and release pages alike — goes with it.
                     val onTabSelected: (Int) -> Unit = { index ->
                         navigator.clear()
-                        viewModel.closeMoodGenre()
                         selectedTab = index
 
                         // Every search tab tap resets the field, focuses it, and opens
@@ -4432,7 +4292,7 @@ private fun BitChordApp(
                     /** Scroll the current tab's list back to top when the active tab is tapped (excludes Search). */
                     val onActiveTabTap: () -> Unit = fun() {
                         // Capture overlay state at tap time, before any navigation handler clears it.
-                        if (route != null || detail != null || selectedMoodGenre != null) return
+                        if (route != null || detail != null) return
                         if (selectedTab == TAB_SEARCH) return
                         haptics.play(Haptic.Select)
                         scrollJob?.cancel()
@@ -5740,8 +5600,6 @@ private fun BitChordApp(
         if (showHomeLayoutEditor) {
             HomeLayoutEditorHost(
                 state = visibleHomeState,
-                includeTopPicks = !hideTopPicks,
-                includeMoods = !hideHomeMoods,
                 hazeState = hazeState,
                 onDismiss = { showHomeLayoutEditor = false },
             )
@@ -6511,29 +6369,12 @@ private fun collectAddonCeiling() = AppSettings.ceilingFor(
 @Composable
 private fun HomeLayoutEditorHost(
     state: UiState<List<HomeShelf>>,
-    includeTopPicks: Boolean,
-    includeMoods: Boolean,
     hazeState: HazeState,
     onDismiss: () -> Unit,
 ) {
-    // Titles here are only ever seen in the editor, so they use the app's
-    // language even when YouTube names a shelf in another.
-    val topPicksTitle = stringResource(R.string.home_section_top_picks)
-    val moodsTitle = stringResource(R.string.find_your_mood)
     val recentsTitle = stringResource(R.string.shelf_recents)
-    val speedDialTitle = stringResource(R.string.speed_dial)
-    // Read here rather than passed in, to keep [BitChordApp] under its size limit.
-    val speedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
-    val sections = remember(state, includeTopPicks, includeMoods, speedDial, topPicksTitle, moodsTitle, recentsTitle, speedDialTitle) {
-        homeSectionsFor(
-            state = state,
-            topPicksTitle = topPicksTitle,
-            moodsTitle = moodsTitle,
-            recentsTitle = recentsTitle,
-            includeTopPicks = includeTopPicks,
-            includeMoods = includeMoods,
-            speedDialTitle = speedDialTitle.takeIf { speedDial },
-        )
+    val sections = remember(state, recentsTitle) {
+        homeSectionsFor(state = state, recentsTitle = recentsTitle)
     }
     BackHandler(onBack = onDismiss)
     HomeLayoutDialog(sections = sections, hazeState = hazeState, onDismiss = onDismiss)
@@ -6548,38 +6389,14 @@ private fun HomeLayoutEditorHost(
  */
 private fun homeSectionsFor(
     state: UiState<List<HomeShelf>>,
-    topPicksTitle: String,
-    moodsTitle: String,
     recentsTitle: String,
-    includeTopPicks: Boolean,
-    includeMoods: Boolean,
-    /**
-     * Speed dial's title while it is switched on, else null. Its shelf is then
-     * listed under that name, as Home shows it, rather than YouTube's.
-     */
-    speedDialTitle: String? = null,
-): List<HomeSectionPref> = buildList {
-    if (includeTopPicks) add(HomeSectionPref(HomeLayout.TOP_PICKS, topPicksTitle))
+): List<HomeSectionPref> {
     val shelves = (state as? UiState.Success)?.data.orEmpty()
-    val speedDialShelf = speedDialTitle?.let {
-        shelves.firstOrNull { shelf -> isSpeedDialSource(shelf.title) && shelf.items.isNotEmpty() }
-    }
-    shelves.forEachIndexed { index, shelf ->
+    return shelves.map { shelf ->
         val key = HomeLayout.keyForShelf(shelf.title, AppleRepository.RECENT_TITLE)
-        val title = when {
-            key == HomeLayout.RECENTS -> recentsTitle
-            shelf === speedDialShelf -> speedDialTitle
-            else -> shelf.title
-        }
-        add(HomeSectionPref(key, title))
-        if (index == 0 && includeMoods) {
-            add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
-        }
-    }
-    if (shelves.isEmpty() && includeMoods) {
-        add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
-    }
-}.distinctBy { it.key }
+        HomeSectionPref(key, if (key == HomeLayout.RECENTS) recentsTitle else shelf.title)
+    }.distinctBy { it.key }
+}
 
 
 private val SUBTITLE_TYPE_WORDS = setOf(

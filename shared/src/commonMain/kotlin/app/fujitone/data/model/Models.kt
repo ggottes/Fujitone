@@ -1,5 +1,7 @@
 package app.fujitone.data.model
 
+import kotlinx.serialization.Serializable
+
 /** Tier of an item in the playback queue. */
 enum class QueueTier {
     /** Explicitly queued by user ("Play Next", "Add to Queue", or preserved user queue). */
@@ -520,6 +522,19 @@ data class ShelfItem(
     val wideThumbnailUrl: String? = null,
     /** The catalogue's explicit-content mark. */
     val isExplicit: Boolean = false,
+)
+
+/**
+ * A YouTube Music watch queue to start: what the `next` endpoint is asked for
+ * when a station card is tapped. Mixes and playlist radios need only the
+ * playlist; an artist's Mix and Shuffle buttons carry a seed track and params
+ * as well, and are sent back exactly as the page gave them.
+ */
+@Serializable
+data class WatchTarget(
+    val playlistId: String,
+    val videoId: String? = null,
+    val params: String? = null,
 )
 
 /**

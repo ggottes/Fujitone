@@ -15,19 +15,10 @@ import app.fujitone.data.LocalMediaRepository
 import app.fujitone.data.LikeState
 import app.fujitone.data.AppleRepository
 import app.fujitone.data.AppleIds
-import app.fujitone.data.TopPicks
-import app.fujitone.data.AppleArtistPhotos
 import app.fujitone.data.model.ArtistRef
-import app.fujitone.data.model.TopPick
-import app.fujitone.data.stats.ListeningStats
-import app.fujitone.data.stats.ReplayPeriod
 import android.util.Log
-import java.io.File
 import java.time.LocalDate
-import java.time.LocalDateTime
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.first
-import kotlin.coroutines.cancellation.CancellationException
 import app.fujitone.data.lyrics.EmbeddedLyrics
 import app.fujitone.data.lyrics.LyricLine
 import app.fujitone.data.lyrics.LyricsRepository
@@ -37,19 +28,14 @@ import app.fujitone.ui.navigation.AppNavigator
 import app.fujitone.data.model.Account
 import app.fujitone.data.model.BrowseType
 import app.fujitone.data.model.DetailPage
-import app.fujitone.data.model.HomeChip
 import app.fujitone.data.model.HomeShelf
-import app.fujitone.data.model.withoutRepeatsOf
 import app.fujitone.data.model.LibraryPage
 import app.fujitone.data.model.LibraryState
 import app.fujitone.data.model.LikeStatus
-import app.fujitone.data.model.MoodGenre
-import app.fujitone.data.model.MoodGenreSection
 import app.fujitone.data.model.PlaylistPrivacy
 import app.fujitone.data.model.SearchFilter
 import app.fujitone.data.model.SearchResult
 import app.fujitone.data.model.ShelfItem
-import app.fujitone.data.model.KeyedMix
 import app.fujitone.data.model.Song
 import app.fujitone.data.model.SongMenu
 import app.fujitone.data.model.SubscriptionState
@@ -68,8 +54,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,8 +68,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import app.fujitone.playback.AudioCache
 import app.fujitone.playback.BoundedContextRequests
 import app.fujitone.playback.contextEntryKey
@@ -123,73 +105,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Titles already on screen, so a later page can't repeat a shelf. */
     private val homeSeenTitles = mutableSetOf<String>()
 
-    /**
-     * YouTube Music's chips across the top of Home (Energize, Workout,
-     * Relax…), from the unfiltered feed. Declared ahead of [init] with the
-     * rest of Home's state, which [loadHome] reaches synchronously.
-     */
-    private val _homeChips = MutableStateFlow<List<HomeChip>>(emptyList())
-    val homeChips: StateFlow<List<HomeChip>> = _homeChips.asStateFlow()
-
-    /** The chip Home is narrowed to, or null for the whole feed. */
-    private val _selectedHomeChip = MutableStateFlow<HomeChip?>(null)
-    val selectedHomeChip: StateFlow<HomeChip?> = _selectedHomeChip.asStateFlow()
-
-    /**
-     * The selected chip's own feed. It stands beside [home] rather than
-     * replacing it, so leaving the chip puts the whole feed back as it was,
-     * scrolled-in pages and all, without asking again.
-     */
-    private val _homeChipFeed = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
-    val homeChipFeed: StateFlow<UiState<List<HomeShelf>>> = _homeChipFeed.asStateFlow()
-    private var homeChipContinuation: String? = null
-    private val homeChipSeenTitles = mutableSetOf<String>()
-    private val _homeChipLoadingMore = MutableStateFlow(false)
-    val homeChipLoadingMore: StateFlow<Boolean> = _homeChipLoadingMore.asStateFlow()
-    private var homeChipJob: Job? = null
 
     private val _homeLoadingMore = MutableStateFlow(false)
 
-    /**
-     * Requests still filling out the first Play page. The core feed and each
-     * supplement browse run in parallel and publish as they land, so the list
-     * goes Success while several shelves are still on the wire — counted here
-     * so the feed can say more is coming instead of just ending mid-load.
-     */
-    private val _homePendingShelves = MutableStateFlow(0)
-
-    /** True whenever shelves are still due at the end of the feed, from either source. */
-    val homeLoadingMore: StateFlow<Boolean> =
-        combine(_homeLoadingMore, _homePendingShelves) { paging, pending -> paging || pending > 0 }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val homeLoadingMore: StateFlow<Boolean> = _homeLoadingMore.asStateFlow()
 
     private val _homeRecentlyPlayedLoading = MutableStateFlow(false)
     val homeRecentlyPlayedLoading: StateFlow<Boolean> = _homeRecentlyPlayedLoading.asStateFlow()
     private val homeLoadGeneration = AtomicLong(0L)
 
-    /**
-     * Home's "Top Picks for You" row: null until built, empty if there was
-     * nothing to build it from. Declared ahead of [init] for the same reason
-     * as [homeContinuation] — [loadHome] reaches it synchronously.
-     */
-    private val _topPicks = MutableStateFlow<List<TopPick>?>(null)
-    val topPicks: StateFlow<List<TopPick>?> = _topPicks.asStateFlow()
-    private val _topPicksLoading = MutableStateFlow(false)
-    val topPicksLoading: StateFlow<Boolean> = _topPicksLoading.asStateFlow()
-    private var topPicksJob: Job? = null
 
-    private val _explore = MutableStateFlow<UiState<List<MoodGenreSection>>>(UiState.Loading)
-    val explore: StateFlow<UiState<List<MoodGenreSection>>> = _explore.asStateFlow()
-
-    /** The signed-in "Mixed for you" cards: My Mixes, Supermix, the mood mixes. */
-    private val _mixes = MutableStateFlow<UiState<List<KeyedMix>>>(UiState.Loading)
-    val mixes: StateFlow<UiState<List<KeyedMix>>> = _mixes.asStateFlow()
-
-    private val _selectedMoodGenre = MutableStateFlow<MoodGenre?>(null)
-    val selectedMoodGenre: StateFlow<MoodGenre?> = _selectedMoodGenre.asStateFlow()
-
-    private val _moodGenreShelves = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
-    val moodGenreShelves: StateFlow<UiState<List<HomeShelf>>> = _moodGenreShelves.asStateFlow()
 
     /** The New tab: Apple's editorial "music" grouping, section by section. */
     private val _newFeed = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
@@ -1601,9 +1526,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         startSuggestPipeline()
         startTypeaheadMediaPipeline()
         loadHome()
-        // Explore waits for its tab (see [onExploreShown]): its category list
-        // and the dozen-odd artwork browses after it went out at launch with
-        // Home's own requests, to the same host, for a page not yet opened.
         if (_signedIn.value) {
             loadLibrary()
             loadAccount()
@@ -1785,60 +1707,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _refreshing.value = _refreshing.value + feed
         viewModelScope.launch {
             when (feed) {
-                // A chip's feed refreshes on its own; the whole feed waits
-                // underneath, as it was, until the chip is left.
-                Feed.HOME -> _selectedHomeChip.value?.let { fetchHomeChip(it, identity, keepShown = true) }
-                    ?: refreshHome(identity)
+                Feed.HOME -> refreshHome(identity)
                 Feed.EXPLORE -> fetchNewFeed()
                 Feed.LIBRARY -> fetchLibrary(identity)
                 Feed.MIXES -> fetchRadioHub(identity)
             }
             _refreshing.value = _refreshing.value - feed
         }
-    }
-
-    fun loadExplore() {
-        exploreRequested = true
-        _explore.value = UiState.Loading
-        viewModelScope.launch { fetchExplore() }
-    }
-
-    private var exploreRequested = false
-
-    /** Call when the Explore tab becomes visible; loads it the first time. */
-    fun onExploreShown() {
-        if (!exploreRequested) loadExplore()
-    }
-
-    /** Whose mixes are on screen, so an account switch loads the new listener's. */
-    private var mixesRequestedFor: String? = null
-    private var mixesRequested = false
-
-    fun loadMixes() {
-        mixesRequested = true
-        val identity = listenerKey()
-        mixesRequestedFor = identity
-        _mixes.value = UiState.Loading
-        viewModelScope.launch { fetchMixes(identity) }
-    }
-
-    /**
-     * Call when the mixes page becomes visible, and again whenever the account
-     * may have changed; loads only the first time, or for a different listener.
-     */
-    fun onMixesShown() {
-        if (!_signedIn.value) return
-        if (!mixesRequested || mixesRequestedFor != listenerKey()) loadMixes()
-    }
-
-    private suspend fun fetchMixes(identity: String?) {
-        val state: UiState<List<KeyedMix>> = AppleRepository.mixedForYouKeyed().fold(
-            onSuccess = { UiState.Success(it) },
-            onFailure = { UiState.Error(it.friendly()) },
-        )
-        // A switch while this was in flight has already asked for the new
-        // listener's; this answer is for someone who is no longer here.
-        if (identity == listenerKey()) _mixes.value = state
     }
 
     private var newRequested = false
@@ -1907,72 +1782,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun fetchExplore() {
-        val state = AppleRepository.moodAndGenres().fold(
-            onSuccess = { sections ->
-                if (sections.isEmpty()) {
-                    UiState.Error(text(R.string.nothing_to_explore))
-                } else {
-                    UiState.Success(sections)
-                }
-            },
-            onFailure = { UiState.Error(it.friendly()) },
-        )
-        _explore.value = state
-        (state as? UiState.Success)?.data?.let(::loadMoodGenreArtwork)
-    }
-
-    /**
-     * Category buttons do not carry thumbnails themselves. Resolve a small
-     * number at a time from the shelves they open, so the grid gains real art
-     * without saturating the browse client or delaying the category list.
-     */
-    private fun loadMoodGenreArtwork(sections: List<MoodGenreSection>) {
-        viewModelScope.launch {
-            val limiter = Semaphore(4)
-            coroutineScope {
-                sections.flatMap(MoodGenreSection::items).forEach { item ->
-                    launch {
-                        val artwork = limiter.withPermit {
-                            AppleRepository.moodGenreArtwork(item.browseId, item.params).getOrNull()
-                        } ?: return@launch
-                        val current = (_explore.value as? UiState.Success)?.data ?: return@launch
-                        _explore.value = UiState.Success(current.map { section ->
-                            section.copy(items = section.items.map { currentItem ->
-                                if (currentItem.browseId == item.browseId && currentItem.params == item.params) {
-                                    currentItem.copy(thumbnailUrl = artwork)
-                                } else {
-                                    currentItem
-                                }
-                            })
-                        })
-                    }
-                }
-            }
-        }
-    }
-
-    fun openMoodGenre(item: MoodGenre) {
-        _selectedMoodGenre.value = item
-        _moodGenreShelves.value = UiState.Loading
-        viewModelScope.launch {
-            _moodGenreShelves.value = AppleRepository.moodGenreShelves(item.browseId, item.params).fold(
-                onSuccess = { shelves ->
-                    if (shelves.isEmpty()) UiState.Error(text(R.string.nothing_to_explore))
-                    else UiState.Success(shelves)
-                },
-                onFailure = { UiState.Error(it.friendly()) },
-            )
-        }
-    }
-
-    fun closeMoodGenre(): Boolean {
-        if (_selectedMoodGenre.value == null) return false
-        _selectedMoodGenre.value = null
-        return true
-    }
-
-    /** Tapping a tab should leave any pushed page behind. */
     fun clearDetail() {
         if (_detailStack.value.isNotEmpty()) _detailStack.value = emptyList()
         navigator.onDetailStackShrunk(0)
@@ -1984,33 +1793,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _home.value = UiState.Loading
         homeContinuation = null
         homeSeenTitles.clear()
-        // A new listener, or a retry: start from the whole feed again.
-        clearHomeChip()
         _homeLoadingMore.value = false
         _homeRecentlyPlayedLoading.value = _signedIn.value
-        // The core feed plus one browse per supplement. Recently played is left
-        // out: it has its own skeleton at the head of the page rather than the
-        // one at the tail.
-        _homePendingShelves.value = 1 + AppleRepository.HOME_SUPPLEMENT_BROWSE_IDS.size
-        loadTopPicks(identity, rebuild = false)
         viewModelScope.launch {
             launch {
-                try {
-                    AppleRepository.home()
-                        .onSuccess { feed ->
-                            if (!isCurrentHomeLoad(identity, generation)) return@onSuccess
-                            homeContinuation = feed.continuation
-                            if (feed.chips.isNotEmpty()) _homeChips.value = feed.chips
-                            publishHomeShelves(feed.shelves)
+                AppleRepository.home()
+                    .onSuccess { feed ->
+                        if (!isCurrentHomeLoad(identity, generation)) return@onSuccess
+                        homeContinuation = feed.continuation
+                        publishHomeShelves(feed.shelves)
+                    }
+                    .onFailure { failure ->
+                        if (isCurrentHomeLoad(identity, generation) && _home.value !is UiState.Success) {
+                            _home.value = UiState.Error(failure.friendly())
                         }
-                        .onFailure { failure ->
-                            if (isCurrentHomeLoad(identity, generation) && _home.value !is UiState.Success) {
-                                _home.value = UiState.Error(failure.friendly())
-                            }
-                        }
-                } finally {
-                    homeShelfRequestSettled(identity, generation)
-                }
+                    }
             }
             if (_signedIn.value) {
                 launch {
@@ -2026,137 +1823,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                 }
             }
-            AppleRepository.HOME_SUPPLEMENT_BROWSE_IDS.forEach { browseId ->
-                launch {
-                    try {
-                        AppleRepository.homeSupplement(browseId).onSuccess { shelves ->
-                            if (isCurrentHomeLoad(identity, generation)) publishHomeShelves(shelves)
-                        }
-                    } finally {
-                        homeShelfRequestSettled(identity, generation)
-                    }
-                }
-            }
         }
     }
 
-    /**
-     * Puts the Top Picks row on screen. A row lasts one hour of the clock —
-     * 3:00 to 4:00, not sixty minutes from whenever it was first built — and
-     * the first open in a new hour builds the next one. Until that's ready the
-     * last row stays up, so Home never waits on it; within the hour an open
-     * makes no requests for it at all. [rebuild] builds one regardless.
-     */
-    private fun loadTopPicks(identity: String?, rebuild: Boolean) {
-        topPicksJob?.cancel()
-        val file = File(getApplication<Application>().filesDir, TOP_PICKS_FILE)
-        val slot = topPicksSlot()
-        topPicksJob = viewModelScope.launch {
-            val stored = withContext(Dispatchers.IO) {
-                runCatching { file.takeIf { it.exists() }?.readText() }.getOrNull()?.let(TopPicks::decode)
-            }?.takeIf { it.listener == identity && it.picks.isNotEmpty() }
-            stored?.let { AppleArtistPhotos.seed(it.photos) }
-            if (stored != null) {
-                _topPicks.value = stored.picks
-                topPicksSlotShown = stored.day
-            } else if (!rebuild) {
-                _topPicks.value = null
-            }
-            if (!rebuild && stored?.day == slot) {
-                _topPicksLoading.value = false
-                return@launch
-            }
-            _topPicksLoading.value = _topPicks.value == null
-            val built = buildTopPicks(stored)
-            if (identity != listenerKey()) return@launch
-            _topPicksLoading.value = false
-            if (built == null || built.picks.isEmpty()) {
-                if (_topPicks.value == null) _topPicks.value = emptyList()
-                return@launch
-            }
-            _topPicks.value = built.picks
-            topPicksSlotShown = slot
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    file.writeText(
-                        TopPicks.encode(
-                            TopPicks.Stored(
-                                listener = identity,
-                                day = slot,
-                                picks = built.picks,
-                                photos = AppleArtistPhotos.snapshot(),
-                                affinity = built.affinity,
-                                recent = built.recent,
-                            ),
-                        ),
-                    )
-                }
-            }
-        }
-    }
 
-    /** The hour the row on screen was built in, e.g. `2026-10-21T15`. */
-    private var topPicksSlotShown: String? = null
-
-    /**
-     * Called when the app comes back to the foreground: if the clock has
-     * crossed into a new hour since the row on screen was built, build the
-     * next one. A no-op otherwise, and while one is building.
-     */
-    fun refreshTopPicksIfStale() {
-        if (topPicksJob?.isActive == true) return
-        if (topPicksSlotShown == null || topPicksSlotShown == topPicksSlot()) return
-        loadTopPicks(listenerKey(), rebuild = false)
-    }
-
-    /** Which hour of the clock [now] falls in: the date and the hour, 00 to 23. */
-    private fun topPicksSlot(now: LocalDateTime = LocalDateTime.now()): String =
-        "${now.toLocalDate()}T%02d".format(now.hour)
-
-    private suspend fun buildTopPicks(stored: TopPicks.Stored?): TopPicks.Build? {
-        // Home's first page may already hold the account's mixes; give it a
-        // moment to land so the builder reads them off it instead of asking.
-        val shelves = withTimeoutOrNull(8_000L) { _home.first { it !is UiState.Loading } }
-            .let { (it as? UiState.Success)?.data.orEmpty() }
-        return try {
-            TopPicks.build(
-                homeShelves = shelves,
-                local = localTaste(),
-                // What the last row learned and showed: taste reinforced, and
-                // familiar names rotating behind fresher ones.
-                affinity = stored?.affinity.orEmpty(),
-                recent = stored?.recent.orEmpty(),
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w("BitChord", "topPicks failed: ${e.message}")
-            null
-        }
-    }
-
-    /** This app's own Replay chart for the month — Top Picks' second opinion, and all it has signed out. */
-    private suspend fun localTaste(): TopPicks.LocalTaste {
-        val month = runCatching { ListeningStats.summary(ReplayPeriod.THIS_MONTH) }.getOrNull()
-            ?: return TopPicks.LocalTaste()
-        return TopPicks.LocalTaste(
-            artists = month.artists.take(10).map { ArtistRef(name = it.title, browseId = it.browseId) },
-            songs = month.songs.take(5).map { it.song },
-            genres = month.genres.take(3).map { it.title },
-            artistPlays = month.artists.mapNotNull { entry ->
-                entry.browseId?.let { it to entry.plays }
-            }.toMap(),
-        )
-    }
-
-    /**
-     * One of the parallel first-page requests has finished. Ignored once a newer
-     * load has taken over, which has already reset the count for its own fan-out.
-     */
-    private fun homeShelfRequestSettled(identity: String?, generation: Long) {
-        if (!isCurrentHomeLoad(identity, generation)) return
-        _homePendingShelves.value = (_homePendingShelves.value - 1).coerceAtLeast(0)
-    }
 
     private fun isCurrentHomeLoad(identity: String?, generation: Long) =
         identity == listenerKey() && generation == homeLoadGeneration.get()
@@ -2173,23 +1843,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             })
             return
         }
-        val added = shelves.withoutRepeatsOf(existing)
-            .filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
+        val added = shelves.filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
         if (added.isNotEmpty()) _home.value = UiState.Success(existing + added)
     }
 
     /** Refreshes the core feed without blanking the current Play page first. */
     private suspend fun refreshHome(identity: String?) = coroutineScope {
         val recent = if (_signedIn.value) async { AppleRepository.homeRecentlyPlayed() } else null
-        // Top Picks keeps to its hour; a pull refreshes the feed, not the
-        // picks, unless the hour has already turned over.
-        if (topPicksJob?.isActive != true) loadTopPicks(identity, rebuild = false)
         AppleRepository.home().onSuccess { feed ->
             if (identity != listenerKey()) return@onSuccess
             homeContinuation = feed.continuation
-            if (feed.chips.isNotEmpty()) _homeChips.value = feed.chips
             homeSeenTitles.clear()
-            val shelves = feed.shelves.withoutRepeatsOf(emptyList())
+            val shelves = feed.shelves
                 .filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
             if (shelves.isNotEmpty()) _home.value = UiState.Success(shelves)
         }
@@ -2212,8 +1877,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             AppleRepository.moreHome(token).onSuccess { feed ->
                 if (identity == listenerKey()) {
                     val existing = (_home.value as? UiState.Success)?.data ?: emptyList()
-                    val added = feed.shelves.withoutRepeatsOf(existing)
-                        .filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
+                    val added = feed.shelves.filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
                     // A page with nothing new signals the feed has looped back on
                     // itself rather than run dry with a token still attached —
                     // treat it the same as exhausted so scrolling can't spin here.
@@ -2222,85 +1886,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (identity == listenerKey()) _homeLoadingMore.value = false
-        }
-    }
-
-    /**
-     * Narrows Home to [chip], or back to the whole feed for null. Picking the
-     * chip already shown asks for its feed again, which is also its retry.
-     */
-    fun selectHomeChip(chip: HomeChip?) {
-        if (chip == null) {
-            clearHomeChip()
-            return
-        }
-        _selectedHomeChip.value = chip
-        homeChipJob?.cancel()
-        val identity = listenerKey()
-        homeChipJob = viewModelScope.launch { fetchHomeChip(chip, identity, keepShown = false) }
-    }
-
-    private fun clearHomeChip() {
-        homeChipJob?.cancel()
-        homeChipJob = null
-        _selectedHomeChip.value = null
-        _homeChipFeed.value = UiState.Loading
-        homeChipContinuation = null
-        homeChipSeenTitles.clear()
-        _homeChipLoadingMore.value = false
-    }
-
-    /**
-     * Fetches [chip]'s first page. [keepShown] leaves the current page up
-     * while it loads (a pull to refresh) and keeps it if the request fails.
-     */
-    private suspend fun fetchHomeChip(chip: HomeChip, identity: String?, keepShown: Boolean) {
-        if (!keepShown) {
-            _homeChipFeed.value = UiState.Loading
-            homeChipContinuation = null
-            _homeChipLoadingMore.value = false
-        }
-        val result = AppleRepository.home(chip.params)
-        if (identity != listenerKey() || _selectedHomeChip.value != chip) return
-        result
-            .onSuccess { feed ->
-                homeChipSeenTitles.clear()
-                val shelves = feed.shelves.withoutRepeatsOf(emptyList())
-                    .filter { homeChipSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
-                homeChipContinuation = feed.continuation.takeIf { shelves.isNotEmpty() }
-                _homeChipFeed.value = if (shelves.isNotEmpty() || !keepShown) {
-                    UiState.Success(shelves)
-                } else {
-                    _homeChipFeed.value
-                }
-            }
-            .onFailure { failure ->
-                if (!keepShown || _homeChipFeed.value !is UiState.Success) {
-                    _homeChipFeed.value = UiState.Error(failure.friendly())
-                }
-            }
-    }
-
-    /** [loadMoreHome] for the selected chip's feed. */
-    fun loadMoreHomeChip() {
-        val chip = _selectedHomeChip.value ?: return
-        val token = homeChipContinuation ?: return
-        if (_homeChipLoadingMore.value) return
-        val identity = listenerKey()
-        _homeChipLoadingMore.value = true
-        homeChipJob = viewModelScope.launch {
-            try {
-                AppleRepository.moreHome(token).onSuccess { feed ->
-                    if (identity != listenerKey() || _selectedHomeChip.value != chip) return@onSuccess
-                    val existing = (_homeChipFeed.value as? UiState.Success)?.data.orEmpty()
-                    val added = feed.shelves.withoutRepeatsOf(existing)
-                        .filter { homeChipSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
-                    homeChipContinuation = feed.continuation.takeIf { added.isNotEmpty() }
-                    if (added.isNotEmpty()) _homeChipFeed.value = UiState.Success(existing + added)
-                }
-            } finally {
-                if (_selectedHomeChip.value == chip) _homeChipLoadingMore.value = false
-            }
         }
     }
 
@@ -2845,8 +2430,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        /** Today's Top Picks row, kept so the next launch paints it before any request. */
-        private const val TOP_PICKS_FILE = "top_picks_v4.json"
 
         /** Per-addon budget for the Addons search tab; a slow addon is left out, not waited on. */
         private const val ADDON_SEARCH_TIMEOUT_MS = 12_000L

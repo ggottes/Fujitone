@@ -223,4 +223,5 @@
     <string name="mixes_yours">Deine Mixe</string>
     <string name="mixes_none">Noch keine Mixes. Hör weiter, dann stellt Apple Music welche für dich zusammen.</string>
     <string name="home_chip_empty">Hierzu gibt es gerade nichts.</string>
+<string name="nothing_to_explore">Gerade nichts zu entdecken</string>
 </resources>

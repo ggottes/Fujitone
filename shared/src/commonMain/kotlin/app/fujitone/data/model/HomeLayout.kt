@@ -7,10 +7,10 @@ import kotlinx.serialization.Serializable
  * the feed hands over, the [title] the editor calls it, and whether it is
  * [visible] on Home.
  *
- * The key is what survives feeds changing under it: built-in rows have reserved
- * keys (see [HomeLayout.TOP_PICKS] and friends) and a YouTube shelf is named by
- * its title, so a row keeps its place and its switch across refetches, restarts
- * and new shelves appearing above it.
+ * The key is what survives feeds changing under it: the dedicated Recents row
+ * has its own reserved key (see [HomeLayout.RECENTS]) and an Apple shelf is
+ * named by its title, so a row keeps its place and its switch across
+ * refetches, restarts and new shelves appearing above it.
  */
 @Serializable
 data class HomeSectionPref(
@@ -25,8 +25,8 @@ data class HomeSectionPref(
  * An empty [sections] list is deliberately the default: it means "everything
  * the feed offers, in the order it arrives", which is what Home did before it
  * was adjustable and what "Restore default" goes back to. Storing choices only
- * once they have been made also means a new built-in row, or a shelf YouTube
- * started serving, appears without anyone having to have toggled it on.
+ * once they have been made also means a shelf Apple started serving appears
+ * without anyone having to have toggled it on.
  */
 @Serializable
 data class HomeLayout(
@@ -40,18 +40,21 @@ data class HomeLayout(
     companion object {
         val Default = HomeLayout()
 
-        /** Home's Top Picks for You row. */
-        const val TOP_PICKS = "top_picks"
-
-        /** Find Your Mood, the lead row of moods. */
-        const val FIND_YOUR_MOOD = "find_your_mood"
-
         /** The dedicated Recently played shelf, which has its own switch too. */
         const val RECENTS = "recents"
 
         private const val SHELF_PREFIX = "shelf:"
 
-        /** The key a YouTube shelf is known by: its title, case-folded. */
+        /**
+         * Keys for the old built-in BitChord rows (Top Picks, Find Your Mood).
+         * A saved layout from those versions may still carry them; they are
+         * dropped so they cannot show up as ghost rows in the editor.
+         */
+        private val LEGACY_KEYS = setOf("top_picks", "find_your_mood")
+
+        fun isLegacyKey(key: String): Boolean = key in LEGACY_KEYS
+
+        /** The key a shelf is known by: its title, case-folded. */
         fun shelfKey(title: String): String = SHELF_PREFIX + title.trim().lowercase()
 
         fun isShelfKey(key: String): Boolean = key.startsWith(SHELF_PREFIX)
@@ -65,14 +68,19 @@ data class HomeLayout(
     }
 }
 
+/** This layout with the retired built-in row keys removed. */
+fun HomeLayout.withoutLegacySections(): HomeLayout {
+    val cleaned = sections.filterNot { HomeLayout.isLegacyKey(it.key) }
+    return if (cleaned.size == sections.size) this else copy(sections = cleaned)
+}
+
 /**
  * The order [natural] should be drawn in under this layout.
  *
  * Rows the layout names come first, in the layout's order, with the saved
- * visibility applied. Rows it has never seen — a shelf YouTube only just
- * started serving, or a built-in added in a later version — follow in the order
- * the feed handed them over, so neither can vanish just because nobody has
- * dragged them yet. Hidden rows are dropped.
+ * visibility applied. Rows it has never seen — a shelf Apple only just started
+ * serving — follow in the order the feed handed them over, so it cannot vanish
+ * just because nobody has dragged it yet. Hidden rows are dropped.
  *
  * [natural] must therefore be the feed's own order, with every row visible, as
  * Home would have drawn it without any layout at all.
@@ -97,9 +105,10 @@ fun HomeLayout.arrange(natural: List<HomeSectionPref>): List<HomeSectionPref> {
  * that have appeared since are appended so they can be seen and moved.
  */
 fun HomeLayout.editableSections(natural: List<HomeSectionPref>): List<HomeSectionPref> {
-    if (sections.isEmpty()) return natural.distinctBy { it.key }
+    val active = this.withoutLegacySections()
+    if (active.sections.isEmpty()) return natural.distinctBy { it.key }
     val byKey = natural.associateBy { it.key }
-    val saved = sections.distinctBy { it.key }.map { pref ->
+    val saved = active.sections.distinctBy { it.key }.map { pref ->
         byKey[pref.key]?.copy(visible = pref.visible) ?: pref
     }
     val savedKeys = saved.mapTo(HashSet()) { it.key }
