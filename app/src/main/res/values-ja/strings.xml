@@ -84,7 +84,6 @@
     <string name="testing">テスト中…</string>
     <string name="connected">接続済み</string>
     <string name="account_integrations">アカウントと連携</string>
-    <string name="youtube_premium_audio_subtitle">Premium に加入済み：標準の 160 kbps ではなく、高音質の約 256 kbps Opus で再生します</string>
     <string name="account_scrobbling">アカウントとスクロブリング</string>
     <string name="rich_presence">リッチプレゼンス</string>
     <string name="scrobbling">スクロブリング</string>
@@ -466,8 +465,6 @@
     <string name="sources_no_lossless">有効なソースの中にロスレスオーディオを提供できるものがありません。トランスコードなしでロスレスファイルを再生するにはカスタムモジュールを追加してください。</string>
     <string name="sources_order_header">ソース（この順番で試行）</string>
     <string name="sources_quality_capped">この接続は「高音質」より低く設定されているため、ストリームはその上限に合わせてトランスコードされます。ダウンロードには影響しません。</string>
-    <string name="jiosaavn_mismatch_warning">曲の別バージョンに一致してしまうことがあります。自己責任で有効にしてください。</string>
-    <string name="enable_jiosaavn">JioSaavnを有効にしますか？</string>
     <string name="enable_anyway">有効にする</string>
     <string name="sources_subtitle">音声の取得元と使用する順序</string>
     <string name="source_matching">ソースの照合</string>
@@ -1318,15 +1315,8 @@
     <string name="recent_ep">最近の EP</string>
     <string name="recent_single">最近のシングル</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_disconnect">切断</string>
-    <string name="spotify_empty_playlists">このアカウントにはプレイリストがありません</string>
     <string name="spotify_empty_tracks">このプレイリストには曲がありません</string>
-    <string name="spotify_import_button">インポート</string>
-    <string name="spotify_import_done">「%1$s」をインポートしました</string>
     <string name="spotify_import_empty_playlist">このプレイリストに曲はありません</string>
-    <string name="spotify_import_failed">プレイリストをインポートできませんでした: %1$s</string>
-    <string name="spotify_import_matching">楽曲を照合中 %1$d / %2$d</string>
-    <string name="spotify_use_spdc_token">sp_dc トークンを使用</string>
     <string name="artist_signatures">アーティストの署名</string>
     <string name="artist_signatures_subtitle">Apple Musicにタイトルロゴがない場合に手書きの署名を表示します</string>
     <string name="artist_signatures_url">署名APIのURL</string>

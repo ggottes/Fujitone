@@ -32,6 +32,27 @@ func TestAccountProfileUsesFreshCache(t *testing.T) {
 	}
 }
 
+func TestAccountProfileRetriesSubscriptionAfterBackoff(t *testing.T) {
+	c := newTestCore(t)
+	now := time.Now()
+	// A failed subscription fetch just now must not be retried on every UI
+	// redraw; the cached state survives and the entry stays stale.
+	c.profiles = map[string]*profileEntry{
+		"acct-1": {
+			subscriptionState: "none",
+			profileAt:         now,
+			subTried:          now,
+		},
+	}
+	p := c.accountProfileFor(context.Background(), nil, "acct-1", "acct-1")
+	if p.SubscriptionState != "none" || p.SubscriptionActive != nil {
+		t.Fatalf("accountProfileFor() during retry backoff = %+v", p)
+	}
+	if entries := len(c.profiles); entries != 1 {
+		t.Fatalf("profiles map has %d entries, want 1", entries)
+	}
+}
+
 func TestForgetAccountProfileDropsCacheEntry(t *testing.T) {
 	c := newTestCore(t)
 	c.profiles = map[string]*profileEntry{"acct-1": {name: "Ada"}}

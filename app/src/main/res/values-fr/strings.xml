@@ -90,7 +90,6 @@
     <string name="testing">Test en cours…</string>
     <string name="connected">Connecté</string>
     <string name="account_integrations">Compte et intégrations</string>
-    <string name="youtube_premium_audio_subtitle">J\'ai Premium : diffuser l\'Opus de meilleure qualité à ~256 kbps au lieu des 160 kbps standard</string>
     <string name="account_scrobbling">Compte et scrobbling</string>
     <string name="rich_presence">Présence enrichie</string>
     <string name="scrobbling">Scrobbling</string>
@@ -481,8 +480,6 @@
     <string name="sources_no_lossless">Aucune source activée ne peut fournir de l\'audio sans perte. Ajoutez un module personnalisé pour lire les fichiers sans perte disponibles sans transcodage.</string>
     <string name="sources_order_header">Sources, testées dans cet ordre</string>
     <string name="sources_quality_capped">Cette connexion est réglée en dessous de la qualité Élevée, les flux sont donc transcodés pour respecter cette limite. Les téléchargements ne sont pas concernés.</string>
-    <string name="jiosaavn_mismatch_warning">Peut trouver la mauvaise version d\'un titre. Activez-le à vos risques et périls.</string>
-    <string name="enable_jiosaavn">Activer JioSaavn ?</string>
     <string name="enable_anyway">Activer quand même</string>
     <string name="sources_subtitle">D\'où vient l\'audio et l\'ordre utilisé</string>
     <string name="source_matching">Correspondance des sources</string>
@@ -1341,15 +1338,8 @@
     <string name="recent_ep">EP récent</string>
     <string name="recent_single">Single récent</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_disconnect">Déconnecter</string>
-    <string name="spotify_empty_playlists">Aucune playlist sur ce compte</string>
     <string name="spotify_empty_tracks">Cette playlist ne contient aucun titre</string>
-    <string name="spotify_import_button">Importer</string>
-    <string name="spotify_import_done">« %1$s » importée</string>
     <string name="spotify_import_empty_playlist">Aucun titre dans cette playlist</string>
-    <string name="spotify_import_failed">Impossible d\'importer la playlist : %1$s</string>
-    <string name="spotify_import_matching">Recherche des titres %1$d sur %2$d</string>
-    <string name="spotify_use_spdc_token">Utiliser un jeton sp_dc</string>
     <string name="artist_signatures">Signatures d\'artistes</string>
     <string name="artist_signatures_subtitle">Affiche une signature manuscrite quand Apple Music n\'a pas de logo de titre</string>
     <string name="artist_signatures_url">URL de l\'API de signatures</string>

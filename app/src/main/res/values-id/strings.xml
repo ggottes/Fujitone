@@ -84,7 +84,6 @@
     <string name="testing">Menguji…</string>
     <string name="connected">Terhubung</string>
     <string name="account_integrations">Akun &amp; integrasi</string>
-    <string name="youtube_premium_audio_subtitle">Saya punya Premium: putar Opus berkualitas lebih tinggi ~256 kbps, bukan 160 kbps standar</string>
     <string name="account_scrobbling">Akun &amp; scrobbling</string>
     <string name="rich_presence">Rich presence</string>
     <string name="scrobbling">Scrobbling</string>
@@ -466,8 +465,6 @@
     <string name="sources_no_lossless">Tidak ada sumber aktif yang dapat menyediakan audio lossless. Tambahkan modul kustom untuk memutar file lossless yang tersedia tanpa transcoding.</string>
     <string name="sources_order_header">Sumber, dicoba dalam urutan ini</string>
     <string name="sources_quality_capped">Koneksi ini diatur di bawah Kualitas tinggi, sehingga stream ditranskode agar sesuai dengan batas tersebut. Unduhan tidak terpengaruh.</string>
-    <string name="jiosaavn_mismatch_warning">Bisa mencocokkan versi lagu yang salah. Aktifkan dengan risiko sendiri.</string>
-    <string name="enable_jiosaavn">Aktifkan JioSaavn?</string>
     <string name="enable_anyway">Tetap aktifkan</string>
     <string name="sources_subtitle">Dari mana audio berasal dan urutan yang digunakan</string>
     <string name="source_matching">Pencocokan sumber</string>
@@ -1317,15 +1314,8 @@
     <string name="recent_ep">EP Terbaru</string>
     <string name="recent_single">Single Terbaru</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_disconnect">Putuskan</string>
-    <string name="spotify_empty_playlists">Tidak ada playlist di akun ini</string>
     <string name="spotify_empty_tracks">Playlist ini tidak punya lagu</string>
-    <string name="spotify_import_button">Impor</string>
-    <string name="spotify_import_done">‘%1$s’ diimpor</string>
     <string name="spotify_import_empty_playlist">Tidak ada lagu di playlist ini</string>
-    <string name="spotify_import_failed">Gagal mengimpor playlist: %1$s</string>
-    <string name="spotify_import_matching">Mencocokkan lagu %1$d dari %2$d</string>
-    <string name="spotify_use_spdc_token">Gunakan token sp_dc</string>
     <string name="artist_signatures">Tanda tangan artis</string>
     <string name="artist_signatures_subtitle">Menampilkan tanda tangan tulisan tangan saat Apple Music tidak memiliki logo judul</string>
     <string name="artist_signatures_url">URL API tanda tangan</string>

@@ -99,7 +99,6 @@
     <string name="testing">Проверка…</string>
     <string name="connected">Подключено</string>
     <string name="account_integrations">Аккаунт и интеграции</string>
-    <string name="youtube_premium_audio_subtitle">У меня есть Premium: воспроизводить Opus повышенного качества ~256 кбит/с вместо стандартных 160 кбит/с</string>
     <string name="account_scrobbling">Аккаунт и скробблинг</string>
     <string name="rich_presence">Rich Presence</string>
     <string name="scrobbling">Скробблинг</string>
@@ -499,8 +498,6 @@
     <string name="sources_no_lossless">Ни один включённый источник не может предоставить аудио без потерь. Добавьте пользовательский модуль, чтобы воспроизводить доступные файлы без потерь без перекодирования.</string>
     <string name="sources_order_header">Источники, пробуются в этом порядке</string>
     <string name="sources_quality_capped">Это соединение установлено ниже высокого качества, поэтому потоки перекодируются под это ограничение. На загрузки это не влияет.</string>
-    <string name="jiosaavn_mismatch_warning">Может подобрать не ту версию песни. Включайте на свой страх и риск.</string>
-    <string name="enable_jiosaavn">Включить JioSaavn?</string>
     <string name="enable_anyway">Всё равно включить</string>
     <string name="sources_subtitle">Откуда поступает аудио и в каком порядке</string>
     <string name="source_matching">Сопоставление источников</string>
@@ -1372,15 +1369,8 @@
     <string name="recent_ep">Недавний EP</string>
     <string name="recent_single">Недавний сингл</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_disconnect">Отключить</string>
-    <string name="spotify_empty_playlists">В этом аккаунте нет плейлистов</string>
     <string name="spotify_empty_tracks">В этом плейлисте нет треков</string>
-    <string name="spotify_import_button">Импорт</string>
-    <string name="spotify_import_done">Импортирован «%1$s»</string>
     <string name="spotify_import_empty_playlist">В этом плейлисте нет треков</string>
-    <string name="spotify_import_failed">Не удалось импортировать плейлист: %1$s</string>
-    <string name="spotify_import_matching">Сопоставление треков %1$d из %2$d</string>
-    <string name="spotify_use_spdc_token">Использовать токен sp_dc</string>
     <string name="artist_signatures">Подписи исполнителей</string>
     <string name="artist_signatures_subtitle">Показывает подпись от руки, если в Apple Music нет заголовочного логотипа</string>
     <string name="artist_signatures_url">URL API подписей</string>

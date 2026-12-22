@@ -120,9 +120,6 @@
     <string name="connected">Ansluten</string>
     <string name="account_integrations">Konto &amp; integrationer</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_use_spdc_token">Använd sp_dc-token</string>
-    <string name="spotify_disconnect">Koppla från</string>
-    <string name="spotify_empty_playlists">Inga spellistor på det här kontot</string>
     <string name="spotify_empty_tracks">Den här spellistan har inga spår</string>
     <string name="account_scrobbling">Konto &amp; scrobbling</string>
     <string name="rich_presence">Rik närvaro</string>
@@ -668,8 +665,6 @@
     <string name="sources_no_lossless">Ingen aktiverad källa kan tillhandahålla förlustfritt ljud. Lägg till ett tillägg för att spela förlustfria filer utan omkodning.</string>
     <string name="sources_order_header">Källor, testade i den här ordningen</string>
     <string name="sources_quality_capped">Den här anslutningen är inställd under Hög kvalitet, så strömmar omkodas för att passa den gränsen. Nedladdningar påverkas inte.</string>
-    <string name="jiosaavn_mismatch_warning">Kan matcha fel version av en låt. Aktivera på egen risk.</string>
-    <string name="enable_jiosaavn">Aktivera JioSaavn?</string>
     <string name="enable_anyway">Aktivera ändå</string>
     <string name="sources_subtitle">Var ljudet kommer ifrån och ordningen som används</string>
     <string name="source_matching">Källmatchning</string>
@@ -1193,10 +1188,6 @@
     <string name="clear_song_cache_title">Rensa låtcache?</string>
     <string name="clear_song_cache_warning">Alla cachade låtar raderas och mappen Cachade låtar töms. De streamas igen nästa gång du spelar dem.</string>
     <string name="import_spotify_subtitle">Från en spellistlänk</string>
-    <string name="spotify_import_matching">Matchar låtar %1$d av %2$d</string>
-    <string name="spotify_import_failed">Kunde inte importera spellistan: %1$s</string>
-    <string name="spotify_import_button">Importera</string>
-    <string name="spotify_import_done">Importerade ’%1$s’</string>
     <string name="local_playlist_subtitle">%1$d låtar · På den här enheten</string>
     <!-- Local Music's own playlists and folders: the offline player. -->
     <string name="folders">Mappar</string>
@@ -1206,8 +1197,6 @@
     <string name="offline_liked_empty">Låtar du gillar på den här enheten visas här</string>
     <string name="saved_on_this_device">Sparad på den här enheten</string>
     <string name="spotify_import_empty_playlist">Inga låtar i den här spellistan</string>
-    <string name="spotify_import_language_preference" translatable="false">Language preference</string>
-    <string name="spotify_import_language_hint" translatable="false">e.g. Punjabi, Marathi, Korean…</string>
     <string name="onboarding_title">Miljontals låtar, streama på Fujitone</string>
     <string name="onboarding_name_prompt">Vad ska vi kalla dig?</string>
     <string name="onboarding_name_hint">Ditt namn</string>
@@ -1267,7 +1256,6 @@
     <string name="radio">Radio</string>
     <string name="automix_overview">Automix-översikt</string>
     <string name="episodes">Avsnitt</string>
-    <string name="youtube_premium_audio_subtitle">Jag har Premium: strömma Opus i högre kvalitet (~256 kbps) i stället för standardens 160 kbps</string>
     <string name="find_a_playlist">Hitta en spellista</string>
     <string name="no_playlists_match">Inga spellistor matchar ”%1$s”</string>
     <string name="automix_art_transition">Övergång mellan omslag</string>

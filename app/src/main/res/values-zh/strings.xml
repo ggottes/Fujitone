@@ -84,7 +84,6 @@
     <string name="testing">测试中…</string>
     <string name="connected">已连接</string>
     <string name="account_integrations">账号与集成</string>
-    <string name="youtube_premium_audio_subtitle">我有 Premium：串流更高音质的约 256 kbps Opus，而不是标准的 160 kbps</string>
     <string name="account_scrobbling">账号与Scrobbling</string>
     <string name="rich_presence">Rich Presence</string>
     <string name="scrobbling">Scrobbling</string>
@@ -466,8 +465,6 @@
     <string name="sources_no_lossless">已启用的来源均无法提供无损音频。添加自定义模块即可播放可用的无损文件，而无需转码。</string>
     <string name="sources_order_header">来源，按此顺序尝试</string>
     <string name="sources_quality_capped">此连接的设置低于高品质，因此串流会被转码以符合该限制，下载不受影响。</string>
-    <string name="jiosaavn_mismatch_warning">可能匹配到歌曲的错误版本。启用风险自负。</string>
-    <string name="enable_jiosaavn">启用 JioSaavn？</string>
     <string name="enable_anyway">仍然启用</string>
     <string name="sources_subtitle">音频的来源及使用顺序</string>
     <string name="source_matching">来源匹配</string>
@@ -1317,15 +1314,8 @@
     <string name="recent_ep">最近的 EP</string>
     <string name="recent_single">最近的单曲</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_disconnect">断开连接</string>
-    <string name="spotify_empty_playlists">此账号没有播放列表</string>
     <string name="spotify_empty_tracks">此播放列表没有歌曲</string>
-    <string name="spotify_import_button">导入</string>
-    <string name="spotify_import_done">已导入“%1$s”</string>
     <string name="spotify_import_empty_playlist">此播放列表中没有歌曲</string>
-    <string name="spotify_import_failed">无法导入播放列表：%1$s</string>
-    <string name="spotify_import_matching">正在匹配歌曲 %1$d / %2$d</string>
-    <string name="spotify_use_spdc_token">使用 sp_dc 令牌</string>
     <string name="search_source_addons">插件</string>
     <string name="search_addons_none">未启用任何插件。请在“设置 → 音源”中添加。</string>
     <string name="app_icon">应用图标</string>

@@ -89,7 +89,6 @@
     <string name="testing">जांच हो रही है…</string>
     <string name="connected">कनेक्टेड</string>
     <string name="account_integrations">खाता और एकीकरण</string>
-    <string name="youtube_premium_audio_subtitle">मेरे पास Premium है: सामान्य 160 kbps के बजाय उच्च गुणवत्ता वाला ~256 kbps Opus स्ट्रीम करें</string>
     <string name="account_scrobbling">खाता और स्क्रॉबलिंग</string>
     <string name="rich_presence">रिच प्रेज़ेंस</string>
     <string name="scrobbling">स्क्रॉबलिंग</string>
@@ -480,8 +479,6 @@
     <string name="sources_no_lossless">कोई भी चालू स्रोत लॉसलेस ऑडियो नहीं दे सकता। बिना ट्रांसकोडिंग के उपलब्ध लॉसलेस फ़ाइलें चलाने के लिए कस्टम मॉड्यूल जोड़ें।</string>
     <string name="sources_order_header">स्रोत, इसी क्रम में आज़माए जाते हैं</string>
     <string name="sources_quality_capped">यह कनेक्शन हाई क्वालिटी से नीचे सेट है, इसलिए स्ट्रीम को उस सीमा में फिट करने के लिए ट्रांसकोड किया जाता है। डाउनलोड पर कोई असर नहीं पड़ता।</string>
-    <string name="jiosaavn_mismatch_warning">गाने का गलत वर्शन मिल सकता है। अपने जोखिम पर चालू करें।</string>
-    <string name="enable_jiosaavn">JioSaavn चालू करें?</string>
     <string name="enable_anyway">फिर भी चालू करें</string>
     <string name="sources_subtitle">ऑडियो कहां से आता है और किस क्रम में इस्तेमाल होता है</string>
     <string name="source_matching">स्रोत मिलान</string>
@@ -1340,15 +1337,8 @@
     <string name="recent_ep">हाल की EP</string>
     <string name="recent_single">हाल का सिंगल</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_disconnect">डिस्कनेक्ट</string>
-    <string name="spotify_empty_playlists">इस खाते में कोई प्लेलिस्ट नहीं</string>
     <string name="spotify_empty_tracks">इस प्लेलिस्ट में कोई गाना नहीं</string>
-    <string name="spotify_import_button">आयात</string>
-    <string name="spotify_import_done">‘%1$s’ आयात हुई</string>
     <string name="spotify_import_empty_playlist">इस प्लेलिस्ट में कोई गाना नहीं</string>
-    <string name="spotify_import_failed">प्लेलिस्ट आयात नहीं हो सकी: %1$s</string>
-    <string name="spotify_import_matching">गाने मिलाए जा रहे हैं %1$d / %2$d</string>
-    <string name="spotify_use_spdc_token">sp_dc टोकन इस्तेमाल करें</string>
     <string name="artist_signatures">कलाकारों के हस्ताक्षर</string>
     <string name="artist_signatures_subtitle">Apple Music में शीर्षक लोगो न होने पर हस्तलिखित हस्ताक्षर दिखाता है</string>
     <string name="artist_signatures_url">हस्ताक्षर API URL</string>

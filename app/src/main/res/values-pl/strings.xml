@@ -92,7 +92,6 @@
     <string name="testing">Testowanie…</string>
     <string name="connected">Połączono</string>
     <string name="account_integrations">Konto i integracje</string>
-    <string name="youtube_premium_audio_subtitle">Mam Premium: odtwarzaj Opus wyższej jakości ~256 kb/s zamiast standardowych 160 kb/s</string>
     <string name="account_scrobbling">Konto i scrobbling</string>
     <string name="rich_presence">Status na Discordzie</string>
     <string name="scrobbling">Scrobbling</string>
@@ -442,8 +441,6 @@
     <string name="sources_no_lossless">Żadne włączone źródło nie może dostarczyć bezstratnego dźwięku. Dodaj moduł niestandardowy, aby odtwarzać dostępne pliki bezstratne bez transkodowania.</string>
     <string name="sources_order_header">Źródła, sprawdzane w tej kolejności</string>
     <string name="sources_quality_capped">To połączenie jest ustawione poniżej Wysokiej jakości, więc strumienie są transkodowane. Pobierania pozostają nienaruszone.</string>
-    <string name="jiosaavn_mismatch_warning">Może dopasować złą wersję utworu. Włączasz na własne ryzyko.</string>
-    <string name="enable_jiosaavn">Włączyć JioSaavn?</string>
     <string name="enable_anyway">Włącz mimo to</string>
     <string name="sources_subtitle">Skąd pochodzi dźwięk i używana kolejność</string>
     <string name="source_matching">Dopasowanie źródeł</string>
@@ -1380,15 +1377,8 @@
     <string name="recent_ep">Ostatnia EP</string>
     <string name="recent_single">Ostatni singiel</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_disconnect">Rozłącz</string>
-    <string name="spotify_empty_playlists">Brak playlist na tym koncie</string>
     <string name="spotify_empty_tracks">Ta playlista nie ma utworów</string>
-    <string name="spotify_import_button">Importuj</string>
-    <string name="spotify_import_done">Zaimportowano „%1$s”</string>
     <string name="spotify_import_empty_playlist">Brak utworów w tej playliście</string>
-    <string name="spotify_import_failed">Nie udało się zaimportować playlisty: %1$s</string>
-    <string name="spotify_import_matching">Dopasowywanie utworów %1$d z %2$d</string>
-    <string name="spotify_use_spdc_token">Użyj tokena sp_dc</string>
     <string name="artist_signatures">Podpisy artystów</string>
     <string name="artist_signatures_subtitle">Pokazuje własnoręczny podpis, gdy Apple Music nie ma logo tytułowego</string>
     <string name="artist_signatures_url">Adres URL interfejsu API podpisów</string>

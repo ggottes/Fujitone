@@ -93,7 +93,6 @@
     <string name="testing">Test ediliyor…</string>
     <string name="connected">Bağlandı</string>
     <string name="account_integrations">Hesap ve entegrasyonlar</string>
-    <string name="youtube_premium_audio_subtitle">Premium\'um var: standart 160 kbps yerine daha yüksek kaliteli ~256 kbps Opus akışı</string>
     <string name="account_scrobbling">Hesap ve scrobbling</string>
     <string name="rich_presence">Zengin varlık</string>
     <string name="scrobbling">Scrobbling</string>
@@ -508,8 +507,6 @@
     <string name="sources_no_lossless">Etkin hiçbir kaynak kayıpsız ses sağlayamıyor. Yeniden kodlama yapmadan mevcut kayıpsız dosyaları çalmak için özel bir modül ekleyin.</string>
     <string name="sources_order_header">Kaynaklar, bu sırayla denenir</string>
     <string name="sources_quality_capped">Bu bağlantı Yüksek kalitenin altına ayarlandığından, akışlar bu sınıra uyacak şekilde yeniden kodlanır. İndirmeler etkilenmez.</string>
-    <string name="jiosaavn_mismatch_warning">Bir şarkının yanlış sürümünü eşleştirebilir. Riski sana ait olmak üzere etkinleştir.</string>
-    <string name="enable_jiosaavn">JioSaavn etkinleştirilsin mi?</string>
     <string name="enable_anyway">Yine de etkinleştir</string>
     <string name="sources_subtitle">Sesin nereden geldiği ve kullanılan sıra</string>
     <string name="source_matching">Kaynak eşleştirme</string>
@@ -1297,15 +1294,8 @@
     <string name="recent_ep">Son EP</string>
     <string name="recent_single">Son single</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_disconnect">Bağlantıyı kes</string>
-    <string name="spotify_empty_playlists">Bu hesapta çalma listesi yok</string>
     <string name="spotify_empty_tracks">Bu çalma listesinde şarkı yok</string>
-    <string name="spotify_import_button">İçe aktar</string>
-    <string name="spotify_import_done">‘%1$s’ içe aktarıldı</string>
     <string name="spotify_import_empty_playlist">Bu çalma listesinde şarkı yok</string>
-    <string name="spotify_import_failed">Çalma listesi içe aktarılamadı: %1$s</string>
-    <string name="spotify_import_matching">Şarkılar eşleştiriliyor %1$d / %2$d</string>
-    <string name="spotify_use_spdc_token">sp_dc token\'ı kullan</string>
     <string name="song_info">Şarkı Bilgisi</string>
     <string name="song_info_album">Albüm</string>
     <string name="song_info_release_date">Yayın tarihi</string>

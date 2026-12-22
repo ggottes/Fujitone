@@ -123,11 +123,7 @@
     <string name="testing">در حال آزمایش…</string>
     <string name="connected">متصل</string>
     <string name="account_integrations">حساب و یکپارچه‌سازی‌ها</string>
-    <string name="youtube_premium_audio_subtitle">حساب پرمیوم دارم: پخش اوپوس با کیفیت بالاتر (~۲۵۶ کیلوبیت بر ثانیه) به‌جای ۱۶۰ کیلوبیت معمولی</string>
     <string name="spotify">اسپاتیفای</string>
-    <string name="spotify_use_spdc_token">استفاده از توکن sp_dc</string>
-    <string name="spotify_disconnect">قطع اتصال</string>
-    <string name="spotify_empty_playlists">هیچ لیست پخشی در این حساب نیست</string>
     <string name="spotify_empty_tracks">این لیست پخش هیچ قطعه‌ای ندارد</string>
     <string name="account_scrobbling">حساب و اسکرابل</string>
     <string name="rich_presence">وضعیت غنی (Rich Presence)</string>
@@ -711,8 +707,6 @@
     <string name="sources_no_lossless">هیچ منبع فعالی نمی‌تواند صدای بدون افت کیفیت ارائه دهد. برای پخش فایل‌های بدون افت کیفیت بدون تبدیل، یک افزونه اضافه کنید.</string>
     <string name="sources_order_header">منابع، به این ترتیب بررسی می‌شوند</string>
     <string name="sources_quality_capped">این اتصال پایین‌تر از کیفیت بالا تنظیم شده است، بنابراین پخش‌های آنلاین برای تطابق با این محدودیت تبدیل می‌شوند. دانلودها تحت تاثیر قرار نمی‌گیرند.</string>
-    <string name="jiosaavn_mismatch_warning">ممکن است با نسخهٔ اشتباه یک آهنگ تطبیق یابد. با مسئولیت خودتان فعال کنید.</string>
-    <string name="enable_jiosaavn">جیوساون فعال شود؟</string>
     <string name="enable_anyway">به‌هرحال فعال کن</string>
     <string name="sources_subtitle">منبع دریافت صدا و ترتیب استفاده از آن‌ها</string>
     <string name="source_matching">تطبیق منبع</string>
@@ -1195,10 +1189,6 @@
     <string name="clear_song_cache_title">حافظهٔ نهان آهنگ پاک شود؟</string>
     <string name="clear_song_cache_warning">همهٔ آهنگ‌های کش‌شده حذف و پوشهٔ آهنگ‌های کش‌شده خالی می‌شود. دفعهٔ بعد که پخششان کنید دوباره دریافت می‌شوند.</string>
     <string name="import_spotify_subtitle">از طریق پیوند لیست پخش</string>
-    <string name="spotify_import_matching">در حال تطبیق آهنگ %1$d از %2$d</string>
-    <string name="spotify_import_failed">وارد کردن لیست پخش ممکن نشد: %1$s</string>
-    <string name="spotify_import_button">وارد کردن</string>
-    <string name="spotify_import_done">«%1$s» وارد شد</string>
     <string name="local_playlist_subtitle">%1$d آهنگ · روی این دستگاه</string>
     <string name="folders">پوشه‌ها</string>
     <string name="folder">پوشه</string>

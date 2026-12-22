@@ -84,7 +84,6 @@
     <string name="testing">測試中…</string>
     <string name="connected">已連線</string>
     <string name="account_integrations">賬號與整合</string>
-    <string name="youtube_premium_audio_subtitle">我有 Premium：串流更高音質的約 256 kbps Opus，而非標準的 160 kbps</string>
     <string name="account_scrobbling">賬號與Scrobbling</string>
     <string name="rich_presence">Rich Presence</string>
     <string name="scrobbling">Scrobbling</string>
@@ -464,8 +463,6 @@
     <string name="sources_no_lossless">已啟用的來源均無法提供無損音訊。新增自定義模組即可播放可用的無損檔案，而無需轉碼。</string>
     <string name="sources_order_header">來源，按此順序嘗試</string>
     <string name="sources_quality_capped">此連線的設定低於高品質，因此串流會被轉碼以符合該限制，下載不受影響。</string>
-    <string name="jiosaavn_mismatch_warning">可能匹配到歌曲的錯誤版本。啟用風險自負。</string>
-    <string name="enable_jiosaavn">啟用 JioSaavn？</string>
     <string name="enable_anyway">仍然啟用</string>
     <string name="sources_subtitle">音訊的來源及使用順序</string>
     <string name="source_matching">來源匹配</string>
@@ -1314,14 +1311,8 @@
     <string name="recent_ep">最近的 EP</string>
     <string name="recent_single">最近的單曲</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_disconnect">斷開連線</string>
-    <string name="spotify_empty_playlists">此賬號沒有播放列表</string>
     <string name="spotify_empty_tracks">此播放列表沒有歌曲</string>
-    <string name="spotify_import_button">匯入</string>
-    <string name="spotify_import_done">已匯入“%1$s”</string>
     <string name="spotify_import_empty_playlist">此播放列表中沒有歌曲</string>
-    <string name="spotify_import_failed">無法匯入播放列表：%1$s</string>
-    <string name="spotify_import_matching">正在匹配歌曲 %1$d / %2$d</string>
     <string name="no_audio_version">No audio version found for this video</string>
     <string name="no_video_version">No video version found for this song</string>
     <string name="version_switch_in_party">Everyone in Listen Together hears the same version</string>
@@ -1336,7 +1327,6 @@
     <string name="search_source_addons">外掛</string>
     <string name="search_addons_none">尚未啟用任何外掛。請在「設定 → 來源」中新增。</string>
     <string name="direct_source_stream">直接從來源串流</string>
-    <string name="spotify_use_spdc_token">使用 sp_dc 權杖</string>
     <string name="korean">韓語</string>
     <string name="persian">波斯語</string>
     <string name="app_icon">應用程式圖示</string>
