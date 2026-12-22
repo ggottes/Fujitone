@@ -1,0 +1,177 @@
+package fujitone
+
+import (
+	"encoding/json"
+	"strings"
+
+	"github.com/SyngUp/amcore-hiro-go/ampapi/browse"
+)
+
+// Call runs one catalogue endpoint by name. argsJSON is a JSON object holding
+// the endpoint's arguments and the reply is the endpoint's JSON document in
+// Result.Data. It is the generic doorway for the shared Kotlin catalogue layer
+// (CoreBridge); the typed methods such as Home and Search stay for the login
+// and playback vertical slice. Endpoints that touch the network run here, so
+// callers keep this off the main thread.
+//
+// Known methods: "home", "search", "searchSuggestions", "recent", "account".
+func (c *Core) Call(method, argsJSON string) *Result {
+	method = strings.TrimSpace(method)
+	raw := strings.TrimSpace(argsJSON)
+	if raw == "" {
+		raw = "{}"
+	}
+	switch method {
+	case "home":
+		var a struct {
+			AccountID string `json:"accountId"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.Home(a.AccountID)
+	case "search":
+		var a searchArgs
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.search(a)
+	case "searchSuggestions":
+		var a struct {
+			AccountID string `json:"accountId"`
+			Term      string `json:"term"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.searchSuggestions(a.AccountID, a.Term)
+	case "recent":
+		var a struct {
+			AccountID string `json:"accountId"`
+			Limit     int    `json:"limit"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.recent(a.AccountID, a.Limit)
+	case "account":
+		var a struct {
+			AccountID string `json:"accountId"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.catalogAccount(a.AccountID)
+	}
+	return fail(&Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "catalog method " + method})
+}
+
+func decodeArgs(raw string, dst any) error {
+	if err := json.Unmarshal([]byte(raw), dst); err != nil {
+		return &Error{Code: CodeUnknown, Message: "Something went wrong.", Detail: "catalog arguments: " + err.Error()}
+	}
+	return nil
+}
+
+type suggestionsJSON struct {
+	Suggestions []string `json:"suggestions"`
+}
+
+// searchSuggestions asks Apple's catalogue for search autocomplete terms. It
+// goes through the browse client because the SDK's Data type has no
+// suggestion entry point.
+func (c *Core) searchSuggestions(accountID, term string) *Result {
+	term = strings.TrimSpace(term)
+	if term == "" {
+		return ok(suggestionsJSON{Suggestions: []string{}})
+	}
+	bc, sf, tok, err := c.editorial(accountID)
+	if err != nil {
+		return fail(err)
+	}
+	list, err := bc.SearchSuggestions(accountCtx(accountID), sf, term, browse.SearchOptions{MediaUserToken: tok})
+	if err != nil {
+		return fail(err)
+	}
+	if list == nil {
+		list = []string{}
+	}
+	return ok(suggestionsJSON{Suggestions: list})
+}
+
+type recentJSON struct {
+	Songs []songJSON `json:"songs"`
+}
+
+// recent returns the account's recently played songs, newest first.
+func (c *Core) recent(accountID string, limit int) *Result {
+	if limit <= 0 {
+		limit = 30
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	cl, err := c.client()
+	if err != nil {
+		return fail(err)
+	}
+	ctx := accountCtx(accountID)
+	data, err := cl.Data(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	songs, err := data.RecentSongs(ctx, limit)
+	if err != nil {
+		return fail(err)
+	}
+	out := recentJSON{Songs: make([]songJSON, 0, len(songs))}
+	for _, s := range songs {
+		out.Songs = append(out.Songs, toSong(s))
+	}
+	return ok(out)
+}
+
+type catalogAccountJSON struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Region  string `json:"region"`
+	Default bool   `json:"default"`
+}
+
+// catalogAccount reports the signed-in account the catalogue calls act as.
+func (c *Core) catalogAccount(accountID string) *Result {
+	mgr, err := c.manager()
+	if err != nil {
+		return fail(err)
+	}
+	_, info, err := mgr.Account(strings.TrimSpace(accountID))
+	if err != nil {
+		return fail(err)
+	}
+	return ok(catalogAccountJSON{ID: info.ID, Name: info.Name, Region: info.Region, Default: info.Default})
+}
+
+// editorial returns a browse client together with the account's storefront and,
+// when one can be minted, its media-user-token.
+func (c *Core) editorial(accountID string) (*browse.Client, string, string, error) {
+	mgr, err := c.manager()
+	if err != nil {
+		return nil, "", "", err
+	}
+	_, info, err := mgr.Account(strings.TrimSpace(accountID))
+	if err != nil {
+		return nil, "", "", err
+	}
+	sf := strings.ToLower(strings.TrimSpace(info.Region))
+	tok := ""
+	if t, terr := mgr.MediaUserToken(accountCtx(accountID), "", false); terr == nil {
+		tok = t.MusicToken
+		if sf == "" {
+			sf = strings.ToLower(strings.TrimSpace(t.Region))
+		}
+	}
+	if sf == "" {
+		return nil, "", "", &Error{Code: CodeUnavailable, Message: "This item is not available in your storefront."}
+	}
+	return browse.New(mgr.AMPClient()), sf, tok, nil
+}

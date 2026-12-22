@@ -248,6 +248,22 @@ class FujitoneCore private constructor(private val core: Core) {
         }
     }
 
+    /**
+     * Calls a catalogue endpoint of the Go core by name with a JSON arguments
+     * object and returns its raw JSON reply. This is the doorway behind the
+     * shared catalogue layer's bridge (`app.fujitone.data.CoreBridge`).
+     */
+    suspend fun call(method: String, argsJson: String): CoreResult<String> = io {
+        val res = core.call(method, argsJson)
+        val err = res.error
+        val data = res.data
+        if (!res.ok || err != null) {
+            CoreResult.Err(CoreError(err?.code ?: "unknown", err?.message ?: "Something went wrong.", err?.detail ?: ""))
+        } else {
+            CoreResult.Ok(data ?: "null")
+        }
+    }
+
     suspend fun resolve(accountId: String, trackId: String, quality: String): CoreResult<StreamInfo> = io {
         parseResult(core.resolve(accountId, trackId, quality)) { o ->
             StreamInfo(

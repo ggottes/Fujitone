@@ -3,6 +3,8 @@ package app.fujitone.data
 import app.fujitone.data.model.Account
 import app.fujitone.data.model.AccountChannel
 import app.fujitone.data.model.ArtistPage
+import app.fujitone.data.model.BrowseItem
+import app.fujitone.data.model.BrowseType
 import app.fujitone.data.model.HomeFeed
 import app.fujitone.data.model.HomeShelf
 import app.fujitone.data.model.KeyedMix
@@ -14,11 +16,15 @@ import app.fujitone.data.model.PlaylistPrivacy
 import app.fujitone.data.model.SearchFilter
 import app.fujitone.data.model.SearchResult
 import app.fujitone.data.model.ShelfItem
+import app.fujitone.data.model.ShelfLayout
 import app.fujitone.data.model.Song
 import app.fujitone.data.model.SongMenu
 import app.fujitone.data.model.UserPlaylist
 import app.fujitone.data.model.VersionTimeMap
 import app.fujitone.data.model.WatchTarget
+import app.fujitone.data.model.artworkAt
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.KSerializer
 
 /**
  * Suspend API over the Apple Music catalogue.
@@ -54,10 +60,32 @@ object AppleRepository {
 
     fun versionTimeMap(fromId: String, toId: String): VersionTimeMap? = versionTimeMaps[fromId to toId]
 
-    suspend fun home(chipParams: String? = null): Result<HomeFeed> =
-        Result.success(HomeFeed(shelves = emptyList(), continuation = null))
+    suspend fun home(chipParams: String? = null): Result<HomeFeed> {
+        // Apple Music's Listen Now has no mood chips; an old chip request
+        // answers honestly with nothing rather than a different feed.
+        if (chipParams != null) return Result.success(HomeFeed(shelves = emptyList(), continuation = null))
+        return callResult("home", "{}") { raw ->
+            val page = AppleJson.decodeFromString(ApplePageDto.serializer(), raw)
+            HomeFeed(
+                shelves = page.sections.mapNotNull { it.toHomeShelf() },
+                continuation = null,
+                chips = emptyList(),
+            )
+        }
+    }
 
-    suspend fun homeRecentlyPlayed(): Result<HomeShelf?> = Result.success(null)
+    suspend fun homeRecentlyPlayed(): Result<HomeShelf?> {
+        if (CoreBridgeRegistry.bridge?.signedIn() == false) return Result.success(null)
+        return callResult("recent", encodeArgs(AppleLimitArgs.serializer(), AppleLimitArgs(RECENT_LIMIT))) { raw ->
+            val dto = AppleJson.decodeFromString(AppleSongsDto.serializer(), raw)
+            val items = dto.songs.mapNotNull { it.toShelfItem() }
+            if (items.isEmpty()) {
+                null
+            } else {
+                HomeShelf(title = RECENT_TITLE, items = items, layout = ShelfLayout.LIST)
+            }
+        }
+    }
 
     suspend fun homeSupplement(browseId: String): Result<List<HomeShelf>> = Result.success(emptyList())
 
@@ -68,7 +96,12 @@ object AppleRepository {
 
     suspend fun history(): Result<List<Song>> = Result.success(emptyList())
 
-    suspend fun recents(): Result<List<Song>> = Result.success(emptyList())
+    suspend fun recents(): Result<List<Song>> {
+        if (CoreBridgeRegistry.bridge?.signedIn() == false) return Result.success(emptyList())
+        return callResult("recent", encodeArgs(AppleLimitArgs.serializer(), AppleLimitArgs(HISTORY_LIMIT))) { raw ->
+            AppleJson.decodeFromString(AppleSongsDto.serializer(), raw).songs.mapNotNull { it.toSong() }
+        }
+    }
 
     suspend fun removeFromHistory(token: String): Result<Unit> = unsupported
 
@@ -97,25 +130,50 @@ object AppleRepository {
         val continuation: String?,
     )
 
-    suspend fun searchPage(query: String, filter: SearchFilter, anonymous: Boolean = true): Result<SearchPage> =
-        Result.success(SearchPage(emptyList(), null))
+    suspend fun searchPage(query: String, filter: SearchFilter, anonymous: Boolean = true): Result<SearchPage> {
+        // The Library tab of the search page is the device's own music, which
+        // the app answers from the Local Music folder; the catalogue has no
+        // part in it.
+        val types = appleTypes(filter) ?: return Result.success(SearchPage(emptyList(), null))
+        val term = query.trim()
+        if (term.isEmpty()) return Result.success(SearchPage(emptyList(), null))
+        return searchApple(term, filter, types, offset = 0, limit = SEARCH_LIMIT)
+    }
 
-    suspend fun searchContinuation(token: String, filter: SearchFilter): Result<SearchPage> =
-        Result.success(SearchPage(emptyList(), null))
+    suspend fun searchContinuation(token: String, filter: SearchFilter): Result<SearchPage> {
+        val types = appleTypes(filter) ?: return Result.success(SearchPage(emptyList(), null))
+        val cont = runCatching {
+            AppleJson.decodeFromString(AppleSearchContinuation.serializer(), token)
+        }.getOrNull() ?: return Result.success(SearchPage(emptyList(), null))
+        return searchApple(cont.term, filter, types, offset = cont.offset, limit = SEARCH_LIMIT)
+    }
 
     suspend fun search(query: String, filter: SearchFilter): Result<List<SearchResult>> =
         searchPage(query, filter).map { it.rows }
 
-    suspend fun searchSuggestions(input: String): Result<List<String>> = Result.success(emptyList())
+    suspend fun searchSuggestions(input: String): Result<List<String>> {
+        val term = input.trim()
+        if (term.isEmpty()) return Result.success(emptyList())
+        return callResult("searchSuggestions", encodeArgs(AppleTermArgs.serializer(), AppleTermArgs(term))) { raw ->
+            AppleJson.decodeFromString(AppleSuggestionsDto.serializer(), raw).suggestions
+        }
+    }
 
-    suspend fun searchTypeahead(input: String): Result<SearchPage> =
-        Result.success(SearchPage(emptyList(), null))
+    suspend fun searchTypeahead(input: String): Result<SearchPage> {
+        val term = input.trim()
+        if (term.isEmpty()) return Result.success(SearchPage(emptyList(), null))
+        return searchApple(term, SearchFilter.SONGS, listOf("songs"), offset = 0, limit = TYPEAHEAD_LIMIT)
+            .map { page -> SearchPage(page.rows.filterNot { it is SearchResult.Browse }, continuation = null) }
+    }
 
     suspend fun resolveAudio(song: Song): Song = song
 
     suspend fun resolveVideo(song: Song): Song? = null
 
-    suspend fun account(): Result<Account> = unsupported
+    suspend fun account(): Result<Account> = callResult("account", "{}") { raw ->
+        val dto = AppleJson.decodeFromString(AppleAccountDto.serializer(), raw)
+        Account(name = dto.name, email = "", thumbnailUrl = null)
+    }
 
     suspend fun accountChannels(): Result<List<AccountChannel>> = Result.success(emptyList())
 
@@ -221,4 +279,270 @@ object AppleRepository {
     suspend fun mixedForYouKeyed(): Result<List<KeyedMix>> = Result.success(emptyList())
 
     suspend fun recentHistory(): Result<List<Song>> = Result.success(emptyList())
+
+    // ---- Apple Music wiring -------------------------------------------------
+
+    private const val RECENT_LIMIT = 20
+    private const val HISTORY_LIMIT = 60
+    private const val SEARCH_LIMIT = 25
+    private const val TYPEAHEAD_LIMIT = 8
+    private const val SQUARE_ART_PX = 600
+    private const val WIDE_ART_W = 720
+    private const val WIDE_ART_H = 405
+
+    private val APPLE_RENDITION = Regex("""\d+x\d+bb(-\d+)?\.jpg""")
+
+    private fun <T> encodeArgs(serializer: KSerializer<T>, value: T): String =
+        AppleJson.encodeToString(serializer, value)
+
+    private suspend fun callBridge(method: String, argsJson: String): String {
+        val bridge = CoreBridgeRegistry.bridge
+            ?: throw IllegalStateException("Apple Music is not available.")
+        return bridge.call(method, argsJson)
+    }
+
+    private suspend fun <T> callResult(method: String, argsJson: String, decode: (String) -> T): Result<T> =
+        try {
+            Result.success(decode(callBridge(method, argsJson)))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+
+    private fun appleTypes(filter: SearchFilter): List<String>? = when (filter) {
+        SearchFilter.ALL -> emptyList()
+        SearchFilter.SONGS -> listOf("songs")
+        SearchFilter.VIDEOS -> listOf("music-videos")
+        SearchFilter.ALBUMS -> listOf("albums")
+        SearchFilter.ARTISTS -> listOf("artists")
+        SearchFilter.PLAYLISTS -> listOf("playlists")
+        SearchFilter.LIBRARY -> null
+    }
+
+    private suspend fun searchApple(
+        term: String,
+        filter: SearchFilter,
+        types: List<String>,
+        offset: Int,
+        limit: Int,
+    ): Result<SearchPage> {
+        val args = AppleSearchArgs(term = term, types = types, limit = limit, offset = offset)
+        return callResult("search", encodeArgs(AppleSearchArgs.serializer(), args)) { raw ->
+            val dto = AppleJson.decodeFromString(AppleSearchDto.serializer(), raw)
+            val next = dto.groups.mapNotNull { g -> g.nextOffset.takeIf { it > 0 } }.maxOrNull()
+            val continuation = next?.let {
+                encodeArgs(AppleSearchContinuation.serializer(), AppleSearchContinuation(term = term, offset = it))
+            }
+            SearchPage(rows = searchRows(dto.groups, filter), continuation = continuation)
+        }
+    }
+
+    private fun searchRows(groups: List<AppleGroupDto>, filter: SearchFilter): List<SearchResult> {
+        val songs = LinkedHashMap<String, Song>()
+        val browses = LinkedHashMap<String, SearchResult>()
+        for (group in groups) {
+            for (item in group.items) {
+                when (item.kind) {
+                    "song", "video" -> item.toSong()?.let { songs.putIfAbsent(it.videoId, it) }
+                    "album" -> addBrowseRow(browses, item, BrowseType.ALBUM)
+                    "artist" -> addBrowseRow(browses, item, BrowseType.ARTIST)
+                    "playlist" -> addBrowseRow(browses, item, BrowseType.PLAYLIST)
+                    "station", "curator", "folder" -> addBrowseRow(browses, item, BrowseType.OTHER)
+                    else -> Unit
+                }
+            }
+        }
+        val rows = ArrayList<SearchResult>(songs.size + browses.size)
+        if (filter == SearchFilter.ALL && songs.isNotEmpty()) {
+            val iterator = songs.values.iterator()
+            rows += SearchResult.TopTrack(iterator.next())
+            while (iterator.hasNext()) rows += SearchResult.Track(iterator.next())
+        } else {
+            songs.values.forEach { rows += SearchResult.Track(it) }
+        }
+        rows += browses.values
+        return rows
+    }
+
+    private fun addBrowseRow(
+        out: MutableMap<String, SearchResult>,
+        item: AppleItemDto,
+        type: BrowseType,
+    ) {
+        val id = item.catalogId.ifBlank { item.id }
+        if (id.isBlank() || item.title.isBlank()) return
+        val browseId = AppleIds.encode(item.kind, id)
+        out.putIfAbsent(
+            browseId,
+            SearchResult.Browse(
+                BrowseItem(
+                    browseId = browseId,
+                    title = item.title,
+                    subtitle = item.subtitle,
+                    thumbnailUrl = squareArtwork(
+                        item.artwork.ifBlank { item.wideArtwork.ifBlank { item.tallArtwork } },
+                    ),
+                    type = type,
+                ),
+            ),
+        )
+    }
+
+    private fun AppleSectionDto.toHomeShelf(): HomeShelf? {
+        val items = items.mapNotNull { it.toShelfItem() }
+        if (items.isEmpty()) return null
+        val heading = title.ifBlank { kicker }
+        if (heading.isBlank()) return null
+        val layout = when (kind.lowercase()) {
+            "tracks", "list" -> ShelfLayout.LIST
+            "live" -> ShelfLayout.VIDEO
+            else -> if (items.all { it.isVideo }) ShelfLayout.VIDEO else ShelfLayout.CARDS
+        }
+        val more = when {
+            moreId.isNotBlank() -> AppleIds.encode(moreKind.ifBlank { "link" }, moreId)
+            else -> null
+        }
+        return HomeShelf(
+            title = heading,
+            items = items,
+            subtitle = subtitle,
+            moreBrowseId = more,
+            layout = layout,
+        )
+    }
+
+    private fun AppleItemDto.toShelfItem(): ShelfItem? = when (kind) {
+        "song" -> {
+            val songId = catalogId.ifBlank { id }
+            if (songId.isBlank()) {
+                null
+            } else {
+                ShelfItem(
+                    title = title,
+                    subtitle = subtitle,
+                    thumbnailUrl = squareArtwork(artwork.ifBlank { wideArtwork }),
+                    videoId = songId,
+                    browseId = null,
+                    isVideo = false,
+                )
+            }
+        }
+        "video" -> {
+            val videoId = catalogId.ifBlank { id }
+            if (videoId.isBlank()) {
+                null
+            } else {
+                ShelfItem(
+                    title = title,
+                    subtitle = subtitle,
+                    thumbnailUrl = wideArtworkUrl(wideArtwork.ifBlank { artwork }),
+                    videoId = videoId,
+                    browseId = null,
+                    isVideo = true,
+                )
+            }
+        }
+        "album", "artist", "playlist", "station", "curator", "folder" -> {
+            val itemId = catalogId.ifBlank { id }
+            if (itemId.isBlank()) {
+                null
+            } else {
+                ShelfItem(
+                    title = title,
+                    subtitle = subtitle,
+                    thumbnailUrl = squareArtwork(artwork.ifBlank { tallArtwork.ifBlank { wideArtwork } }),
+                    videoId = null,
+                    browseId = AppleIds.encode(kind, itemId),
+                )
+            }
+        }
+        "link" -> {
+            val target = targetId.ifBlank { id }
+            if (title.isBlank() || target.isBlank()) {
+                null
+            } else {
+                ShelfItem(
+                    title = title,
+                    subtitle = subtitle,
+                    thumbnailUrl = squareArtwork(artwork.ifBlank { wideArtwork }),
+                    videoId = null,
+                    browseId = AppleIds.encode(targetKind.ifBlank { "link" }, target),
+                )
+            }
+        }
+        else -> null
+    }
+
+    private fun AppleSongDto.toShelfItem(): ShelfItem? {
+        val songId = id.ifBlank { libraryId }
+        if (songId.isBlank()) return null
+        return ShelfItem(
+            title = title,
+            subtitle = artist,
+            thumbnailUrl = squareArtwork(artwork),
+            videoId = songId,
+            browseId = null,
+        )
+    }
+
+    private fun AppleSongDto.toSong(): Song? {
+        val songId = id.ifBlank { libraryId }
+        if (songId.isBlank()) return null
+        return Song(
+            videoId = songId,
+            title = title,
+            artist = artist,
+            thumbnailUrl = squareArtwork(artwork),
+            durationText = formatDuration(durationMs),
+            albumName = album.ifBlank { null },
+        )
+    }
+
+    private fun AppleItemDto.toSong(): Song? {
+        val songId = catalogId.ifBlank { id }
+        if (songId.isBlank() || title.isBlank()) return null
+        val video = kind == "video"
+        return Song(
+            videoId = songId,
+            title = title,
+            artist = artist.ifBlank { subtitle },
+            thumbnailUrl = if (video) {
+                wideArtworkUrl(wideArtwork.ifBlank { artwork })
+            } else {
+                squareArtwork(artwork.ifBlank { wideArtwork })
+            },
+            durationText = formatDuration(durationMs),
+            artistId = artistId.takeIf { it.isNotBlank() }?.let { AppleIds.encode("artist", it) },
+            albumId = albumId.takeIf { it.isNotBlank() }?.let { AppleIds.encode("album", it) },
+            albumName = album.takeIf { it.isNotBlank() },
+            isVideo = video,
+            isExplicit = explicit,
+            trackNumber = track.takeIf { it > 0 },
+        )
+    }
+
+    private fun squareArtwork(url: String): String? =
+        url.takeIf { it.isNotBlank() }?.artworkAt(SQUARE_ART_PX)
+
+    private fun wideArtworkUrl(url: String): String? {
+        if (url.isBlank()) return null
+        return if ("{w}" in url || "{h}" in url) {
+            url.replace("{w}x{h}", "${WIDE_ART_W}x${WIDE_ART_H}")
+                .replace("{w}", WIDE_ART_W.toString())
+                .replace("{h}", WIDE_ART_H.toString())
+                .replace("{c}", "bb")
+                .replace("{f}", "jpg")
+                .replace("{q}", "80")
+        } else {
+            APPLE_RENDITION.replace(url) { m -> "${WIDE_ART_W}x${WIDE_ART_H}bb${m.groupValues[1]}.jpg" }
+        }
+    }
+
+    private fun formatDuration(ms: Long): String? {
+        if (ms <= 0) return null
+        val totalSeconds = (ms + 500) / 1000
+        val seconds = totalSeconds % 60
+        return "${totalSeconds / 60}:${seconds.toString().padStart(2, '0')}"
+    }
 }

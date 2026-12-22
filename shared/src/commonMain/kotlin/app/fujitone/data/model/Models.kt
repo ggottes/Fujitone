@@ -315,13 +315,39 @@ fun String?.durationMillis(): Long {
 /** As [Song.artworkAt], for artwork that isn't a track's. */
 fun String?.artworkAt(px: Int): String? {
     if (this == null) return null
-    val sized = this.replace(SIZE_HINT, "w$px-h$px")
+    // Apple Music artwork is a template (`…/{w}x{h}bb.jpg`) or a concrete
+    // `…/600x600bb.jpg` rendition; both resize by writing the two dimensions
+    // into the same place. Apple keeps the artwork's aspect ratio for `bb`.
+    val sized = when {
+        contains("{w}") || contains("{h}") -> replace("{w}x{h}", "${px}x${px}")
+            .replace("{w}", px.toString())
+            .replace("{h}", px.toString())
+            .replace("{c}", "bb")
+            .replace("{f}", "jpg")
+            .replace("{q}", "80")
+            .replace(SIZE_HINT, "w$px-h$px")
+        isAppleArtworkHost(this) ->
+            APPLE_RENDITION_HINT.replace(this) { m -> "${px}x${px}bb${m.groupValues[1]}.jpg" }
+        else -> replace(SIZE_HINT, "w$px-h$px")
+    }
     return when {
         isGoogleImageHost(this) -> sized.replace(PARAM_SIZE_HINT, "=s$px")
         isYouTubeThumbnailHost(this) -> upgradeYouTubeThumbnail(sized, px)
         else -> sized
     }
 }
+
+private fun isAppleArtworkHost(url: String): Boolean {
+    val host = url.substringAfter("://", "")
+        .ifEmpty { url.substringAfter("//", "") }
+        .substringBefore('/')
+        .substringBefore(':')
+        .substringBefore('?')
+        .lowercase()
+    return host == "mzstatic.com" || host.endsWith(".mzstatic.com")
+}
+
+private val APPLE_RENDITION_HINT = Regex("""\d+x\d+bb(-\d+)?\.jpg""")
 
 private fun isGoogleImageHost(url: String): Boolean {
     val host = url.substringAfter("://", "")

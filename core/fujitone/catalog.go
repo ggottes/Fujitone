@@ -26,6 +26,8 @@ type sectionJSON struct {
 	Subtitle string     `json:"subtitle,omitempty"`
 	Kicker   string     `json:"kicker,omitempty"`
 	MoreURL  string     `json:"moreUrl,omitempty"`
+	MoreKind string     `json:"moreKind,omitempty"` // "See all" target, parsed from the store link
+	MoreID   string     `json:"moreId,omitempty"`
 	Items    []itemJSON `json:"items"`
 }
 
@@ -116,14 +118,19 @@ func toSections(sections []browse.Section) []sectionJSON {
 		if len(items) == 0 {
 			continue
 		}
-		out = append(out, sectionJSON{
+		sec := sectionJSON{
 			Kind:     string(s.Style),
 			Title:    s.Title,
 			Subtitle: s.Subtitle,
 			Kicker:   s.Kicker,
 			MoreURL:  s.MoreURL,
 			Items:    items,
-		})
+		}
+		if s.MoreTarget != nil {
+			sec.MoreKind = string(s.MoreTarget.Kind)
+			sec.MoreID = s.MoreTarget.ID
+		}
+		out = append(out, sec)
 	}
 	return out
 }
@@ -180,24 +187,39 @@ type searchGroup struct {
 // Search runs a catalog search across songs, albums, playlists and artists
 // for accountID (default when empty). Network call: run it off the main thread.
 func (c *Core) Search(accountID, term string) *Result {
-	term = strings.TrimSpace(term)
+	return c.search(searchArgs{AccountID: accountID, Term: term})
+}
+
+type searchArgs struct {
+	AccountID string   `json:"accountId"`
+	Term      string   `json:"term"`
+	Types     []string `json:"types"` // Apple resource types: "songs", "albums", "artists", "playlists", "music-videos"…
+	Limit     int      `json:"limit"`
+	Offset    int      `json:"offset"`
+}
+
+func (c *Core) search(a searchArgs) *Result {
+	term := strings.TrimSpace(a.Term)
+	out := searchJSON{Term: term, Groups: []searchGroup{}}
 	if term == "" {
-		return ok(searchJSON{Term: "", Groups: []searchGroup{}})
+		return ok(out)
 	}
 	cl, err := c.client()
 	if err != nil {
 		return fail(err)
 	}
-	ctx := accountCtx(accountID)
+	ctx := accountCtx(a.AccountID)
 	data, err := cl.Data(ctx)
 	if err != nil {
 		return fail(err)
 	}
-	res, err := data.Catalog().Search(ctx, term, browse.SearchOptions{})
+	opts := browse.SearchOptions{Types: a.Types, Limit: a.Limit, Offset: a.Offset}
+	res, err := data.Catalog().Search(ctx, term, opts)
 	if err != nil {
 		return fail(err)
 	}
-	out := searchJSON{Term: res.Term, Groups: make([]searchGroup, 0, len(res.Groups))}
+	out.Term = res.Term
+	out.Groups = make([]searchGroup, 0, len(res.Groups))
 	for _, g := range res.Groups {
 		items := make([]itemJSON, 0, len(g.Items))
 		for _, it := range g.Items {

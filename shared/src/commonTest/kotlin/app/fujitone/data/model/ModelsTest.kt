@@ -18,6 +18,15 @@ class ModelsTest {
             "https://example.test/w720-h720.jpg",
             "https://example.test/w120-h120.jpg".artworkAt(720),
         )
+        // Apple Music artwork templates and concrete renditions resize in place.
+        assertEquals(
+            "https://is1-ssl.mzstatic.com/image/thumb/Music/x/source/480x480bb.jpg",
+            "https://is1-ssl.mzstatic.com/image/thumb/Music/x/source/{w}x{h}bb.jpg".artworkAt(480),
+        )
+        assertEquals(
+            "https://is1-ssl.mzstatic.com/image/thumb/Music/x/source/160x160bb.jpg",
+            "https://is1-ssl.mzstatic.com/image/thumb/Music/x/source/600x600bb.jpg".artworkAt(160),
+        )
         assertEquals("https://example.test/cover.jpg", "https://example.test/cover.jpg".artworkAt(720))
         assertEquals(
             "https://yt3.ggpht.com/ytc/AIdro_x123=s512-c-k-c0x00ffffff-no-rj",

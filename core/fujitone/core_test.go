@@ -82,6 +82,69 @@ func TestSearchWithBlankTermDoesNotNeedAnAccount(t *testing.T) {
 	}
 }
 
+func TestCallWithoutAccountReturnsTypedError(t *testing.T) {
+	c := newTestCore(t)
+	for name, args := range map[string]string{
+		"home":              `{}`,
+		"search":            `{"term":"beatles"}`,
+		"searchSuggestions": `{"term":"beat"}`,
+		"recent":            `{"limit":10}`,
+		"account":           `{}`,
+	} {
+		res := c.Call(name, args)
+		if res.OK {
+			t.Fatalf("Call(%q) without an account must fail, got data %q", name, res.Data)
+		}
+		if res.Error == nil || res.Error.Message == "" {
+			t.Fatalf("Call(%q) failed without a typed error: %+v", name, res.Error)
+		}
+		if res.Error.Code != CodeNoAccount {
+			t.Fatalf("Call(%q) error code = %q (%s), want %q", name, res.Error.Code, res.Error.Detail, CodeNoAccount)
+		}
+	}
+}
+
+func TestCallRejectsUnknownMethodAndBadArguments(t *testing.T) {
+	c := newTestCore(t)
+	res := c.Call("nope", `{}`)
+	if res.OK || res.Error == nil || res.Error.Code != CodeUnknown {
+		t.Fatalf("Call(unknown) = ok=%v error=%+v, want code %q", res.OK, res.Error, CodeUnknown)
+	}
+	res = c.Call("search", `{not json`)
+	if res.OK || res.Error == nil || res.Error.Code != CodeUnknown {
+		t.Fatalf("Call(search, bad args) = ok=%v error=%+v, want code %q", res.OK, res.Error, CodeUnknown)
+	}
+}
+
+func TestCallSearchWithBlankTermDoesNotNeedAnAccount(t *testing.T) {
+	c := newTestCore(t)
+	for _, args := range []string{`{"term":"   "}`, ``, `{}`} {
+		res := c.Call("search", args)
+		if !res.OK || res.Error != nil {
+			t.Fatalf("Call(search, %q) = ok=%v error=%+v, want empty ok result", args, res.OK, res.Error)
+		}
+		var out searchJSON
+		if err := json.Unmarshal([]byte(res.Data), &out); err != nil {
+			t.Fatalf("Call(search, %q) data %q: %v", args, res.Data, err)
+		}
+		if out.Term != "" || len(out.Groups) != 0 {
+			t.Fatalf("Call(search, %q) = %+v, want empty", args, out)
+		}
+	}
+}
+
+func TestCallOnClosedCoreRejectsCalls(t *testing.T) {
+	c, err := New(t.TempDir())
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	c.Close()
+	res := c.Call("home", `{}`)
+	if res.OK || res.Error == nil || res.Error.Code != CodeClosed {
+		t.Fatalf("Call(home) after Close = ok=%v error=%+v, want code %q", res.OK, res.Error, CodeClosed)
+	}
+}
+
 func TestNewRejectsMissingDirectory(t *testing.T) {
 	if _, err := New("   "); err == nil {
 		t.Fatal("New(blank) = nil error")

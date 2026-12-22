@@ -1,0 +1,135 @@
+package app.fujitone.data
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * Wire shapes of the Go core's catalogue replies (`core/fujitone/catalog.go`
+ * and `call.go`). Kept private to the catalogue layer: every screen still sees
+ * the shared `Song` / `HomeShelf` / `SearchResult` models.
+ */
+internal val AppleJson = Json {
+    ignoreUnknownKeys = true
+    isLenient = true
+}
+
+@Serializable
+internal data class AppleItemDto(
+    val kind: String = "",
+    val id: String = "",
+    val catalogId: String = "",
+    val libraryId: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val artist: String = "",
+    val album: String = "",
+    val artistId: String = "",
+    val albumId: String = "",
+    val artwork: String = "",
+    val wideArtwork: String = "",
+    val tallArtwork: String = "",
+    val videoUrl: String = "",
+    val color: String = "",
+    val textColor: String = "",
+    val durationMs: Long = 0,
+    val track: Int = 0,
+    val disc: Int = 0,
+    val explicit: Boolean = false,
+    val isLive: Boolean = false,
+    val uploaded: Boolean = false,
+    val inLibrary: Boolean = false,
+    val inFavorites: Boolean = false,
+    val audioTraits: List<String> = emptyList(),
+    val url: String = "",
+    val targetKind: String = "",
+    val targetId: String = "",
+)
+
+@Serializable
+internal data class AppleSectionDto(
+    val kind: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val kicker: String = "",
+    val moreUrl: String = "",
+    val moreKind: String = "",
+    val moreId: String = "",
+    val items: List<AppleItemDto> = emptyList(),
+)
+
+@Serializable
+internal data class ApplePageDto(
+    val title: String = "",
+    val subtitle: String = "",
+    val description: String = "",
+    val imageUrl: String = "",
+    val wideUrl: String = "",
+    val color: String = "",
+    val sections: List<AppleSectionDto> = emptyList(),
+    val next: String = "",
+    val total: Int = 0,
+)
+
+@Serializable
+internal data class AppleGroupDto(
+    val key: String = "",
+    val name: String = "",
+    val style: String = "",
+    val nextOffset: Int = 0,
+    val items: List<AppleItemDto> = emptyList(),
+)
+
+@Serializable
+internal data class AppleSearchDto(
+    val term: String = "",
+    val groups: List<AppleGroupDto> = emptyList(),
+)
+
+@Serializable
+internal data class AppleSongDto(
+    val id: String = "",
+    val libraryId: String = "",
+    val title: String = "",
+    val artist: String = "",
+    val album: String = "",
+    val artwork: String = "",
+    val durationMs: Long = 0,
+    val uploaded: Boolean = false,
+    val audioTraits: List<String> = emptyList(),
+)
+
+@Serializable
+internal data class AppleSongsDto(
+    val songs: List<AppleSongDto> = emptyList(),
+)
+
+@Serializable
+internal data class AppleSuggestionsDto(
+    val suggestions: List<String> = emptyList(),
+)
+
+@Serializable
+internal data class AppleAccountDto(
+    val id: String = "",
+    val name: String = "",
+    val region: String = "",
+    @SerialName("default") val isDefault: Boolean = false,
+)
+
+@Serializable
+internal data class AppleSearchArgs(
+    val term: String,
+    val types: List<String> = emptyList(),
+    val limit: Int = 0,
+    val offset: Int = 0,
+)
+
+@Serializable
+internal data class AppleTermArgs(val term: String)
+
+@Serializable
+internal data class AppleLimitArgs(val limit: Int)
+
+@Serializable
+internal data class AppleSearchContinuation(val term: String, val offset: Int)

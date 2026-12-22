@@ -3829,12 +3829,15 @@ private fun BitChordApp(
                                     sourceSwitcher = {
                                         SegmentedControl(
                                             options = listOf(
-                                                stringResource(R.string.search_source_youtube),
+                                                stringResource(R.string.search_source_apple),
                                                 stringResource(R.string.library),
-                                                stringResource(R.string.search_source_addons),
                                             ),
-                                            selectedIndex = searchSource.ordinal,
-                                            onSelect = { index -> onSearchSourceChange(SearchSource.entries[index]) },
+                                            selectedIndex = if (searchSource == SearchSource.LIBRARY) 1 else 0,
+                                            onSelect = { index ->
+                                                onSearchSourceChange(
+                                                    if (index == 1) SearchSource.LIBRARY else SearchSource.YOUTUBE,
+                                                )
+                                            },
                                         )
                                     },
                                     searchingLibrary = searchSource == SearchSource.LIBRARY,

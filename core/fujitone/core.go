@@ -398,6 +398,18 @@ func (c *Core) client() (*amsdk.Client, error) {
 	return c.sdk, nil
 }
 
+// manager returns the open account manager. Like client, it only guards the
+// lazy open with c.mu; the manager is safe for concurrent use and callers must
+// not hold c.mu across the network calls made through it.
+func (c *Core) manager() (*amcore.Manager, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.ensureOpenLocked(); err != nil {
+		return nil, err
+	}
+	return c.mgr, nil
+}
+
 // accountCtx scopes an SDK call to one account without touching the manager's
 // default selection. An empty accountID uses the default account.
 func accountCtx(accountID string) context.Context {

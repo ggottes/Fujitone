@@ -12,6 +12,7 @@ import app.fujitone.data.AppUpdateChecker
 import app.fujitone.data.LocalMediaRepository
 import app.fujitone.data.LikeState
 import app.fujitone.data.AppleRepository
+import app.fujitone.data.AppleIds
 import app.fujitone.data.TopPicks
 import app.fujitone.data.AppleArtistPhotos
 import app.fujitone.data.model.ArtistRef
@@ -2743,6 +2744,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
          */
 
         fun browseTypeOf(browseId: String, fallback: BrowseType = BrowseType.OTHER): BrowseType = when {
+            // Apple Music pages say what they are in their id (`am:<kind>:<id>`).
+            AppleIds.isApple(browseId) -> AppleIds.browseType(browseId) ?: fallback
             // Built for playlists, but an album downloaded whole opens through
             // the same prefix, and its page should read as the album it is.
             browseId.startsWith(Downloads.PLAYLIST_PREFIX) ->
