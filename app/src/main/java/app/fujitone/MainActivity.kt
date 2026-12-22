@@ -79,6 +79,7 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Upgrade
+import app.fujitone.BuildConfig
 import app.fujitone.data.listentogether.ServerConnectionState
 import app.fujitone.ui.haptics.Haptic
 import app.fujitone.ui.haptics.rememberHaptics
@@ -591,8 +592,9 @@ private fun FujitoneGate(
     }
 
     // The credential screens never reach the recent-apps thumbnail or a
-    // screenshot; the app proper is free of the flag again.
-    val secure = !checked || !signedIn
+    // screenshot; the app proper is free of the flag again. Debug builds stay
+    // capturable so testers can take screenshots of the sign-in flow.
+    val secure = !BuildConfig.DEBUG && (!checked || !signedIn)
     val view = LocalView.current
     DisposableEffect(secure) {
         val window = view.context.findActivityWindow()

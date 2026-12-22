@@ -360,8 +360,8 @@ fun SignInScreen(
         ) {
             Column(
                 Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 520.dp)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 28.dp),
             ) {
@@ -398,58 +398,63 @@ fun SignInScreen(
                     },
                     label = "signInStep",
                 ) { shown ->
-                    when (shown) {
-                        SignInStep.ACCOUNT -> AccountStep(
-                            username = username,
-                            onUsernameChange = {
-                                if (!busy) {
-                                    username = it
-                                    error = null
-                                }
-                            },
-                            error = error,
-                            notice = null,
-                            onContinue = {
-                                val user = username.trim()
-                                if (user.isEmpty()) {
-                                    error = msg(R.string.signin_error_account_required)
-                                } else {
-                                    focusManager.clearFocus()
-                                    error = null
-                                    notice = null
-                                    step = SignInStep.PASSWORD
-                                }
-                            },
-                        )
-                        SignInStep.PASSWORD -> PasswordStep(
-                            username = username.trim(),
-                            password = password,
-                            onPasswordChange = {
-                                if (!busy) {
-                                    password = it
-                                    error = null
-                                }
-                            },
-                            error = error,
-                            notice = notice,
-                            busy = busy,
-                            onSubmit = { submitCredentials(resend = false) },
-                        )
-                        SignInStep.CODE -> CodeStep(
-                            code = code,
-                            onCodeChange = { raw ->
-                                if (!busy) {
-                                    code = raw.filter { it.isDigit() }.take(CODE_LENGTH)
-                                    error = null
-                                    notice = null
-                                }
-                            },
-                            error = error,
-                            notice = notice,
-                            busy = busy,
-                            onSubmit = { submitCode() },
-                            onResend = { submitCredentials(resend = true) },
-                        )
+                    // AnimatedContent lays out a single child; the step
+                    // composables emit several siblings, so they need a Column
+                    // or they stack on top of each other at the top edge.
+                    Column(Modifier.fillMaxWidth()) {
+                        when (shown) {
+                            SignInStep.ACCOUNT -> AccountStep(
+                                username = username,
+                                onUsernameChange = {
+                                    if (!busy) {
+                                        username = it
+                                        error = null
+                                    }
+                                },
+                                error = error,
+                                notice = null,
+                                onContinue = {
+                                    val user = username.trim()
+                                    if (user.isEmpty()) {
+                                        error = msg(R.string.signin_error_account_required)
+                                    } else {
+                                        focusManager.clearFocus()
+                                        error = null
+                                        notice = null
+                                        step = SignInStep.PASSWORD
+                                    }
+                                },
+                            )
+                            SignInStep.PASSWORD -> PasswordStep(
+                                username = username.trim(),
+                                password = password,
+                                onPasswordChange = {
+                                    if (!busy) {
+                                        password = it
+                                        error = null
+                                    }
+                                },
+                                error = error,
+                                notice = notice,
+                                busy = busy,
+                                onSubmit = { submitCredentials(resend = false) },
+                            )
+                            SignInStep.CODE -> CodeStep(
+                                code = code,
+                                onCodeChange = { raw ->
+                                    if (!busy) {
+                                        code = raw.filter { it.isDigit() }.take(CODE_LENGTH)
+                                        error = null
+                                        notice = null
+                                    }
+                                },
+                                error = error,
+                                notice = notice,
+                                busy = busy,
+                                onSubmit = { submitCode() },
+                                onResend = { submitCredentials(resend = true) },
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(32.dp))
