@@ -82,12 +82,8 @@ func (c *Core) streamURL(accountID, trackID, quality string) *Result {
 	if id == "" {
 		return fail(&Error{Code: CodeSongID, Message: "This song cannot be played."})
 	}
-	cl, err := c.client()
-	if err != nil {
-		return fail(err)
-	}
 	q := trimSpace(quality)
-	st, err := cl.Resolve(accountCtx(accountID), streamRequest(id, q))
+	st, err := c.resolvePlayback(accountCtx(accountID), accountID, id, q)
 	if err != nil {
 		return fail(err)
 	}
@@ -146,12 +142,7 @@ func (c *Core) Resolve(accountID, trackID, quality string) *Result {
 	if id == "" {
 		return fail(&Error{Code: CodeSongID, Message: "This song cannot be played."})
 	}
-	cl, err := c.client()
-	if err != nil {
-		return fail(err)
-	}
-	ctx := accountCtx(accountID)
-	st, err := cl.Resolve(ctx, streamRequest(id, trimSpace(quality)))
+	st, err := c.resolvePlayback(accountCtx(accountID), accountID, id, trimSpace(quality))
 	if err != nil {
 		return fail(err)
 	}
@@ -214,7 +205,7 @@ func (c *Core) PcmOpen(accountID, trackID, quality string) *Result {
 		return fail(err)
 	}
 	ctx := accountCtx(accountID)
-	st, err := cl.Resolve(ctx, streamRequest(id, trimSpace(quality)))
+	st, err := c.resolvePlayback(ctx, accountID, id, trimSpace(quality))
 	if err != nil {
 		return fail(err)
 	}

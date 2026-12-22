@@ -18,6 +18,7 @@ import (
 
 	"github.com/SyngUp/amcore-hiro-go"
 	"github.com/SyngUp/amcore-hiro-go/amsdk"
+	"github.com/SyngUp/amcore-hiro-go/playback"
 )
 
 // Error codes returned in Error.Code. Kotlin maps these to user-facing text.
@@ -172,6 +173,12 @@ type Core struct {
 	starts   sync.WaitGroup // in-flight asynchronous device provisioning
 	pcm      map[int]*pcmHandle
 	nextPcm  int
+	// sessions are the playback sessions whose amhelper listens on a real
+	// loopback TCP port, keyed by account id. The SDK's own client keeps its
+	// helpers in-process (host amhelper.internal), which only Go's HTTP client
+	// can reach; the Android player fetches streams over HTTP itself.
+	sessions map[string]*amsdk.Session
+	hints    *playback.HintStore
 }
 
 // New creates the directory layout the SDK expects under stateDir. The paths
@@ -221,6 +228,10 @@ func (c *Core) Close() {
 	}
 	c.closed = true
 	handles := c.closePcmLocked()
+	for id, s := range c.sessions {
+		_ = s.Close()
+		delete(c.sessions, id)
+	}
 	if c.sdk != nil {
 		_ = c.sdk.Close()
 	}
@@ -369,6 +380,13 @@ func (c *Core) SignOut(accountID string, force bool) *Result {
 	}
 	if err := c.mgr.RemoveAccount(id); err != nil {
 		return fail(err)
+	}
+	// The removed account's playback session (and loopback helper) is no
+	// longer usable; drop every session so the next resolve reopens only the
+	// accounts that are still signed in.
+	for sid, s := range c.sessions {
+		_ = s.Close()
+		delete(c.sessions, sid)
 	}
 	return ok(nil)
 }
