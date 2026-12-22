@@ -29,9 +29,23 @@ type streamJSON struct {
 	NoAtmos          bool   `json:"noAtmos,omitempty"`
 	DurationMs       int64  `json:"durationMs,omitempty"`
 	Size             int64  `json:"size,omitempty"`
+	// SoundCheckGainDb is Apple's Sound Check normalization gain in dB (the
+	// offset from the track's measured loudness to Apple's -16 LKFS target);
+	// LoudnessLkfs is that measured loudness. Both come from the track's
+	// ISO BMFF loudness metadata when Apple supplies it.
+	SoundCheckGainDb float64 `json:"soundCheckGainDb,omitempty"`
+	LoudnessLkfs     float64 `json:"loudnessLkfs,omitempty"`
+}
+
+func soundCheckFields(st *playback.Stream) (gainDb, lkfs float64) {
+	if st == nil || st.Loudness == nil {
+		return 0, 0
+	}
+	return st.Loudness.SoundCheckGain(), st.Loudness.LKFS
 }
 
 func toStreamJSON(st *playback.Stream, id string, kind string, quality string) streamJSON {
+	gainDb, lkfs := soundCheckFields(st)
 	out := streamJSON{
 		ID:               id,
 		Kind:             kind,
@@ -47,6 +61,8 @@ func toStreamJSON(st *playback.Stream, id string, kind string, quality string) s
 		NoAtmos:          st.NoAtmos,
 		DurationMs:       st.Duration.Milliseconds(),
 		Size:             st.Size,
+		SoundCheckGainDb: gainDb,
+		LoudnessLkfs:     lkfs,
 	}
 	if out.RequestedQuality == "" {
 		out.RequestedQuality = quality
@@ -73,6 +89,8 @@ type streamURLJSON struct {
 	NoAtmos          bool              `json:"noAtmos,omitempty"`
 	DurationMs       int64             `json:"durationMs,omitempty"`
 	Size             int64             `json:"size,omitempty"`
+	SoundCheckGainDb float64           `json:"soundCheckGainDb,omitempty"`
+	LoudnessLkfs     float64           `json:"loudnessLkfs,omitempty"`
 }
 
 // streamURL resolves trackID and returns a playable URL plus format facts for
@@ -91,23 +109,32 @@ func (c *Core) streamURL(accountID, trackID, quality string) *Result {
 		return fail(&Error{Code: CodePlayback, Message: "Could not resolve this song.", Detail: "empty stream"})
 	}
 	headers := map[string]string{}
-	for k, vs := range st.Headers {
-		if len(vs) == 0 {
-			continue
-		}
-		joined := ""
-		for i, v := range vs {
-			if i > 0 {
-				joined += ", "
+	playURL := st.URL
+	// Finite songs play through the bridge: it resolves this stream once and
+	// serves a progressive M4A with a length and byte ranges, so the player
+	// knows the duration and can seek without resolving again. Live radio and
+	// anything the bridge cannot spool keeps the helper URL directly.
+	if bridgeURL := c.streamBridgeURL(accountID, id, q, st); bridgeURL != "" {
+		playURL = bridgeURL
+	} else {
+		for k, vs := range st.Headers {
+			if len(vs) == 0 {
+				continue
 			}
-			joined += v
+			joined := ""
+			for i, v := range vs {
+				if i > 0 {
+					joined += ", "
+				}
+				joined += v
+			}
+			headers[k] = joined
 		}
-		headers[k] = joined
 	}
 	base := toStreamJSON(st, id, string(playback.KindCatalog), q)
 	return ok(streamURLJSON{
 		ID:               base.ID,
-		URL:              st.URL,
+		URL:              playURL,
 		Headers:          headers,
 		Type:             base.Type,
 		Codec:            base.Codec,
@@ -121,6 +148,8 @@ func (c *Core) streamURL(accountID, trackID, quality string) *Result {
 		NoAtmos:          base.NoAtmos,
 		DurationMs:       base.DurationMs,
 		Size:             base.Size,
+		SoundCheckGainDb: base.SoundCheckGainDb,
+		LoudnessLkfs:     base.LoudnessLkfs,
 	})
 }
 

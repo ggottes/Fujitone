@@ -863,7 +863,8 @@ fun Song.toMediaItem(): MediaItem {
         // resolves it — see [SourceResolver.substituteForYouTube] — and that
         // match is made on them, which the loader thread has no other way to
         // reach.
-        else -> "bitchord://watch?v=$videoId${matchQuery()}"
+        else -> "bitchord://watch?v=$videoId${matchQuery()}" +
+            "&$APPLE_QUALITY_PARAM=${Uri.encode(AppleStreamResolver.quality())}"
     }
     return MediaItem.Builder()
         .setMediaId(videoId)
@@ -1003,6 +1004,14 @@ fun Song.hasYouTubeOriginal(): Boolean =
 
 /** A playback URI carrying this is explicitly requested YouTube, never a substitute. */
 const val DIRECT_YOUTUBE_PARAMETER = "direct_youtube"
+
+/**
+ * The Apple Music quality a playback URI was built for (see
+ * [AppleStreamResolver.quality]). Part of the cache identity — a lossless copy
+ * and an efficient copy of the same track are different files — and the
+ * quality the resolver asks the core for on that request.
+ */
+const val APPLE_QUALITY_PARAM = "aq"
 
 /**
  * Which track a playback URI is for, as a media id — the inverse of the URI

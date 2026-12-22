@@ -4308,6 +4308,9 @@ class PlaybackService : MediaLibraryService() {
         // The entry this track is read from now counts as played — the only
         // kind the Cached songs folder lists. See [AudioCache.Origin].
         mediaItem?.let { AudioCache.notePlayed(it.toSong(), it.localConfiguration?.uri) }
+        // Resolve the stream target (and start the core bridge's decode) while
+        // the player is still setting up, so the first open is a cache hit.
+        warmAppleStream(mediaItem?.mediaId)
         scheduleForeignCachePurge()
         mediaItem?.mediaId?.let { id ->
             resolveLocalBitrate(id, mediaItem)
@@ -4547,21 +4550,47 @@ class PlaybackService : MediaLibraryService() {
      * Permanently unplayable streams and requests to rebuild as a manifest
      * go straight to service recovery. The policy still retries transient I/O.
      */
-    private class PermanentAwareLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
+    private class PermanentAwareLoadErrorPolicy :
+        DefaultLoadErrorHandlingPolicy(StreamRetryPolicy.MAX_RETRIES) {
+
         override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-            if (loadErrorInfo.exception is ManifestSourceRequired || isPermanent(loadErrorInfo.exception)) {
-                return C.TIME_UNSET
+            val error = loadErrorInfo.exception
+            if (error is ManifestSourceRequired) return C.TIME_UNSET
+            val status = StreamRetryPolicy.httpStatus(error)
+            if (status != null) {
+                if (StreamRetryPolicy.isAuthStatus(status)) {
+                    // The signed URL or session token expired: refresh the
+                    // target once, then let the next open pick up the new URL.
+                    val uri = loadErrorInfo.loadEventInfo.dataSpec.uri
+                    val trackId = uri.getQueryParameter("v")?.trim()
+                    if (!trackId.isNullOrEmpty()) {
+                        val quality = uri.getQueryParameter("aq")?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: AppleStreamResolver.quality()
+                        TrackLog.w(
+                            "FujitoneStream",
+                            "stream answered HTTP $status for $trackId; refreshing target once",
+                            about = trackId,
+                        )
+                        AppleStreamResolver.refreshAfterAuthFailure(trackId, quality)
+                    }
+                    return StreamRetryPolicy.retryDelayMs(loadErrorInfo.errorCount)
+                }
+                if (StreamRetryPolicy.isPermanentStatus(status)) {
+                    TrackLog.w("FujitoneStream", "stream answered HTTP $status; not retrying")
+                    return C.TIME_UNSET
+                }
+                if (StreamRetryPolicy.isTransientStatus(status)) {
+                    return StreamRetryPolicy.retryDelayMs(loadErrorInfo.errorCount)
+                }
+                return super.getRetryDelayMsFor(loadErrorInfo)
+            }
+            if (StreamRetryPolicy.isTransientIo(error)) {
+                return StreamRetryPolicy.retryDelayMs(loadErrorInfo.errorCount)
             }
             return super.getRetryDelayMsFor(loadErrorInfo)
         }
 
-        @Suppress("UNUSED_PARAMETER")
-        private fun isPermanent(error: Throwable?): Boolean = false
-
-        private companion object {
-            /** Media3 and the coroutine machinery both wrap; nothing nests deeper than this. */
-            const val CAUSE_DEPTH = 8
-        }
+        override fun getMinimumLoadableRetryCount(dataType: Int): Int = StreamRetryPolicy.MAX_RETRIES
     }
 
     /** Counts every byte a player reads, cache or network, progressive or DASH. */
@@ -5877,6 +5906,25 @@ class PlaybackService : MediaLibraryService() {
      */
 
     /**
+     * Resolves [trackId]'s stream target ahead of the player — and with it
+     * starts the core bridge decoding the track — off the main thread and
+     * without blocking. Failures are only logged: the player's own resolver
+     * will retry when the track actually opens.
+     */
+    private fun warmAppleStream(trackId: String?) {
+        val id = trackId?.trim().orEmpty()
+        if (id.isEmpty() || id.startsWith("content://") || id.startsWith("file://")) return
+        scope.launch(TrackLog.about(id)) {
+            runCatching { AppleStreamResolver.prepare(id) }
+                .onFailure { e ->
+                    if (e !is kotlinx.coroutines.CancellationException) {
+                        TrackLog.d("FujitoneStream", "stream warm for $id failed: ${e.message}", about = id)
+                    }
+                }
+        }
+    }
+
+    /**
      * Hands the cache the queue ahead of the one playing: [AudioCache.QUEUE_DEPTH]
      * tracks is more than it does anything with, but it decides that, not this.
      */
@@ -5896,6 +5944,10 @@ class PlaybackService : MediaLibraryService() {
         // songs folder; its own requests carry nothing but an id.
         AudioCache.noteSongs(upcomingSongs)
         val request = upcomingSongs.map { it.videoId }
+        // Warm the next tracks' stream targets (and their core bridge decodes)
+        // even when the read-ahead request hasn't changed: prepare is cached
+        // and single-flight, so repeating it costs a map lookup.
+        upcomingSongs.take(2).forEach { warmAppleStream(it.videoId) }
         if (request == preferredPrefetchRequest) return
         preferredPrefetchRequest = request
 
@@ -6899,9 +6951,10 @@ class PlaybackService : MediaLibraryService() {
         if (AppSettings.loudnessOffOnSpeaker.value &&
             AudioOutputStatus.current.value.routeKind == AudioRouting.Kind.PHONE
         ) return null
-        // The loudness figure arrives with stream resolution; until the
-        // rebuilt core is wired in at that seam, no gain is known.
-        return null
+        // Apple's Sound Check figure comes with the resolved stream target and
+        // is recorded by [AppleStreamResolver]; null until the track has been
+        // resolved (or when Apple sent no loudness metadata).
+        return AppleStreamResolver.soundCheckGainMb(mediaId)
     }
 
     /**

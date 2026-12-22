@@ -294,6 +294,8 @@ internal data class AppleStreamUrlDto(
     val noAtmos: Boolean = false,
     val durationMs: Long = 0,
     val size: Long = 0,
+    val soundCheckGainDb: Double = 0.0,
+    val loudnessLkfs: Double = 0.0,
 )
 
 /** A playable stream: the URL the phone's player opens and the format facts beside it. */
@@ -308,4 +310,9 @@ data class StreamTarget(
     val bitRate: Int = 0,
     val atmos: Boolean = false,
     val durationMs: Long = 0,
+    val size: Long = 0,
+    /** Apple's Sound Check normalization gain in dB; 0 when Apple sent no loudness metadata. */
+    val soundCheckGainDb: Double = 0.0,
+    /** The track's measured loudness in LKFS; 0 when unknown. */
+    val loudnessLkfs: Double = 0.0,
 )

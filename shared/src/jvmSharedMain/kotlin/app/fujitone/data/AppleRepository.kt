@@ -281,6 +281,9 @@ object AppleRepository {
                 bitRate = dto.bitRate,
                 atmos = dto.atmos,
                 durationMs = dto.durationMs,
+                size = dto.size,
+                soundCheckGainDb = dto.soundCheckGainDb,
+                loudnessLkfs = dto.loudnessLkfs,
             )
         }
     }

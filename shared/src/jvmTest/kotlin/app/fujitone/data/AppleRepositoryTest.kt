@@ -267,7 +267,8 @@ class AppleRepositoryTest {
                 "streamUrl" to """
                     {"id":"1440857781","url":"http://127.0.0.1:4321/song/1440857781.m4a?kind=aac",
                      "headers":{"X-Test":"1"},"type":"m4a","codec":"alac","quality":"lossless",
-                     "sampleRate":44100,"bitDepth":16,"durationMs":200000}
+                     "sampleRate":44100,"bitDepth":16,"durationMs":200000,"size":12345678,
+                     "soundCheckGainDb":-2.5,"loudnessLkfs":-11.5}
                 """.trimIndent(),
             ),
         )
@@ -278,6 +279,9 @@ class AppleRepositoryTest {
         assertEquals("alac", target.codec)
         assertEquals("lossless", target.quality)
         assertEquals(44100, target.sampleRate)
+        assertEquals(12_345_678L, target.size)
+        assertEquals(-2.5, target.soundCheckGainDb, 0.0)
+        assertEquals(-11.5, target.loudnessLkfs, 0.0)
         assertTrue(bridge.calls.last().second.contains("\"quality\":\"lossless+headphones\""))
         assertTrue(AppleRepository.resolveStream("  ", "high").isFailure)
     }

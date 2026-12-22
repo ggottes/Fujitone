@@ -181,6 +181,9 @@ type Core struct {
 	// can reach; the Android player fetches streams over HTTP itself.
 	sessions map[string]*amsdk.Session
 	hints    *playback.HintStore
+	// bridge serves the decoded, seekable form of finite Apple Music songs to
+	// the phone's player; see streambridge.go.
+	bridge *streamBridge
 	// pages caches shaped catalogue pages so going back to a page does not
 	// refetch it; see pagecache.go.
 	pages *pageCache
@@ -259,6 +262,7 @@ func (c *Core) Close() {
 	}
 	c.closed = true
 	handles := c.closePcmLocked()
+	bridge := c.closeStreamBridgeLocked()
 	for id, s := range c.sessions {
 		_ = s.Close()
 		delete(c.sessions, id)
@@ -274,6 +278,7 @@ func (c *Core) Close() {
 		h.cancel()
 		_ = h.dec.Close()
 	}
+	bridge.Close()
 	c.starts.Wait()
 }
 

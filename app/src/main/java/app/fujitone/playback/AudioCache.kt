@@ -330,7 +330,9 @@ object AudioCache {
         val exact = keyFactory.buildCacheKey(DataSpec(uri))
         val about = mediaIdIn(uri)
         val family = uri.getQueryParameter("v")?.let { videoId ->
-            cache.keys.filter { it == videoId || it.startsWith("$videoId#") }
+            cache.keys.filter {
+                it == videoId || it.startsWith("$videoId#") || it.startsWith("$videoId@")
+            }
         } ?: emptyList()
         (family + exact).distinct().forEach { key ->
             if (keepComplete && isComplete(key)) {
@@ -429,14 +431,19 @@ object AudioCache {
         if (spec.uri.getQueryParameter(WATCH_READ_PARAM) != null) "$key#watch" else key
     }
 
-    private fun phoneKey(spec: androidx.media3.datasource.DataSpec): String =
-        spec.uri.getQueryParameter("v")
-            // Every stream a track plays is keyed by the catalogue id alone. An
-            // entry an older build left under a sibling key is still picked up
-            // when the plain entry is empty — see [completeSibling].
-            ?.let { videoId -> completeSibling(videoId, videoId) ?: videoId }
-            ?: spec.key
-            ?: spec.uri.toString()
+    private fun phoneKey(spec: androidx.media3.datasource.DataSpec): String {
+        val videoId = spec.uri.getQueryParameter("v") ?: return spec.key ?: spec.uri.toString()
+        // Apple Music streams are keyed by `(trackId, quality)`: a lossless
+        // copy and an efficient one are different files, and switching quality
+        // must not serve the old rendition from cache. The quality rides on
+        // the playback URI as [APPLE_QUALITY_PARAM]; URIs without it keep the
+        // catalogue-id key older builds used.
+        val quality = spec.uri.getQueryParameter(APPLE_QUALITY_PARAM)?.trim()?.takeIf { it.isNotEmpty() }
+        val preferred = if (quality != null) "$videoId@$quality" else videoId
+        // An entry an older build left under a sibling key is still picked up
+        // when the preferred entry is empty — see [completeSibling].
+        return completeSibling(videoId, preferred) ?: preferred
+    }
 
     /**
      * The complete copy of [videoId] the cache holds under a sibling key, when
@@ -470,7 +477,8 @@ object AudioCache {
         // Ahead of the connectivity check, which is a binder call: nearly every
         // open is of an entry that already holds something.
         if (cache.getCachedSpans(preferred).isNotEmpty()) return null
-        val siblings = listOf(videoId, "$videoId$ALT_SUFFIX", "$videoId$ALT_SUFFIX-noatmos")
+        val siblings = (listOf(videoId, "$videoId$ALT_SUFFIX", "$videoId$ALT_SUFFIX-noatmos") +
+            APPLE_QUALITY_SUFFIXES.map { "$videoId@$it" })
             .filter { it != preferred }
         if (isOffline()) return siblings.firstOrNull(::isComplete)
         if (preferred != videoId) return null
@@ -486,7 +494,7 @@ object AudioCache {
      */
     private fun isKeptOrigin(key: String): Boolean = runCatching {
         val origin = cache.getContentMetadata(key).get(META_ORIGIN, null as String?)
-        origin == Origin.YOUTUBE.name || origin == Origin.JIOSAAVN.name
+        origin == Origin.YOUTUBE.name || origin == Origin.JIOSAAVN.name || origin == Origin.APPLE.name
     }.getOrDefault(false)
 
     /**
@@ -565,7 +573,7 @@ object AudioCache {
      * while the track plays from JioSaavn or an addon, and not for read-ahead
      * of a track the queue never reached.
      */
-    enum class Origin { YOUTUBE, JIOSAAVN, OTHER }
+    enum class Origin { YOUTUBE, JIOSAAVN, APPLE, OTHER }
 
     /** One track in the Cached songs folder. */
     data class CachedSong(
@@ -620,7 +628,9 @@ object AudioCache {
             val keys = cache.keys
             playable.forEach { song ->
                 val base = cacheKeyBaseOf(song.videoId)
-                keys.filter { it == base || it.startsWith("$base#") }.forEach { key ->
+                keys.filter {
+                    it == base || it.startsWith("$base#") || it.startsWith("$base@")
+                }.forEach { key ->
                     runCatching {
                         val meta = cache.getContentMetadata(key)
                         if (meta.get(META_ORIGIN, null as String?) == null) return@runCatching
@@ -728,11 +738,12 @@ object AudioCache {
      * this doesn't know — anything that isn't YouTube's or JioSaavn's own CDN —
      * is [Origin.OTHER].
      */
-    @Suppress("UNUSED_PARAMETER")
     private fun originOf(uri: Uri, mediaId: String, servedUrl: String): Origin {
         val host = runCatching { Uri.parse(servedUrl).host }.getOrNull()?.lowercase(Locale.ROOT).orEmpty()
         if (host.endsWith("googlevideo.com") || host.endsWith("youtube.com")) return Origin.YOUTUBE
         if (host.endsWith("saavncdn.com") || host.endsWith("jiosaavn.com")) return Origin.JIOSAAVN
+        // The Apple Music core serves decoded songs from its loopback bridge.
+        if (host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]") return Origin.APPLE
         return Origin.OTHER
     }
 
@@ -826,7 +837,7 @@ object AudioCache {
     private fun keysOf(mediaId: String): List<String> {
         val base = cacheKeyBaseOf(mediaId)
         return cache.keys.filter { key ->
-            key == base || key.startsWith("$base#") ||
+            key == base || key.startsWith("$base#") || key.startsWith("$base@") ||
                 runCatching { cache.getContentMetadata(key).get(META_MEDIA_ID, null as String?) }
                     .getOrNull() == mediaId
         }
@@ -1050,6 +1061,7 @@ object AudioCache {
         get() = when (this) {
             Origin.YOUTUBE -> "YouTube"
             Origin.JIOSAAVN -> "JioSaavn"
+            Origin.APPLE -> "Apple Music"
             Origin.OTHER -> "Other"
         }
 
@@ -1091,6 +1103,16 @@ object AudioCache {
     private const val KEY_MATCHING_SCHEMA = "matching_schema"
     private const val MATCHING_SCHEMA = 2
     private const val ALT_SUFFIX = "#alt"
+
+    /** Every `(trackId, quality)` suffix an Apple Music track can be cached under. */
+    private val APPLE_QUALITY_SUFFIXES = listOf(
+        "efficient",
+        "efficient+headphones",
+        "high",
+        "high+headphones",
+        "lossless",
+        "hires",
+    )
 
     /**
      * Wraps [upstream] so everything played is written to disk on the way
@@ -1303,7 +1325,8 @@ object AudioCache {
 
     /** @return true once every range of [videoId] is on disk. */
     private suspend fun cacheWholeOnce(videoId: String): Boolean {
-        val total = runCatching { ContentMetadata.getContentLength(cache.getContentMetadata(videoId)) }
+        val key = keyFactory.buildCacheKey(DataSpec(applePrefetchUri(videoId)))
+        val total = runCatching { ContentMetadata.getContentLength(cache.getContentMetadata(key)) }
             .getOrDefault(0L)
             .takeIf { it > 0 }
             ?: return false
@@ -1316,13 +1339,13 @@ object AudioCache {
             // now" case the guard in [fetchWhole] exists for.
             if (pendingQueue.firstOrNull() != videoId) return false
             val length = minOf(CHUNK_BYTES, total - position)
-            if (cache.getCachedBytes(videoId, position, length) < length) {
+            if (cache.getCachedBytes(key, position, length) < length) {
                 fetch(videoId, position, length)
                 // Written nowhere means the entry is held elsewhere; the rest
                 // of this pass would be just as wasted. See [fetch] for why
                 // this can be true even though the fetch just above returned
                 // without error.
-                if (cache.getCachedBytes(videoId, position, length) < length) return false
+                if (cache.getCachedBytes(key, position, length) < length) return false
             }
             position += length
         }
@@ -1853,7 +1876,9 @@ object AudioCache {
         renditionKeys[videoId]?.let { (at, keys) ->
             if (now - at < RENDITION_KEYS_TTL_MS) return keys
         }
-        val keys = cache.keys.filter { it == videoId || it.startsWith("$videoId#") }
+        val keys = cache.keys.filter {
+            it == videoId || it.startsWith("$videoId#") || it.startsWith("$videoId@")
+        }
         // An empty answer is never remembered. The head round asks this
         // question a moment before it starts writing — to log `held=` — and
         // a five-second "no keys" memo taken then hides the very bytes it is
@@ -2029,8 +2054,20 @@ object AudioCache {
      * [CacheWriter] fetches only the gaps, so a range already partly on disk —
      * from a track played earlier, or skipped back to — costs only the rest.
      */
-    private suspend fun fetch(videoId: String, position: Long, length: Long) =
-        fetch(videoId, Uri.parse("bitchord://watch?v=$videoId"), position, length)
+    private suspend fun fetch(videoId: String, position: Long, length: Long) {
+        val uri = applePrefetchUri(videoId)
+        fetch(keyFactory.buildCacheKey(DataSpec(uri)), uri, position, length)
+    }
+
+    /**
+     * The playback URI read-ahead and cache prefetch use for a track: the same
+     * `(trackId, quality)` shape [PlayerConnection] builds, so prefetch and
+     * playback land on one cache entry.
+     */
+    private fun applePrefetchUri(videoId: String): Uri =
+        Uri.parse("bitchord://watch?v=$videoId").buildUpon()
+            .appendQueryParameter(APPLE_QUALITY_PARAM, AppleStreamResolver.quality())
+            .build()
 
     /**
      * [pinKey] forces the write to land under [cacheKey] instead of wherever
