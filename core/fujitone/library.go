@@ -3,10 +3,13 @@ package fujitone
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/SyngUp/amcore-hiro-go/ampapi"
 	"github.com/SyngUp/amcore-hiro-go/ampapi/library"
 )
 
@@ -25,11 +28,16 @@ type libraryAPI interface {
 	ResourcePersonalState(ctx context.Context, storefront, mediaUserToken, resourceType, id string) (library.PersonalState, error)
 	RemoveLibraryAlbum(ctx context.Context, mediaUserToken, libraryAlbumID string) error
 	RemoveLibraryPlaylist(ctx context.Context, mediaUserToken, libraryPlaylistID string) error
+	RemoveLibrarySong(ctx context.Context, mediaUserToken, librarySongID string) error
 	CreatePlaylist(ctx context.Context, mediaUserToken, name, description string) (library.Item, error)
 	RenamePlaylist(ctx context.Context, mediaUserToken, playlistID, name string) error
 	DeletePlaylist(ctx context.Context, mediaUserToken, playlistID string) error
 	AddPlaylistTracks(ctx context.Context, mediaUserToken, playlistID string, trackIDs []string) error
 	RemovePlaylistTracks(ctx context.Context, mediaUserToken, playlistID string, trackIDs []string) error
+	ReorderPlaylistTracks(ctx context.Context, mediaUserToken, playlistID string, from, to int) error
+	SongRatingsBatch(ctx context.Context, mediaUserToken string, ids []string) (map[string]int, error)
+	SetSongRating(ctx context.Context, mediaUserToken, id string, value int, addToLibrary bool) (string, error)
+	RemoveSongRating(ctx context.Context, mediaUserToken, id string) error
 	AddToLibrary(ctx context.Context, mediaUserToken, resourceType, id string) (string, error)
 	PersonalStations(ctx context.Context, storefront, mediaUserToken string) ([]library.Station, error)
 	RecentRadioStations(ctx context.Context, mediaUserToken string, limit int) ([]library.Station, error)
@@ -590,6 +598,31 @@ func callLibrary(accountID string, store libraryAPI, tok string, req libraryRequ
 	return out, &Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "library kind " + kind}
 }
 
+// libraryStoreClient is the real libraryAPI: ampapi's library client plus the
+// one write it does not expose as a method (removing a song from the library).
+type libraryStoreClient struct {
+	*library.Client
+	api *ampapi.Client
+}
+
+// RemoveLibrarySong deletes a library song (i.*) via
+// DELETE /v1/me/library/songs/{id}; a 404 means it is already gone.
+func (c libraryStoreClient) RemoveLibrarySong(ctx context.Context, mediaUserToken, librarySongID string) error {
+	id := strings.TrimSpace(librarySongID)
+	if id == "" {
+		return ampapi.NonRetryableError("library: librarySongID is required")
+	}
+	err := c.api.DoJSON(ctx, ampapi.RequestOptions{
+		Method:         http.MethodDelete,
+		PathOrURL:      "/v1/me/library/songs/" + url.PathEscape(id),
+		MediaUserToken: mediaUserToken,
+	}, nil)
+	if err != nil && !ampapi.IsNotFound(err) {
+		return err
+	}
+	return nil
+}
+
 // libraryStore settles the signed-in account and its media-user-token and
 // returns the library client for it.
 func (c *Core) libraryStore(accountID string) (libraryAPI, string, string, error) {
@@ -616,7 +649,8 @@ func (c *Core) libraryStore(accountID string) (libraryAPI, string, string, error
 	if sf == "" {
 		sf = strings.ToLower(strings.TrimSpace(tok.Region))
 	}
-	return library.New(mgr.AMPClient()), tok.MusicToken, sf, nil
+	amp := mgr.AMPClient()
+	return libraryStoreClient{Client: library.New(amp), api: amp}, tok.MusicToken, sf, nil
 }
 
 // libraryPage serves the catalogue "library" endpoint: the signed-in account's
@@ -765,10 +799,10 @@ func isLibraryResourceID(id string) bool {
 		strings.HasPrefix(id, "p.") || strings.HasPrefix(id, "r.")
 }
 
-// librarySave adds a catalog album or playlist to the library (on) or removes
-// a library album or playlist from it. The id may be either its catalog id or
-// its library id; removal resolves the library id through Apple's personal
-// state when given a catalog id.
+// librarySave adds a catalog album, playlist, artist or song to the library
+// (on) or removes a library album, playlist or song from it. The id may be
+// either its catalog id or its library id; removal resolves the library id
+// through Apple's personal state when given a catalog id.
 func (c *Core) librarySave(accountID, kind, id string, on bool) *Result {
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	id = strings.TrimSpace(id)
@@ -779,7 +813,18 @@ func (c *Core) librarySave(accountID, kind, id string, on bool) *Result {
 	if err != nil {
 		return fail(err)
 	}
-	ctx := accountCtx(accountID)
+	out, err := callLibrarySave(accountCtx(accountID), store, tok, sf, kind, id, on)
+	if err != nil {
+		return fail(err)
+	}
+	return ok(out)
+}
+
+// callLibrarySave is librarySave's body against one library client, kept
+// separate so fixture tests can drive it without an account.
+func callLibrarySave(ctx context.Context, store libraryAPI, tok, sf, kind, id string, on bool) (librarySaveJSON, error) {
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	id = strings.TrimSpace(id)
 	resourceType := ""
 	switch kind {
 	case "album", "albums":
@@ -788,26 +833,28 @@ func (c *Core) librarySave(accountID, kind, id string, on bool) *Result {
 		resourceType = "playlists"
 	case "artist", "artists":
 		resourceType = "artists"
+	case "song", "songs":
+		resourceType = "songs"
 	default:
-		return fail(&Error{Code: CodeUnknown, Message: "This item cannot be changed.", Detail: "library save kind " + kind})
+		return librarySaveJSON{}, &Error{Code: CodeUnknown, Message: "This item cannot be changed.", Detail: "library save kind " + kind}
 	}
 	if on {
 		if isLibraryResourceID(id) {
 			// Already a library resource (the playlist p.* the app opened).
-			return ok(librarySaveJSON{ID: id})
+			return librarySaveJSON{ID: id}, nil
 		}
 		libID, err := store.AddToLibrary(ctx, tok, resourceType, id)
 		if err != nil {
-			return fail(err)
+			return librarySaveJSON{}, err
 		}
-		return ok(librarySaveJSON{ID: libID})
+		return librarySaveJSON{ID: libID}, nil
 	}
 	if resourceType == "artists" {
-		return fail(&Error{
+		return librarySaveJSON{}, &Error{
 			Code:    CodeUnknown,
 			Message: "Artists can't be removed from your library.",
 			Detail:  "library save: removing artists is not supported",
-		})
+		}
 	}
 	if !isLibraryResourceID(id) {
 		local := sf
@@ -822,37 +869,151 @@ func (c *Core) librarySave(accountID, kind, id string, on bool) *Result {
 	case "albums":
 		if err := store.RemoveLibraryAlbum(ctx, tok, id); err != nil {
 			if errors.Is(err, library.ErrContainsUploadedTracks) {
-				return fail(&Error{
+				return librarySaveJSON{}, &Error{
 					Code:    CodeUnknown,
 					Message: "This album has uploaded tracks that can't be restored once removed.",
 					Detail:  err.Error(),
-				})
+				}
 			}
-			return fail(err)
+			return librarySaveJSON{}, err
 		}
 	case "playlists":
 		if err := store.RemoveLibraryPlaylist(ctx, tok, id); err != nil {
 			if errors.Is(err, library.ErrCannotUnfavoriteEditablePlaylist) {
-				return fail(&Error{
+				return librarySaveJSON{}, &Error{
 					Code:    CodeUnknown,
 					Message: "Delete this playlist instead of removing it.",
 					Detail:  err.Error(),
-				})
+				}
 			}
-			return fail(err)
+			return librarySaveJSON{}, err
+		}
+	case "songs":
+		if err := store.RemoveLibrarySong(ctx, tok, id); err != nil {
+			return librarySaveJSON{}, err
 		}
 	}
-	return ok(librarySaveJSON{ID: id})
+	return librarySaveJSON{ID: id}, nil
+}
+
+// songMenuJSON is the reply of "songMenu": the track's rating and library
+// membership, plus the ids the app uses to change them.
+type songMenuJSON struct {
+	// LikeStatus is Apple's song rating: 1 loved, -1 disliked, 0 unrated.
+	LikeStatus             int    `json:"likeStatus"`
+	InLibrary              bool   `json:"inLibrary"`
+	AddToLibraryToken      string `json:"addToLibraryToken,omitempty"`
+	RemoveFromLibraryToken string `json:"removeFromLibraryToken,omitempty"`
+}
+
+// songMenu reports the account state behind an opening track menu: its rating
+// and whether it is in the library, with the library id a removal uses.
+func (c *Core) songMenu(accountID, trackID string) *Result {
+	trackID = strings.TrimSpace(trackID)
+	if trackID == "" {
+		return fail(&Error{Code: CodeSongID, Message: "This song cannot be played."})
+	}
+	store, tok, sf, err := c.libraryStore(accountID)
+	if err != nil {
+		return fail(err)
+	}
+	out, err := callSongMenu(accountCtx(accountID), store, tok, sf, trackID)
+	if err != nil {
+		return fail(err)
+	}
+	return ok(out)
+}
+
+func callSongMenu(ctx context.Context, store libraryAPI, tok, sf, trackID string) (songMenuJSON, error) {
+	out := songMenuJSON{}
+	ratings, err := store.SongRatingsBatch(ctx, tok, []string{trackID})
+	if err != nil {
+		return out, err
+	}
+	out.LikeStatus = ratings[trackID]
+	libraryID := ""
+	if ampapi.IsLibrarySongID(trackID) || strings.HasPrefix(trackID, "i.") {
+		out.InLibrary = true
+		libraryID = trackID
+	} else {
+		local := sf
+		if local == "" {
+			local = "us"
+		}
+		state, serr := store.ResourcePersonalState(ctx, local, tok, "songs", trackID)
+		if serr != nil {
+			return out, serr
+		}
+		out.InLibrary = state.InLibrary
+		libraryID = state.LibraryID
+	}
+	if out.InLibrary && libraryID != "" {
+		out.RemoveFromLibraryToken = libraryID
+	}
+	if !out.InLibrary {
+		out.AddToLibraryToken = trackID
+	}
+	return out, nil
+}
+
+// playlistOwnedJSON is the reply of "playlistOwned": whether the account made
+// the library playlist (so it can be renamed, reordered and deleted).
+type playlistOwnedJSON struct {
+	Owned bool `json:"owned"`
+}
+
+// playlistOwned reports whether the library playlist p.* is one the account
+// made. Catalog playlists are never editable.
+func (c *Core) playlistOwned(accountID, id string) *Result {
+	id = strings.TrimSpace(id)
+	if !strings.HasPrefix(id, "p.") {
+		return ok(playlistOwnedJSON{Owned: false})
+	}
+	store, tok, _, err := c.libraryStore(accountID)
+	if err != nil {
+		return fail(err)
+	}
+	owned, err := callPlaylistOwned(accountCtx(accountID), store, tok, id)
+	if err != nil {
+		return fail(err)
+	}
+	return ok(playlistOwnedJSON{Owned: owned})
+}
+
+func callPlaylistOwned(ctx context.Context, store libraryAPI, tok, id string) (bool, error) {
+	if !strings.HasPrefix(id, "p.") {
+		return false, nil
+	}
+	for offset := 0; offset < libraryAllCap; offset += libraryMaxLimit {
+		page, err := store.Items(ctx, tok, library.KindPlaylists, library.ItemsOptions{Offset: offset, Limit: libraryMaxLimit})
+		if err != nil {
+			return false, err
+		}
+		for _, it := range page.Items {
+			if it.ID == id {
+				return it.CanEdit, nil
+			}
+		}
+		if !page.HasMore || len(page.Items) == 0 {
+			break
+		}
+	}
+	return false, nil
 }
 
 // libraryPlaylistRequest is the argument set of the "playlist" endpoint: one
-// library playlist write (create, rename, delete, addTracks, removeTracks).
+// library playlist write (create, rename, delete, addTracks, removeTracks,
+// reorder).
 type libraryPlaylistRequest struct {
 	AccountID string   `json:"accountId"`
 	Op        string   `json:"op"`
 	ID        string   `json:"id"`
 	Title     string   `json:"title"`
 	TrackIDs  []string `json:"trackIds"`
+	// Current and Target are the playlist's entry ids before and after a
+	// reorder, in playing order.
+	Current []string `json:"current"`
+	Target  []string `json:"target"`
 }
 
 // playlistOp runs one library playlist write.
@@ -861,35 +1022,82 @@ func (c *Core) playlistOp(req libraryPlaylistRequest) *Result {
 	if err != nil {
 		return fail(err)
 	}
-	ctx := accountCtx(req.AccountID)
+	out, err := runPlaylistOp(accountCtx(req.AccountID), store, tok, req)
+	if err != nil {
+		return fail(err)
+	}
+	return ok(out)
+}
+
+func runPlaylistOp(ctx context.Context, store libraryAPI, tok string, req libraryPlaylistRequest) (any, error) {
 	op := strings.ToLower(strings.TrimSpace(req.Op))
 	switch op {
 	case "create":
 		item, err := store.CreatePlaylist(ctx, tok, req.Title, "")
 		if err != nil {
-			return fail(err)
+			return nil, err
 		}
-		return ok(librarySaveJSON{ID: item.ID})
+		return librarySaveJSON{ID: item.ID}, nil
 	case "rename":
 		if err := store.RenamePlaylist(ctx, tok, strings.TrimSpace(req.ID), req.Title); err != nil {
-			return fail(err)
+			return nil, err
 		}
-		return ok(nil)
+		return nil, nil
 	case "delete":
 		if err := store.DeletePlaylist(ctx, tok, strings.TrimSpace(req.ID)); err != nil {
-			return fail(err)
+			return nil, err
 		}
-		return ok(nil)
-	case "addTracks":
+		return nil, nil
+	case "addtracks":
 		if err := store.AddPlaylistTracks(ctx, tok, strings.TrimSpace(req.ID), req.TrackIDs); err != nil {
-			return fail(err)
+			return nil, err
 		}
-		return ok(nil)
-	case "removeTracks":
+		return nil, nil
+	case "removetracks":
 		if err := store.RemovePlaylistTracks(ctx, tok, strings.TrimSpace(req.ID), req.TrackIDs); err != nil {
-			return fail(err)
+			return nil, err
 		}
-		return ok(nil)
+		return nil, nil
+	case "reorder":
+		if err := reorderPlaylistTracks(ctx, store, tok, strings.TrimSpace(req.ID), req.Current, req.Target); err != nil {
+			return nil, err
+		}
+		return nil, nil
 	}
-	return fail(&Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "playlist op " + op})
+	return nil, &Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "playlist op " + op}
+}
+
+// reorderPlaylistTracks turns the difference between current and target into
+// the fewest move operations Apple's playlist reorder endpoint accepts. Both
+// lists name the playlist's audio entries in playing order.
+func reorderPlaylistTracks(ctx context.Context, store libraryAPI, tok, playlistID string, current, target []string) error {
+	if playlistID == "" {
+		return &Error{Code: CodeUnknown, Message: "This playlist cannot be changed.", Detail: "playlist reorder: empty id"}
+	}
+	if len(current) != len(target) {
+		return &Error{Code: CodeUnknown, Message: "The playlist changed. Reopen it and try again.", Detail: "playlist reorder: length mismatch"}
+	}
+	working := append([]string(nil), current...)
+	for i := range target {
+		if working[i] == target[i] {
+			continue
+		}
+		j := -1
+		for k := i + 1; k < len(working); k++ {
+			if working[k] == target[i] {
+				j = k
+				break
+			}
+		}
+		if j < 0 {
+			return &Error{Code: CodeUnknown, Message: "The playlist changed. Reopen it and try again.", Detail: "playlist reorder: target entry missing"}
+		}
+		if err := store.ReorderPlaylistTracks(ctx, tok, playlistID, j, i); err != nil {
+			return err
+		}
+		moved := working[j]
+		copy(working[i+1:j+1], working[i:j])
+		working[i] = moved
+	}
+	return nil
 }

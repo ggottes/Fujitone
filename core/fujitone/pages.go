@@ -410,6 +410,8 @@ func (c *Core) libraryPlaylistPage(accountID, id string) *Result {
 				page.ImageURL = it.ArtworkURL
 				page.WideURL = it.ArtworkURL
 				page.LibraryID = it.ID
+				owned := it.CanEdit
+				page.Owned = &owned
 				break
 			}
 		}
@@ -470,23 +472,42 @@ func (c *Core) radioSongs(accountID, seedID string) *Result {
 	return ok(out)
 }
 
-// rate records a like on a track in the account's Apple Music library.
-func (c *Core) rate(accountID, trackID string, on bool) *Result {
+// rate sets the track's rating in the account's Apple Music library: LIKE
+// loves it (and saves it), DISLIKE marks it disliked, anything else clears it.
+// An empty status falls back to the older like-shaped "on" flag.
+func (c *Core) rate(accountID, trackID, status string, on bool) *Result {
 	trackID = strings.TrimSpace(trackID)
 	if trackID == "" {
 		return fail(&Error{Code: CodeSongID, Message: "This song cannot be played."})
 	}
-	cl, err := c.client()
+	status = strings.ToUpper(strings.TrimSpace(status))
+	if status == "" {
+		if on {
+			status = "LIKE"
+		} else {
+			status = "INDIFFERENT"
+		}
+	}
+	store, tok, _, err := c.libraryStore(accountID)
 	if err != nil {
 		return fail(err)
 	}
-	ctx := accountCtx(accountID)
-	data, err := cl.Data(ctx)
-	if err != nil {
-		return fail(err)
-	}
-	if err := data.Library().SetFavorite(ctx, amsdk.SongFromID(trackID), on); err != nil {
+	if err := callRate(accountCtx(accountID), store, tok, trackID, status); err != nil {
 		return fail(err)
 	}
 	return ok(nil)
+}
+
+func callRate(ctx context.Context, store libraryAPI, tok, trackID, status string) error {
+	switch strings.ToUpper(strings.TrimSpace(status)) {
+	case "LIKE":
+		_, err := store.SetSongRating(ctx, tok, trackID, 1, true)
+		return err
+	case "DISLIKE":
+		_, err := store.SetSongRating(ctx, tok, trackID, -1, false)
+		return err
+	case "INDIFFERENT", "":
+		return store.RemoveSongRating(ctx, tok, trackID)
+	}
+	return &Error{Code: CodeUnknown, Message: "This song cannot be rated.", Detail: "rate status " + status}
 }

@@ -933,6 +933,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Adds the track whose menu is open to the library, or removes it.
+     *
+     * Uses the tokens [songMenu] handed back for this row — the catalog id to
+     * add, the library id (i.*) to remove — and writes the new state straight
+     * to the open menu, rolling back if Apple refuses.
+     */
+    fun toggleSongLibrary(videoId: String) {
+        if (!requireSignIn()) return
+        val menu = _songMenu.value ?: return
+        val token = (if (menu.inLibrary) menu.removeFromLibraryToken else menu.addToLibraryToken)
+            ?.takeIf { it.isNotBlank() } ?: return
+        val target = !menu.inLibrary
+        _songMenu.value = menu.copy(inLibrary = target)
+        viewModelScope.launch {
+            val result = if (target) {
+                AppleRepository.setLibrarySaved("song", token, true).map { }
+            } else {
+                AppleRepository.setLibraryStatus(token)
+            }
+            if (result.isSuccess) {
+                libraryStale = true
+            } else {
+                _songMenu.value = _songMenu.value?.copy(inLibrary = !target)
+            }
+        }
+    }
+
     /** The account's own playlists, for the picker and the library tab. */
     private val _playlists = MutableStateFlow<List<UserPlaylist>>(emptyList())
     val playlists: StateFlow<List<UserPlaylist>> = _playlists.asStateFlow()
@@ -2757,6 +2785,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         onSuccess = { page ->
                             sections = page.sections
                             pageKind = page.kind.ifBlank { pageKind }
+                            page.owned?.let {
+                                owned = it
+                                setPlaylistOwned(browseId, it)
+                            }
                             val isArtistPage = resolved == BrowseType.ARTIST || page.type == BrowseType.ARTIST
                             if ((title.isBlank() || isArtistPage) && page.title.isNotBlank()) {
                                 name = page.title

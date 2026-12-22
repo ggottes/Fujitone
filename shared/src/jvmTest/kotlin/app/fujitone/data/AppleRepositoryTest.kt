@@ -378,6 +378,76 @@ class AppleRepositoryTest {
     }
 
     @Test
+    fun songMenuRatingsLibraryWritesAndPlaylistOwnershipCallTheBridge(): Unit = runBlocking {
+        val bridge = FakeBridge(
+            responder = { method, _ ->
+                when (method) {
+                    "songMenu" -> """{"likeStatus":1,"inLibrary":true,"removeFromLibraryToken":"i.5"}"""
+                    "rate" -> "{}"
+                    "librarySave" -> """{"id":"i.5"}"""
+                    "playlist" -> "{}"
+                    "playlistOwned" -> """{"owned":true}"""
+                    else -> error("unexpected call $method")
+                }
+            },
+        )
+        CoreBridgeRegistry.install(bridge)
+
+        val menu = AppleRepository.songMenu("111").getOrThrow()
+        assertEquals(LikeStatus.LIKE, menu.likeStatus)
+        assertTrue(menu.inLibrary)
+        assertEquals("i.5", menu.removeFromLibraryToken)
+        assertEquals(null, menu.addToLibraryToken)
+
+        assertTrue(AppleRepository.rate("111", LikeStatus.DISLIKE).isSuccess)
+        val rateArgs = bridge.calls.last().second
+        assertTrue(rateArgs.contains("\"status\":\"DISLIKE\""))
+        assertTrue(rateArgs.contains("\"on\":false"))
+
+        assertTrue(AppleRepository.setLibraryStatus("i.5").isSuccess)
+        assertEquals("librarySave", bridge.calls.last().first)
+        val saveArgs = bridge.calls.last().second
+        assertTrue(saveArgs.contains("\"kind\":\"song\""))
+        assertTrue(saveArgs.contains("\"id\":\"i.5\""))
+        assertTrue(saveArgs.contains("\"on\":false"))
+
+        assertEquals(true, AppleRepository.playlistOwned("am:playlist:p.9").getOrThrow())
+        assertTrue(bridge.calls.last().second.contains("\"id\":\"p.9\""))
+        assertEquals(false, AppleRepository.playlistOwned("am:playlist:pl.9").getOrThrow())
+        assertEquals(null, AppleRepository.playlistOwned("am:album:9").getOrThrow())
+
+        assertTrue(
+            AppleRepository.reorderPlaylist("p.9", listOf("i.1", "i.2", "i.3"), listOf("i.3", "i.1", "i.2")).isSuccess,
+        )
+        assertEquals("playlist", bridge.calls.last().first)
+        val reorderArgs = bridge.calls.last().second
+        assertTrue(reorderArgs.contains("\"op\":\"reorder\""))
+        assertTrue(reorderArgs.contains("\"current\":[\"i.1\",\"i.2\",\"i.3\"]"))
+        assertTrue(reorderArgs.contains("\"target\":[\"i.3\",\"i.1\",\"i.2\"]"))
+        val callsBefore = bridge.calls.size
+        assertTrue(
+            AppleRepository.reorderPlaylist("p.9", listOf("i.1", "i.2"), listOf("i.1", "i.2")).isSuccess,
+        )
+        assertEquals(callsBefore, bridge.calls.size)
+    }
+
+    @Test
+    fun detailPageCarriesOwnershipForLibraryPlaylists(): Unit = runBlocking {
+        CoreBridgeRegistry.install(
+            FakeBridge(
+                replies = mapOf(
+                    "page" to """
+                        {"kind":"playlist","title":"Mine","owned":true,
+                         "sections":[{"kind":"tracks","items":[]}]}
+                    """.trimIndent(),
+                ),
+            ),
+        )
+        assertEquals(true, AppleRepository.detailPage("am:playlist:p.9").getOrThrow().owned)
+        assertEquals(true, AppleRepository.browseSongs("am:playlist:p.9").getOrThrow().owned)
+    }
+
+    @Test
     fun detailPageCarriesLibraryStateForAlbums(): Unit = runBlocking {
         CoreBridgeRegistry.install(
             FakeBridge(

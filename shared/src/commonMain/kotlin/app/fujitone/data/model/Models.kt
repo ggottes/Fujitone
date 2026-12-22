@@ -798,6 +798,8 @@ data class DetailPage(
     val subscription: SubscriptionState? = null,
     /** Apple's page kind that produced this page: "album", "playlist", "artist", "station"… */
     val kind: String = "",
+    /** Whether the account made this library playlist, when the page states it. */
+    val owned: Boolean? = null,
 )
 
 /**

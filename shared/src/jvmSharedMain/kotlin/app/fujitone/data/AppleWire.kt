@@ -89,6 +89,8 @@ internal data class ApplePageDto(
     val total: Int = 0,
     val inLibrary: Boolean = false,
     val libraryId: String = "",
+    /** Whether the account made this library playlist; absent on pages that don't say. */
+    val owned: Boolean? = null,
 )
 
 @Serializable
@@ -209,7 +211,28 @@ internal data class AppleStationsDto(
 )
 
 @Serializable
-internal data class AppleRateArgs(val trackId: String, val on: Boolean)
+internal data class AppleRateArgs(
+    val trackId: String,
+    val on: Boolean,
+    val status: String = "",
+)
+
+@Serializable
+internal data class AppleSongMenuArgs(val trackId: String)
+
+@Serializable
+internal data class AppleSongMenuDto(
+    val likeStatus: Int = 0,
+    val inLibrary: Boolean = false,
+    val addToLibraryToken: String = "",
+    val removeFromLibraryToken: String = "",
+)
+
+@Serializable
+internal data class ApplePlaylistOwnedArgs(val id: String)
+
+@Serializable
+internal data class ApplePlaylistOwnedDto(val owned: Boolean = false)
 
 @Serializable
 internal data class AppleLibraryDto(
@@ -261,6 +284,8 @@ internal data class ApplePlaylistArgs(
     val id: String = "",
     val title: String = "",
     val trackIds: List<String> = emptyList(),
+    val current: List<String> = emptyList(),
+    val target: List<String> = emptyList(),
 )
 
 /** The continuation cursor of a library list (kind pages and favorites). */

@@ -671,7 +671,17 @@ object AppleRepository {
         }
     }
 
-    suspend fun playlistOwned(browseId: String): Result<Boolean?> = Result.success(null)
+    suspend fun playlistOwned(browseId: String): Result<Boolean?> {
+        val target = AppleIds.targetOf(browseId) ?: return Result.success(null)
+        if (target.kind != "playlist") return Result.success(null)
+        // Only a library playlist (p.*) can belong to the account; catalog
+        // playlists are never editable.
+        if (!target.id.startsWith("p.")) return Result.success(false)
+        val args = ApplePlaylistOwnedArgs(id = target.id)
+        return callResult("playlistOwned", encodeArgs(ApplePlaylistOwnedArgs.serializer(), args)) { raw ->
+            AppleJson.decodeFromString(ApplePlaylistOwnedDto.serializer(), raw).owned
+        }
+    }
 
     suspend fun allSongs(browseId: String): Result<List<Song>> = browseSongs(browseId).map { it.songs }
 
@@ -679,16 +689,38 @@ object AppleRepository {
     const val LIKED_MUSIC = "VLLM"
     const val PLAYLISTS_SHELF = "Playlists"
 
-    suspend fun songMenu(videoId: String): Result<SongMenu> = unsupported
+    suspend fun songMenu(videoId: String): Result<SongMenu> {
+        if (videoId.isBlank()) return unsupported
+        val args = AppleSongMenuArgs(trackId = videoId)
+        return callResult("songMenu", encodeArgs(AppleSongMenuArgs.serializer(), args)) { raw ->
+            val dto = AppleJson.decodeFromString(AppleSongMenuDto.serializer(), raw)
+            SongMenu(
+                likeStatus = when (dto.likeStatus) {
+                    1 -> LikeStatus.LIKE
+                    -1 -> LikeStatus.DISLIKE
+                    else -> LikeStatus.INDIFFERENT
+                },
+                inLibrary = dto.inLibrary,
+                addToLibraryToken = dto.addToLibraryToken.takeIf { it.isNotBlank() },
+                removeFromLibraryToken = dto.removeFromLibraryToken.takeIf { it.isNotBlank() },
+            )
+        }
+    }
 
     /** Apple's library favorite is the heart: like adds the song, anything else removes it. */
     suspend fun rate(videoId: String, status: LikeStatus): Result<Unit> {
         if (videoId.isBlank()) return unsupported
-        val args = AppleRateArgs(trackId = videoId, on = status == LikeStatus.LIKE)
+        val args = AppleRateArgs(
+            trackId = videoId,
+            on = status == LikeStatus.LIKE,
+            status = status.name,
+        )
         return callResult("rate", encodeArgs(AppleRateArgs.serializer(), args)) { Unit }
     }
 
-    suspend fun setLibraryStatus(token: String): Result<Unit> = unsupported
+    /** Removes a saved song from the library; [token] is its library id (i.*). */
+    suspend fun setLibraryStatus(token: String): Result<Unit> =
+        setLibrarySaved("song", token, false).map { }
 
     /**
      * Whether an album or playlist is saved in the library, read from the
@@ -777,7 +809,12 @@ object AppleRepository {
         playlistId: String,
         current: List<String>,
         target: List<String>,
-    ): Result<Unit> = unsupported
+    ): Result<Unit> {
+        if (playlistId.isBlank()) return unsupported
+        if (current == target) return Result.success(Unit)
+        val args = ApplePlaylistArgs(op = "reorder", id = playlistId, current = current, target = target)
+        return callResult("playlist", encodeArgs(ApplePlaylistArgs.serializer(), args)) { Unit }
+    }
 
     suspend fun renamePlaylist(playlistId: String, title: String): Result<Unit> {
         if (playlistId.isBlank() || title.isBlank()) return unsupported
@@ -961,6 +998,7 @@ object AppleRepository {
         ),
         description = description.takeIf { it.isNotBlank() },
         sections = contentSections(),
+        owned = owned,
     )
 
     private fun ApplePageDto.toShelfPage(target: AppleIds.PageTarget): ShelfPage = ShelfPage(
@@ -988,6 +1026,7 @@ object AppleRepository {
         description = description.takeIf { it.isNotBlank() },
         kind = this.kind.ifBlank { kind },
         library = libraryState(kind, target),
+        owned = owned,
     )
 
     /**

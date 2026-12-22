@@ -18,8 +18,8 @@ import (
 // Known methods: "home", "search", "searchMore", "searchLanding",
 // "searchSuggestions", "recent", "account", "streamUrl", "page", "pageMore",
 // "grouping", "radio", "stationNext", "personalStations", "library",
-// "libraryPins", "libraryPin", "librarySave", "playlist", "rate",
-// "deviceSlots", "removeDeviceSlot".
+// "libraryPins", "libraryPin", "librarySave", "songMenu", "playlistOwned",
+// "playlist", "rate", "deviceSlots", "removeDeviceSlot".
 func (c *Core) Call(method, argsJSON string) *Result {
 	method = strings.TrimSpace(method)
 	raw := strings.TrimSpace(argsJSON)
@@ -167,6 +167,24 @@ func (c *Core) Call(method, argsJSON string) *Result {
 			return fail(err)
 		}
 		return c.librarySave(a.AccountID, a.Kind, a.ID, a.On)
+	case "songMenu":
+		var a struct {
+			AccountID string `json:"accountId"`
+			TrackID   string `json:"trackId"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.songMenu(a.AccountID, a.TrackID)
+	case "playlistOwned":
+		var a struct {
+			AccountID string `json:"accountId"`
+			ID        string `json:"id"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.playlistOwned(a.AccountID, a.ID)
 	case "playlist":
 		var a libraryPlaylistRequest
 		if err := decodeArgs(raw, &a); err != nil {
@@ -178,11 +196,12 @@ func (c *Core) Call(method, argsJSON string) *Result {
 			AccountID string `json:"accountId"`
 			TrackID   string `json:"trackId"`
 			On        bool   `json:"on"`
+			Status    string `json:"status"`
 		}
 		if err := decodeArgs(raw, &a); err != nil {
 			return fail(err)
 		}
-		return c.rate(a.AccountID, a.TrackID, a.On)
+		return c.rate(a.AccountID, a.TrackID, a.Status, a.On)
 	case "deviceSlots":
 		var a struct {
 			AccountID string `json:"accountId"`

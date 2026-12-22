@@ -27,6 +27,25 @@ type fakeLibrary struct {
 	recentStations   []library.Station
 	stationErr       error
 	recentStationErr error
+
+	personalState library.PersonalState
+	ratings       map[string]int
+	removedAlbums []string
+	removedLists  []string
+	removedSongs  []string
+	moves         [][2]int
+	createdNames  []string
+	renamed       []string
+	deleted       []string
+	addedTracks   []string
+	removedTracks []string
+	ratingsSet    []ratingSet
+}
+
+type ratingSet struct {
+	id    string
+	value int
+	add   bool
 }
 
 func newFakeLibrary(kind library.Kind, items []library.Item) *fakeLibrary {
@@ -98,21 +117,53 @@ func (f *fakeLibrary) PlaylistFolders(context.Context, string, string, int, int)
 	return library.Folder{}, f.err
 }
 func (f *fakeLibrary) ResourcePersonalState(context.Context, string, string, string, string) (library.PersonalState, error) {
-	return library.PersonalState{}, f.err
+	return f.personalState, f.err
 }
-func (f *fakeLibrary) RemoveLibraryAlbum(context.Context, string, string) error { return f.pinErr }
-func (f *fakeLibrary) RemoveLibraryPlaylist(context.Context, string, string) error {
-	return f.pinErr
-}
-func (f *fakeLibrary) CreatePlaylist(context.Context, string, string, string) (library.Item, error) {
-	return library.Item{ID: "p.new"}, f.err
-}
-func (f *fakeLibrary) RenamePlaylist(context.Context, string, string, string) error { return f.err }
-func (f *fakeLibrary) DeletePlaylist(context.Context, string, string) error         { return f.err }
-func (f *fakeLibrary) AddPlaylistTracks(context.Context, string, string, []string) error {
+func (f *fakeLibrary) RemoveLibraryAlbum(_ context.Context, _, id string) error {
+	f.removedAlbums = append(f.removedAlbums, id)
 	return f.err
 }
-func (f *fakeLibrary) RemovePlaylistTracks(context.Context, string, string, []string) error {
+func (f *fakeLibrary) RemoveLibraryPlaylist(_ context.Context, _, id string) error {
+	f.removedLists = append(f.removedLists, id)
+	return f.err
+}
+func (f *fakeLibrary) RemoveLibrarySong(_ context.Context, _, id string) error {
+	f.removedSongs = append(f.removedSongs, id)
+	return f.err
+}
+func (f *fakeLibrary) CreatePlaylist(_ context.Context, _, name, _ string) (library.Item, error) {
+	f.createdNames = append(f.createdNames, name)
+	return library.Item{ID: "p.new"}, f.err
+}
+func (f *fakeLibrary) RenamePlaylist(_ context.Context, _, id, name string) error {
+	f.renamed = append(f.renamed, id+":"+name)
+	return f.err
+}
+func (f *fakeLibrary) DeletePlaylist(_ context.Context, _, id string) error {
+	f.deleted = append(f.deleted, id)
+	return f.err
+}
+func (f *fakeLibrary) AddPlaylistTracks(_ context.Context, _, id string, ids []string) error {
+	f.addedTracks = append(f.addedTracks, id+":"+strings.Join(ids, ","))
+	return f.err
+}
+func (f *fakeLibrary) RemovePlaylistTracks(_ context.Context, _, id string, ids []string) error {
+	f.removedTracks = append(f.removedTracks, id+":"+strings.Join(ids, ","))
+	return f.err
+}
+func (f *fakeLibrary) ReorderPlaylistTracks(_ context.Context, _, _ string, from, to int) error {
+	f.moves = append(f.moves, [2]int{from, to})
+	return f.err
+}
+func (f *fakeLibrary) SongRatingsBatch(_ context.Context, _ string, _ []string) (map[string]int, error) {
+	return f.ratings, f.err
+}
+func (f *fakeLibrary) SetSongRating(_ context.Context, _, id string, value int, add bool) (string, error) {
+	f.ratingsSet = append(f.ratingsSet, ratingSet{id: id, value: value, add: add})
+	return "i.rated", f.err
+}
+func (f *fakeLibrary) RemoveSongRating(_ context.Context, _, id string) error {
+	f.ratingsSet = append(f.ratingsSet, ratingSet{id: id, value: 0})
 	return f.err
 }
 func (f *fakeLibrary) AddToLibrary(context.Context, string, string, string) (string, error) {
@@ -302,5 +353,208 @@ func TestCallLibraryKindDispatch(t *testing.T) {
 	}
 	if _, err := callLibrary("", store, "tok", libraryRequest{Kind: "artist"}); err == nil {
 		t.Fatal("artist kind without id must fail")
+	}
+}
+
+func TestCallSongMenuReportsRatingAndLibraryState(t *testing.T) {
+	store := &fakeLibrary{
+		ratings:       map[string]int{"111": 1, "222": -1, "i.5": -1},
+		personalState: library.PersonalState{InLibrary: true, LibraryID: "i.5"},
+	}
+	ctx := context.Background()
+
+	liked, err := callSongMenu(ctx, store, "tok", "us", "111")
+	if err != nil {
+		t.Fatalf("callSongMenu(111) error: %v", err)
+	}
+	if liked.LikeStatus != 1 || !liked.InLibrary || liked.RemoveFromLibraryToken != "i.5" || liked.AddToLibraryToken != "" {
+		t.Fatalf("callSongMenu(111) = %+v, want liked in library with remove token i.5", liked)
+	}
+
+	// Not in the library: no removal token, the catalog id adds it back.
+	store.personalState = library.PersonalState{}
+	notSaved, err := callSongMenu(ctx, store, "tok", "us", "222")
+	if err != nil {
+		t.Fatalf("callSongMenu(222) error: %v", err)
+	}
+	if notSaved.LikeStatus != -1 || notSaved.InLibrary || notSaved.AddToLibraryToken != "222" || notSaved.RemoveFromLibraryToken != "" {
+		t.Fatalf("callSongMenu(222) = %+v, want disliked, not in library, add token 222", notSaved)
+	}
+
+	// A library song (i.*) is already in the library under its own id.
+	librarySong, err := callSongMenu(ctx, store, "tok", "us", "i.5")
+	if err != nil {
+		t.Fatalf("callSongMenu(i.5) error: %v", err)
+	}
+	if librarySong.LikeStatus != -1 || !librarySong.InLibrary || librarySong.RemoveFromLibraryToken != "i.5" || librarySong.AddToLibraryToken != "" {
+		t.Fatalf("callSongMenu(i.5) = %+v, want in library with remove token i.5", librarySong)
+	}
+}
+
+func TestCallLibrarySaveHandlesSongs(t *testing.T) {
+	ctx := context.Background()
+	store := &fakeLibrary{personalState: library.PersonalState{InLibrary: true, LibraryID: "i.9"}}
+
+	added, err := callLibrarySave(ctx, store, "tok", "us", "song", "111", true)
+	if err != nil || added.ID != "l.added" {
+		t.Fatalf("save song on = %+v err=%v, want l.added", added, err)
+	}
+	// A catalog id is resolved to its library id before removal.
+	if _, err := callLibrarySave(ctx, store, "tok", "us", "songs", "111", false); err != nil {
+		t.Fatalf("save song off (catalog id) error: %v", err)
+	}
+	if len(store.removedSongs) != 1 || store.removedSongs[0] != "i.9" {
+		t.Fatalf("removed songs = %v, want [i.9]", store.removedSongs)
+	}
+	if _, err := callLibrarySave(ctx, store, "tok", "us", "song", "i.7", false); err != nil {
+		t.Fatalf("save song off (library id) error: %v", err)
+	}
+	if len(store.removedSongs) != 2 || store.removedSongs[1] != "i.7" {
+		t.Fatalf("removed songs = %v, want [i.9 i.7]", store.removedSongs)
+	}
+	// Already a library resource: on is a no-op.
+	if out, err := callLibrarySave(ctx, store, "tok", "us", "song", "i.7", true); err != nil || out.ID != "i.7" {
+		t.Fatalf("save library song on = %+v err=%v, want i.7", out, err)
+	}
+	if len(store.removedSongs) != 2 {
+		t.Fatalf("save library song on removed something: %v", store.removedSongs)
+	}
+}
+
+func TestRunPlaylistOpDispatchesEveryWrite(t *testing.T) {
+	ctx := context.Background()
+	store := &fakeLibrary{}
+	if out, err := runPlaylistOp(ctx, store, "tok", libraryPlaylistRequest{Op: "create", Title: "Road Trip"}); err != nil {
+		t.Fatalf("create error: %v", err)
+	} else if saved, ok := out.(librarySaveJSON); !ok || saved.ID != "p.new" {
+		t.Fatalf("create = %#v, want p.new", out)
+	}
+	if len(store.createdNames) != 1 || store.createdNames[0] != "Road Trip" {
+		t.Fatalf("created names = %v", store.createdNames)
+	}
+	if _, err := runPlaylistOp(ctx, store, "tok", libraryPlaylistRequest{Op: "rename", ID: "p.1", Title: "New"}); err != nil {
+		t.Fatalf("rename error: %v", err)
+	}
+	if len(store.renamed) != 1 || store.renamed[0] != "p.1:New" {
+		t.Fatalf("renamed = %v", store.renamed)
+	}
+	if _, err := runPlaylistOp(ctx, store, "tok", libraryPlaylistRequest{Op: "addTracks", ID: "p.1", TrackIDs: []string{"111", "222"}}); err != nil {
+		t.Fatalf("addTracks error: %v", err)
+	}
+	if len(store.addedTracks) != 1 || store.addedTracks[0] != "p.1:111,222" {
+		t.Fatalf("added tracks = %v", store.addedTracks)
+	}
+	if _, err := runPlaylistOp(ctx, store, "tok", libraryPlaylistRequest{Op: "removeTracks", ID: "p.1", TrackIDs: []string{"i.2"}}); err != nil {
+		t.Fatalf("removeTracks error: %v", err)
+	}
+	if len(store.removedTracks) != 1 || store.removedTracks[0] != "p.1:i.2" {
+		t.Fatalf("removed tracks = %v", store.removedTracks)
+	}
+	if _, err := runPlaylistOp(ctx, store, "tok", libraryPlaylistRequest{Op: "delete", ID: "p.1"}); err != nil {
+		t.Fatalf("delete error: %v", err)
+	}
+	if len(store.deleted) != 1 || store.deleted[0] != "p.1" {
+		t.Fatalf("deleted = %v", store.deleted)
+	}
+	if _, err := runPlaylistOp(ctx, store, "tok", libraryPlaylistRequest{Op: "nope"}); err == nil {
+		t.Fatal("unknown playlist op must fail")
+	}
+}
+
+func TestRunPlaylistOpReorderTurnsOrderChangeIntoMoves(t *testing.T) {
+	ctx := context.Background()
+	store := &fakeLibrary{}
+	current := []string{"a", "b", "c", "d"}
+	target := []string{"c", "a", "d", "b"}
+	if _, err := runPlaylistOp(ctx, store, "tok", libraryPlaylistRequest{
+		Op: "reorder", ID: "p.1", Current: current, Target: target,
+	}); err != nil {
+		t.Fatalf("reorder error: %v", err)
+	}
+	if len(store.moves) != 2 || store.moves[0] != [2]int{2, 0} || store.moves[1] != [2]int{3, 2} {
+		t.Fatalf("moves = %v, want [[2 0] [3 2]]", store.moves)
+	}
+	// Applying the recorded moves to the current order reproduces the target.
+	working := append([]string(nil), current...)
+	for _, m := range store.moves {
+		moved := working[m[0]]
+		copy(working[m[0]:], working[m[0]+1:])
+		working = append(working[:len(working)-1], "")
+		copy(working[m[1]+1:], working[m[1]:len(working)-1])
+		working[m[1]] = moved
+	}
+	for i := range target {
+		if working[i] != target[i] {
+			t.Fatalf("after moves = %v, want %v", working, target)
+		}
+	}
+	// A reorder that changes nothing sends no moves.
+	store.moves = nil
+	if _, err := runPlaylistOp(ctx, store, "tok", libraryPlaylistRequest{
+		Op: "reorder", ID: "p.1", Current: current, Target: current,
+	}); err != nil || len(store.moves) != 0 {
+		t.Fatalf("no-op reorder moves=%v err=%v", store.moves, err)
+	}
+	// Mismatched or unfamiliar entries are rejected rather than guessed.
+	if _, err := runPlaylistOp(ctx, store, "tok", libraryPlaylistRequest{
+		Op: "reorder", ID: "p.1", Current: current, Target: target[:3],
+	}); err == nil {
+		t.Fatal("length mismatch reorder must fail")
+	}
+	if _, err := runPlaylistOp(ctx, store, "tok", libraryPlaylistRequest{
+		Op: "reorder", ID: "p.1", Current: current, Target: []string{"z", "b", "c", "d"},
+	}); err == nil {
+		t.Fatal("unknown target entry reorder must fail")
+	}
+}
+
+func TestCallRateMapsStatusesToRatings(t *testing.T) {
+	ctx := context.Background()
+	store := &fakeLibrary{}
+	for _, status := range []string{"LIKE", "like", "DISLIKE", "INDIFFERENT"} {
+		if err := callRate(ctx, store, "tok", "111", status); err != nil {
+			t.Fatalf("callRate(%s) error: %v", status, err)
+		}
+	}
+	want := []ratingSet{
+		{id: "111", value: 1, add: true},
+		{id: "111", value: 1, add: true},
+		{id: "111", value: -1},
+		{id: "111", value: 0},
+	}
+	if len(store.ratingsSet) != len(want) {
+		t.Fatalf("ratings = %+v, want %+v", store.ratingsSet, want)
+	}
+	for i := range want {
+		if store.ratingsSet[i] != want[i] {
+			t.Fatalf("ratings[%d] = %+v, want %+v", i, store.ratingsSet[i], want[i])
+		}
+	}
+	if err := callRate(ctx, store, "tok", "111", "BOGUS"); err == nil {
+		t.Fatal("unknown rating status must fail")
+	}
+}
+
+func TestCallPlaylistOwnedFollowsCanEditAndCatalogRule(t *testing.T) {
+	ctx := context.Background()
+	store := &fakeLibrary{
+		byKind: map[library.Kind][]library.Item{
+			library.KindPlaylists: {
+				{ID: "p.mine", Type: "library-playlists", Name: "Mine", CanEdit: true},
+				{ID: "p.saved", Type: "library-playlists", Name: "Saved", CanEdit: false},
+			},
+		},
+	}
+	if owned, err := callPlaylistOwned(ctx, store, "tok", "p.mine"); err != nil || !owned {
+		t.Fatalf("owned(p.mine) = %v err=%v, want true", owned, err)
+	}
+	if owned, err := callPlaylistOwned(ctx, store, "tok", "p.saved"); err != nil || owned {
+		t.Fatalf("owned(p.saved) = %v err=%v, want false", owned, err)
+	}
+	if owned, err := callPlaylistOwned(ctx, store, "tok", "pl.catalog"); err != nil || owned {
+		t.Fatalf("owned(pl.catalog) = %v err=%v, want false", owned, err)
+	}
+	if owned, err := callPlaylistOwned(ctx, store, "tok", "p.missing"); err != nil || owned {
+		t.Fatalf("owned(p.missing) = %v err=%v, want false", owned, err)
 	}
 }

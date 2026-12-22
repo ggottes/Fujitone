@@ -197,6 +197,13 @@ fun SongActionsMenu(
     isPinned: Boolean = false,
     /** Pins/unpins this track in the Apple Music library; null hides the row. */
     onTogglePin: (() -> Unit)? = null,
+    /**
+     * Whether the open track is in the library, from its own menu lookup; null
+     * hides the add/remove row.
+     */
+    inLibrary: Boolean? = null,
+    /** Adds or removes the open track from the library; null hides the row. */
+    onToggleLibrary: (() -> Unit)? = null,
 ) {
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
     var pickingSleepTimer by remember { mutableStateOf(false) }
@@ -247,6 +254,18 @@ fun SongActionsMenu(
                     IosMenuQuickAction(icon = SfIcons.Share, label = stringResource(R.string.share), onClick = it)
                 }
             }
+        }
+
+        if (inLibrary != null && onToggleLibrary != null && signedIn) {
+            if (startsGroup()) IosMenuSeparator()
+            ActionRow(
+                icon = if (inLibrary) SfIcons.Check else SfIcons.Add,
+                label = stringResource(
+                    if (inLibrary) R.string.remove_from_library else R.string.add_to_library,
+                ),
+                tint = if (inLibrary) palette.accent else null,
+                onClick = onToggleLibrary,
+            )
         }
 
         onTogglePin?.let {

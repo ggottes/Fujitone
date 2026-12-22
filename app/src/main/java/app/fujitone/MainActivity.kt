@@ -4697,6 +4697,7 @@ private fun BitChordApp(
             // The library toggle needs tokens only YouTube can mint, and the
             // rating it comes back with is more authoritative than anything
             // the library feed knew — so the menu asks as it opens.
+            val songMenuState by viewModel.songMenu.collectAsStateWithLifecycle()
             LaunchedEffect(song.videoId) { viewModel.loadSongMenu(song.videoId) }
             // "Remove from this playlist" is only a sentence on a playlist
             // page the account can actually edit, and only for a row that
@@ -4721,6 +4722,8 @@ private fun BitChordApp(
                 fromQueue = fromQueue,
                 signedIn = signedIn,
                 likeStatus = likeStatusOf(song),
+                inLibrary = songMenuState?.inLibrary,
+                onToggleLibrary = songMenuState?.let { { viewModel.toggleSongLibrary(song.videoId) } },
                 onPlayNext = { playNext(song); songActions = null },
                 onAddToQueue = { addToQueue(song); songActions = null },
                 onStartRadio = { startRadio(song); songActions = null },

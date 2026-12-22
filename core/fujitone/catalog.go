@@ -27,6 +27,10 @@ type pageJSON struct {
 	// page itself is a library page such as l.* / p.*).
 	InLibrary bool   `json:"inLibrary,omitempty"`
 	LibraryID string `json:"libraryId,omitempty"`
+	// Owned says whether the signed-in account made a library playlist (so it
+	// can be edited), or false when Apple reports it as a saved playlist. Nil
+	// when the page does not answer the question.
+	Owned *bool `json:"owned,omitempty"`
 }
 
 type sectionJSON struct {

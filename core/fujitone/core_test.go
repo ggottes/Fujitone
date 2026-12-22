@@ -100,6 +100,8 @@ func TestCallWithoutAccountReturnsTypedError(t *testing.T) {
 		"libraryPins":       `{}`,
 		"libraryPin":        `{"id":"l.1","on":true}`,
 		"librarySave":       `{"kind":"album","id":"1","on":true}`,
+		"songMenu":          `{"trackId":"1440857781"}`,
+		"playlistOwned":     `{"id":"p.1"}`,
 		"playlist":          `{"op":"create","title":"Mix"}`,
 		"rate":              `{"trackId":"1440857781","on":true}`,
 		"deviceSlots":       `{}`,
