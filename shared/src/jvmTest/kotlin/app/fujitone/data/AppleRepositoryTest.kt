@@ -395,6 +395,30 @@ class AppleRepositoryTest {
     }
 
     @Test
+    fun releaseLibraryStateReadsAnAlbumsSavedFlag(): Unit = runBlocking {
+        CoreBridgeRegistry.install(
+            FakeBridge(
+                replies = mapOf(
+                    "page" to """
+                        {"kind":"album","title":"Abbey Road","inLibrary":false,"libraryId":"l.42",
+                         "sections":[]}
+                    """.trimIndent(),
+                ),
+            ),
+        )
+        val state = AppleRepository.releaseLibraryState("am:album:42").getOrThrow()
+        assertEquals("l.42", state?.playlistId)
+        assertEquals(false, state?.saved)
+    }
+
+    @Test
+    fun releaseLibraryStateIgnoresNonReleasePages(): Unit = runBlocking {
+        val bridge = FakeBridge(replies = mapOf("page" to """{"kind":"artist","title":"A"}"""))
+        CoreBridgeRegistry.install(bridge)
+        assertEquals(null, AppleRepository.releaseLibraryState("am:artist:42").getOrThrow())
+    }
+
+    @Test
     fun detailPagesMapSongsHeaderAndDescription(): Unit = runBlocking {
         val bridge = FakeBridge(
             replies = mapOf(

@@ -15,6 +15,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import app.fujitone.data.AppleRepository
 import app.fujitone.data.model.Song
 import app.fujitone.data.settings.AppSettings
 import app.fujitone.data.settings.DownloadQuality
@@ -1477,13 +1478,29 @@ object Downloads {
     /**
      * Where this download's bytes are coming from.
      *
-     * Apple Music streams are resolved by the Go core (Faz 4). Until that is
-     * wired there is no URL to fetch: a complete copy in the song cache is
-     * still saved by [prepare]'s fallback.
+     * The Go core resolves the track to its loopback stream bridge at the
+     * chosen rung (efficient / high / lossless) and serves it as a progressive
+     * M4A with a length and byte ranges; [AppleDownloads] fetches it with
+     * resume. A failure to resolve is reported as the sync exception
+     * [prepare] falls back from when a complete copy sits in the song cache.
      */
-    @Suppress("UNUSED_PARAMETER")
-    private suspend fun routeFor(context: Context, track: Song, quality: DownloadQuality): Route {
-        throw IllegalStateException("Downloads are not wired to Apple Music yet")
+    private suspend fun routeFor(
+        @Suppress("UNUSED_PARAMETER") context: Context,
+        track: Song,
+        quality: DownloadQuality,
+    ): Route {
+        val appleQuality = AppleDownloads.qualityFor(quality)
+        val target = AppleRepository.resolveStream(track.videoId, appleQuality).getOrElse { e ->
+            if (e is CancellationException) throw e
+            throw IllegalStateException(
+                e.message?.takeIf { it.isNotBlank() } ?: "Could not resolve this song for download.",
+                e,
+            )
+        }
+        if (target.url.isBlank()) throw IllegalStateException("Could not resolve this song for download.")
+        return AppleDownloads.route(track, target) {
+            AppleRepository.resolveStream(track.videoId, appleQuality).getOrThrow()
+        }
     }
 
     /**

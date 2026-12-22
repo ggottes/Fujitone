@@ -690,7 +690,17 @@ object AppleRepository {
 
     suspend fun setLibraryStatus(token: String): Result<Unit> = unsupported
 
-    suspend fun releaseLibraryState(browseId: String): Result<LibraryState?> = Result.success(null)
+    /**
+     * Whether an album or playlist is saved in the library, read from the
+     * release's own page. A card with no page of its own (a home shelf row)
+     * asks this instead of carrying the state on the page.
+     */
+    suspend fun releaseLibraryState(browseId: String): Result<LibraryState?> {
+        val target = AppleIds.targetOf(browseId) ?: return Result.success(null)
+        if (target.kind != "album" && target.kind != "playlist") return Result.success(null)
+        if (target.blankPage()) return Result.success(null)
+        return applePage(target).map { page -> page.libraryState(target.kind, target) }
+    }
 
     suspend fun setSaved(playlistId: String, saved: Boolean): Result<Unit> {
         val kind = if (playlistId.startsWith("p.")) "playlist" else "album"
