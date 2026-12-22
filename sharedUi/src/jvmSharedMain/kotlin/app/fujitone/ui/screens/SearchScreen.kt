@@ -56,7 +56,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -191,6 +195,9 @@ fun SearchScreen(
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    // Tapping the field swaps the landing page for recent searches; focus is
+    // kept across configuration changes so the recents do not vanish on rotate.
+    var fieldFocused by rememberSaveable { mutableStateOf(false) }
     // Tapping the search tab from the nav bar sets focusRequested;
     // respond by focusing the field and opening the keyboard.
     LaunchedEffect(focusRequested) {
@@ -250,6 +257,7 @@ fun SearchScreen(
                     onQueryChange = onQueryChange,
                     onSubmit = onSubmit,
                     focusRequester = focusRequester,
+                    onFocusChanged = { fieldFocused = it },
                     placeholder = if (searchingLibrary) {
                         stringResource(Res.string.search_library_hint)
                     } else if (searchingAddons) {
@@ -344,25 +352,16 @@ fun SearchScreen(
                 }
                 results == null -> {
                     if (searchShowsLanding(query, hasResults = false, suggesting = suggesting)) {
-                        // iOS 27's Search tab opens on its large title, what was
-                        // searched before, and then Apple's Discover shelves and
-                        // category tiles — in that order, under the field.
-                        if (!showField) {
-                            item(key = "search:title") {
-                                Text(
-                                    text = stringResource(Res.string.search),
-                                    style = MaterialTheme.typography.displayLarge,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.padding(
-                                        start = PAGE_GUTTER,
-                                        end = PAGE_GUTTER,
-                                        top = 4.dp,
-                                        bottom = 8.dp,
-                                    ),
-                                )
-                            }
-                        }
-                        if (history.isNotEmpty()) {
+                        // iOS 27's Search tab opens on its large title and Apple's
+                        // category tiles + Discover shelves. Tapping the field is
+                        // what brings out what was searched before; the recents
+                        // never push the categories off the opening page.
+                        val landingMode = searchLandingMode(
+                            query = query,
+                            focused = fieldFocused,
+                            hasHistory = history.isNotEmpty(),
+                        )
+                        if (landingMode == SearchLandingMode.RECENTS) {
                             recentSearches(
                                 history = history,
                                 currentSong = currentSong,
@@ -373,16 +372,32 @@ fun SearchScreen(
                                 onClear = onHistoryClear,
                                 onSongSwipe = onSongSwipe,
                             )
-                        }
-                        searchLandingShelves(
-                            landing = landing,
-                            onRetry = onLandingRetry,
-                            onItemClick = onLandingItemClick,
-                            onItemLongPress = onLandingLongPress,
-                            onShowAll = onLandingShowAll,
-                        )
-                        if (history.isEmpty() && landing == null) {
-                            item(key = "search:empty") { MessageState(stringResource(Res.string.search_empty)) }
+                        } else {
+                            if (!showField) {
+                                item(key = "search:title") {
+                                    Text(
+                                        text = stringResource(Res.string.search),
+                                        style = MaterialTheme.typography.displayLarge,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        modifier = Modifier.padding(
+                                            start = PAGE_GUTTER,
+                                            end = PAGE_GUTTER,
+                                            top = 4.dp,
+                                            bottom = 8.dp,
+                                        ),
+                                    )
+                                }
+                            }
+                            searchLandingShelves(
+                                landing = landing,
+                                onRetry = onLandingRetry,
+                                onItemClick = onLandingItemClick,
+                                onItemLongPress = onLandingLongPress,
+                                onShowAll = onLandingShowAll,
+                            )
+                            if (landing == null) {
+                                item(key = "search:empty") { MessageState(stringResource(Res.string.search_empty)) }
+                            }
                         }
                     } else if (history.isEmpty()) {
                         item(key = "search:empty") { MessageState(stringResource(Res.string.search_empty)) }
@@ -567,7 +582,7 @@ private fun LazyListScope.searchLandingShelves(
                 onAction = onRetry,
             )
         }
-        is UiState.Success -> landing.data.forEachIndexed { index, shelf ->
+        is UiState.Success -> searchLandingShelvesOrdered(landing.data).forEachIndexed { index, shelf ->
             item(key = "search:landing:$index:${shelf.title}") {
                 SearchLandingShelf(
                     shelf = shelf,
@@ -584,7 +599,7 @@ private fun LazyListScope.searchLandingShelves(
 private const val LANDING_ROW_PREVIEW = 5
 
 /** How many tiles a landing page's category grid previews before "Show all". */
-private const val LANDING_GRID_PREVIEW = 6
+private const val LANDING_GRID_PREVIEW = 12
 
 /** The marker title [searchDiscoverMatches] gives the related-content shelf. */
 internal const val SEARCH_DISCOVER_TITLE = "Discover"

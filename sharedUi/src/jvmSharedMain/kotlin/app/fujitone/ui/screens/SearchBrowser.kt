@@ -35,6 +35,33 @@ fun searchShowsLanding(query: String, hasResults: Boolean, suggesting: Boolean):
     query.isBlank() && !hasResults && !suggesting
 
 /**
+ * What the empty query shows: the landing page (categories and shelves) until
+ * the field is tapped, then the recent searches while the field is focused and
+ * something was searched before. A typed query always means results/typing.
+ */
+enum class SearchLandingMode { LANDING, RECENTS, TYPING }
+
+fun searchLandingMode(query: String, focused: Boolean, hasHistory: Boolean): SearchLandingMode = when {
+    query.isNotBlank() -> SearchLandingMode.TYPING
+    focused && hasHistory -> SearchLandingMode.RECENTS
+    else -> SearchLandingMode.LANDING
+}
+
+/**
+ * Apple's category tiles on the search landing page: the shelf titled like
+ * "Browse Categories", or the brick-styled grid that carries the same tiles.
+ */
+fun searchCategoryShelf(landing: List<HomeShelf>): HomeShelf? =
+    landing.firstOrNull { it.title.contains("categor", ignoreCase = true) }
+        ?: landing.firstOrNull { it.style.equals("brick", ignoreCase = true) }
+
+/** Landing shelves with the category grid first, everything else after it in Apple's order. */
+fun searchLandingShelvesOrdered(landing: List<HomeShelf>): List<HomeShelf> {
+    val category = searchCategoryShelf(landing) ?: return landing
+    return listOf(category) + landing.filterNot { it === category }
+}
+
+/**
  * The promoted card at the head of an "All" result page: Apple's own top hit
  * when the core sent one, otherwise simply the first row of the answer.
  */

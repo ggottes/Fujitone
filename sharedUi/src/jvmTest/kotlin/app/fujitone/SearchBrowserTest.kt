@@ -7,9 +7,13 @@ import app.fujitone.data.model.SearchFilter
 import app.fujitone.data.model.SearchResult
 import app.fujitone.data.model.ShelfItem
 import app.fujitone.data.model.Song
+import app.fujitone.ui.screens.SearchLandingMode
 import app.fujitone.ui.screens.searchBrowseSections
+import app.fujitone.ui.screens.searchCategoryShelf
 import app.fujitone.ui.screens.searchDiscoverMatches
 import app.fujitone.ui.screens.searchFilterFor
+import app.fujitone.ui.screens.searchLandingMode
+import app.fujitone.ui.screens.searchLandingShelvesOrdered
 import app.fujitone.ui.screens.searchShowsLanding
 import app.fujitone.ui.screens.searchSongTracks
 import app.fujitone.ui.screens.searchTopResult
@@ -53,6 +57,28 @@ class SearchBrowserTest {
         assertFalse(searchShowsLanding("beatles", hasResults = false, suggesting = false))
         assertFalse(searchShowsLanding("", hasResults = true, suggesting = false))
         assertFalse(searchShowsLanding("", hasResults = false, suggesting = true))
+    }
+
+    @Test
+    fun `the empty query shows categories until the field is tapped with history`() {
+        assertEquals(SearchLandingMode.LANDING, searchLandingMode("", focused = false, hasHistory = true))
+        assertEquals(SearchLandingMode.LANDING, searchLandingMode("", focused = true, hasHistory = false))
+        assertEquals(SearchLandingMode.RECENTS, searchLandingMode("", focused = true, hasHistory = true))
+        assertEquals(SearchLandingMode.TYPING, searchLandingMode("pop", focused = true, hasHistory = true))
+        assertEquals(SearchLandingMode.TYPING, searchLandingMode("pop", focused = false, hasHistory = false))
+    }
+
+    @Test
+    fun `category tiles lead the landing shelves`() {
+        val categories = HomeShelf(title = "Browse Categories", items = emptyList(), style = "brick")
+        val discover = HomeShelf(title = "Discover", items = emptyList(), style = "square")
+        val landing = listOf(discover, categories)
+        assertEquals(categories, searchCategoryShelf(landing))
+        assertEquals(listOf(categories, discover), searchLandingShelvesOrdered(landing))
+        val brickOnly = HomeShelf(title = "Genres", items = emptyList(), style = "Brick")
+        assertEquals(brickOnly, searchCategoryShelf(listOf(brickOnly)))
+        assertNull(searchCategoryShelf(listOf(discover)))
+        assertEquals(listOf(discover), searchLandingShelvesOrdered(listOf(discover)))
     }
 
     @Test
