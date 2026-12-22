@@ -598,6 +598,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _account = MutableStateFlow<Account?>(null)
     val account: StateFlow<Account?> = _account.asStateFlow()
 
+    /**
+     * The account the listener pages currently belong to; changed on an
+     * account switch. Declared ahead of the init block: loadHome() and
+     * friends read it through listenerKey() while the class is still being
+     * constructed.
+     */
+    private var activeAccountId: String = "main"
+
     /** Every Apple Account signed in on this device, as the core lists it. */
     private val _accounts = MutableStateFlow<List<CoreAccount>>(emptyList())
     val accounts: StateFlow<List<CoreAccount>> = _accounts.asStateFlow()
@@ -3486,9 +3494,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _account.value, _library.value, _history.value, _playlists.value, _playlistOwned.value,
         )
     }
-
-    /** The account the listener pages currently belong to; changed on an account switch. */
-    private var activeAccountId: String = "main"
 
     private fun listenerKey(): String = listenerCacheKey("apple", activeAccountId)
 
