@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import app.fujitone.data.model.HomeShelf
 import app.fujitone.data.model.ShelfItem
 import app.fujitone.data.model.Song
@@ -51,37 +52,59 @@ fun ShelfShowAllScreen(
                     val showAll = shelfShowAllAction(shelf, onShelfShowAll)
                     val shelfTitle = shelf.title
                     val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelfTitle) }
-                    when (shelf.style) {
-                        "hero", "featured" -> item(key = key) {
-                            HeroCarousel(shelf, openItem, onItemLongPress)
-                        }
-                        "text" -> if (shelf.subtitle.isNotBlank()) item(key = key) { TextSection(shelf) }
-                        "links" -> item(key = key) { LinksSection(shelf, openItem) }
-                        "tracks", "list" -> item(key = key) {
-                            EditorialTrackShelf(
-                                shelf = shelf,
-                                onItemClick = openItem,
-                                onItemLongPress = onItemLongPress,
-                                onShowAll = showAll,
-                                currentSong = currentSong,
-                                isPlaying = isPlaying,
-                            )
-                        }
-                        else -> item(key = key) {
-                            Shelf(
-                                shelf = shelf,
-                                onItemClick = openItem,
-                                onItemLongPress = onItemLongPress,
-                                currentSong = currentSong,
-                                isPlaying = isPlaying,
-                                largeHeader = true,
-                                cardWidth = EDITORIAL_SHELF_CARD_WIDTH,
-                                onShowAll = showAll,
-                            )
-                        }
+                    item(key = key) {
+                        EditorialShelfSection(
+                            shelf = shelf,
+                            onItemClick = openItem,
+                            onItemLongPress = onItemLongPress,
+                            onShowAll = showAll,
+                            currentSong = currentSong,
+                            isPlaying = isPlaying,
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * One editorial shelf drawn in Apple's own style: a hero carousel, a
+ * paragraph, a link grid, a two-column track list, or a card row. Shared by
+ * shelf "See All" pages and detail pages that carry editorial sections.
+ */
+@Composable
+fun EditorialShelfSection(
+    shelf: HomeShelf,
+    onItemClick: (ShelfItem) -> Unit,
+    onItemLongPress: ((ShelfItem) -> Unit)? = null,
+    onShowAll: (() -> Unit)? = null,
+    currentSong: Song? = null,
+    isPlaying: Boolean = false,
+    largeHeader: Boolean = true,
+    cardWidth: Dp = EDITORIAL_SHELF_CARD_WIDTH,
+) {
+    when (shelf.style.lowercase()) {
+        "hero", "featured" -> HeroCarousel(shelf, onItemClick, onItemLongPress)
+        "text" -> if (shelf.subtitle.isNotBlank()) TextSection(shelf)
+        "links" -> LinksSection(shelf, onItemClick)
+        "tracks", "list" -> EditorialTrackShelf(
+            shelf = shelf,
+            onItemClick = onItemClick,
+            onItemLongPress = onItemLongPress,
+            onShowAll = onShowAll,
+            currentSong = currentSong,
+            isPlaying = isPlaying,
+        )
+        else -> Shelf(
+            shelf = shelf,
+            onItemClick = onItemClick,
+            onItemLongPress = onItemLongPress,
+            currentSong = currentSong,
+            isPlaying = isPlaying,
+            largeHeader = largeHeader,
+            cardWidth = cardWidth,
+            onShowAll = onShowAll,
+        )
     }
 }

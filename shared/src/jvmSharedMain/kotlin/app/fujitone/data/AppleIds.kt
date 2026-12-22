@@ -13,6 +13,24 @@ import app.fujitone.data.model.BrowseType
 object AppleIds {
     const val PREFIX = "am:"
 
+    /** A link item with an external URL rather than an Apple page target. */
+    const val URL_KIND = "url"
+    const val LINK_KIND = "link"
+
+    /** Apple page kinds that open as a page of shelves (`ShelfShowAll`). */
+    val EDITORIAL_PAGE_KINDS = setOf(
+        "room",
+        "multiroom",
+        "curator",
+        "grouping",
+        "recommendation",
+        "charts",
+        "chart",
+        "label",
+        "view",
+        "artist-view",
+    )
+
     fun encode(kind: String, id: String): String = PREFIX + kind + ":" + id
 
     fun isApple(browseId: String): Boolean = browseId.startsWith(PREFIX)
@@ -34,7 +52,55 @@ object AppleIds {
         "album" -> BrowseType.ALBUM
         "artist" -> BrowseType.ARTIST
         "playlist" -> BrowseType.PLAYLIST
-        "station", "curator", "folder", "link", "video", "song" -> BrowseType.OTHER
+        "artist-view",
+        "station",
+        "curator",
+        "folder",
+        "link",
+        "video",
+        "song",
+        "room",
+        "multiroom",
+        "grouping",
+        "recommendation",
+        "charts",
+        "chart",
+        "label",
+        "view",
+        "library-artist",
+        "library-folder",
+        URL_KIND,
+        -> BrowseType.OTHER
         else -> null
+    }
+
+    /** Where a shelf or section card goes when tapped. */
+    enum class ShelfDestination {
+        /** A playable track: starts its radio. */
+        SONG,
+        /** An external web link: opens outside the app. */
+        EXTERNAL_URL,
+        /** An editorial page: opens as a page of shelves. */
+        EDITORIAL_PAGE,
+        /** An album, playlist, artist, station or other detail page. */
+        DETAIL,
+        NONE,
+    }
+
+    fun shelfDestination(hasSong: Boolean, browseId: String?): ShelfDestination = when {
+        hasSong -> ShelfDestination.SONG
+        browseId == null -> ShelfDestination.NONE
+        !isApple(browseId) -> ShelfDestination.DETAIL
+        kindOf(browseId) == URL_KIND -> ShelfDestination.EXTERNAL_URL
+        kindOf(browseId) == LINK_KIND -> {
+            val target = idOf(browseId)
+            if (target.startsWith("http://") || target.startsWith("https://")) {
+                ShelfDestination.EXTERNAL_URL
+            } else {
+                ShelfDestination.NONE
+            }
+        }
+        kindOf(browseId) in EDITORIAL_PAGE_KINDS -> ShelfDestination.EDITORIAL_PAGE
+        else -> ShelfDestination.DETAIL
     }
 }

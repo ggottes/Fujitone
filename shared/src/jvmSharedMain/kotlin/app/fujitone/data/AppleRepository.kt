@@ -5,6 +5,7 @@ import app.fujitone.data.model.AccountChannel
 import app.fujitone.data.model.ArtistPage
 import app.fujitone.data.model.BrowseItem
 import app.fujitone.data.model.BrowseType
+import app.fujitone.data.model.DetailPage
 import app.fujitone.data.model.HomeFeed
 import app.fujitone.data.model.HomeShelf
 import app.fujitone.data.model.KeyedMix
@@ -20,6 +21,7 @@ import app.fujitone.data.model.ShelfItem
 import app.fujitone.data.model.ShelfLayout
 import app.fujitone.data.model.Song
 import app.fujitone.data.model.SongMenu
+import app.fujitone.data.model.UiState
 import app.fujitone.data.model.UserPlaylist
 import app.fujitone.data.model.VersionTimeMap
 import app.fujitone.data.model.WatchTarget
@@ -330,6 +332,46 @@ object AppleRepository {
         val owned: Boolean? = null,
         val header: BrowseHeader? = null,
         val description: String? = null,
+        /** Apple's shelves for the page besides its track list (albums, similar artists…). */
+        val sections: List<HomeShelf> = emptyList(),
+    )
+
+    /**
+     * One Apple page as the app's unified detail model: header, playable
+     * tracks, and every remaining shelf. Works for any Apple page kind,
+     * including editorial rooms and stations whose tracks may be empty while
+     * their shelves still carry the page's content.
+     */
+    suspend fun detailPage(browseId: String): Result<DetailPage> {
+        if (browseId == LIKED_MUSIC) {
+            return library().map { page ->
+                DetailPage(
+                    browseId = browseId,
+                    title = LIKED_TITLE,
+                    subtitle = "",
+                    thumbnailUrl = page.likedSongs.firstNotNullOfOrNull { it.thumbnailUrl },
+                    songs = UiState.Success(page.likedSongs),
+                    type = BrowseType.PLAYLIST,
+                    kind = "liked",
+                )
+            }
+        }
+        val kind = AppleIds.kindOf(browseId)
+            ?: return Result.success(emptyDetailPage(browseId, ""))
+        val id = AppleIds.idOf(browseId)
+        if (id.isBlank()) return Result.success(emptyDetailPage(browseId, kind))
+        val type = AppleIds.browseType(browseId) ?: BrowseType.OTHER
+        return applePage(kind, id).map { page -> page.toDetailPage(browseId, kind, type) }
+    }
+
+    private fun emptyDetailPage(browseId: String, kind: String) = DetailPage(
+        browseId = browseId,
+        title = "",
+        subtitle = "",
+        thumbnailUrl = null,
+        songs = UiState.Success(emptyList()),
+        type = BrowseType.OTHER,
+        kind = kind,
     )
 
     suspend fun browseSongs(browseId: String): Result<SongPage> {
@@ -510,7 +552,29 @@ object AppleRepository {
             thumbnailUrl = squareArtwork(imageUrl.ifBlank { wideUrl }),
         ),
         description = description.takeIf { it.isNotBlank() },
+        sections = contentSections(),
     )
+
+    private fun ApplePageDto.toDetailPage(browseId: String, kind: String, type: BrowseType): DetailPage = DetailPage(
+        browseId = browseId,
+        title = title,
+        subtitle = subtitle,
+        thumbnailUrl = squareArtwork(imageUrl.ifBlank { wideUrl }),
+        songs = UiState.Success(trackSongs()),
+        type = type,
+        sections = contentSections(),
+        description = description.takeIf { it.isNotBlank() },
+        kind = this.kind.ifBlank { kind },
+    )
+
+    /**
+     * Apple's shelves besides the track list that became [trackSongs]. A
+     * tracks or list shelf is the page's song list already, so keeping it here
+     * would draw those rows twice.
+     */
+    private fun ApplePageDto.contentSections(): List<HomeShelf> = sections
+        .filter { it.kind != "tracks" && it.kind != "list" }
+        .mapNotNull { it.toHomeShelf() }
 
     /** The playable tracks of a detail page: its tracks shelf, or every song it carries. */
     private fun ApplePageDto.trackSongs(): List<Song> {
@@ -630,7 +694,13 @@ object AppleRepository {
             else -> if (items.all { it.isVideo }) ShelfLayout.VIDEO else ShelfLayout.CARDS
         }
         val more = when {
-            moreId.isNotBlank() -> AppleIds.encode(moreKind.ifBlank { "link" }, moreId)
+            moreKind.isNotBlank() && moreId.isNotBlank() -> AppleIds.encode(moreKind, moreId)
+            moreKind.isNotBlank() && moreGenreId.isNotBlank() -> AppleIds.encode(moreKind, moreGenreId)
+            moreKind.isNotBlank() && morePath.isNotBlank() -> AppleIds.encode(moreKind, morePath)
+            moreKind.isNotBlank() && moreView.isNotBlank() -> AppleIds.encode(moreKind, moreView)
+            moreId.isNotBlank() -> AppleIds.encode("link", moreId)
+            moreUrl.isNotBlank() && (moreUrl.startsWith("http://") || moreUrl.startsWith("https://")) ->
+                AppleIds.encode(AppleIds.URL_KIND, moreUrl)
             else -> null
         }
         return HomeShelf(
@@ -703,8 +773,16 @@ object AppleRepository {
             }
         }
         "link" -> {
-            val target = targetId.ifBlank { id }
-            if (title.isBlank() || target.isBlank()) {
+            val web = url.trim()
+            val target = targetId.ifBlank { targetGenreId.ifBlank { targetPath.ifBlank { web } } }
+            val link = when {
+                targetKind.isNotBlank() && target.isNotBlank() -> AppleIds.encode(targetKind, target)
+                targetKind.isNotBlank() -> AppleIds.encode(targetKind, id)
+                web.startsWith("http://") || web.startsWith("https://") -> AppleIds.encode(AppleIds.URL_KIND, web)
+                id.isNotBlank() -> AppleIds.encode(AppleIds.LINK_KIND, id)
+                else -> null
+            }
+            if (title.isBlank() || link == null) {
                 null
             } else {
                 ShelfItem(
@@ -712,7 +790,7 @@ object AppleRepository {
                     subtitle = subtitle,
                     thumbnailUrl = squareArtwork(artwork.ifBlank { wideArtwork }),
                     videoId = null,
-                    browseId = AppleIds.encode(targetKind.ifBlank { "link" }, target),
+                    browseId = link,
                     isVideo = false,
                     badge = badge,
                     note = note,

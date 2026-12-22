@@ -1,8 +1,10 @@
 package fujitone
 
 import (
+	"context"
 	"strings"
 
+	"github.com/SyngUp/amcore-hiro-go/ampapi"
 	"github.com/SyngUp/amcore-hiro-go/ampapi/browse"
 	"github.com/SyngUp/amcore-hiro-go/ampapi/library"
 	"github.com/SyngUp/amcore-hiro-go/amsdk"
@@ -103,6 +105,34 @@ func (c *Core) page(accountID, kind, id string) *Result {
 	if err != nil {
 		return fail(err)
 	}
+	if kind == "station" {
+		return c.stationPage(accountID, sf, id)
+	}
+	return c.pageWith(accountID, bc, sf, tok, kind, id)
+}
+
+// pageBrowser is the slice of browse.Client the page endpoint calls, kept as
+// an interface so the kind dispatch can be tested with fixtures.
+type pageBrowser interface {
+	RichAlbum(ctx context.Context, storefront, id string, opts browse.DetailOptions) (*browse.RichAlbumPage, error)
+	RichPlaylist(ctx context.Context, storefront, id string, opts browse.DetailOptions) (*browse.RichPlaylistPage, error)
+	RichArtist(ctx context.Context, storefront, id string, opts browse.DetailOptions) (*browse.RichArtistPage, error)
+	Curator(ctx context.Context, storefront, curatorID string, opts browse.EditorialOptions) (*browse.Page, error)
+	MultiRoom(ctx context.Context, storefront, multiRoomID string, opts browse.EditorialOptions) (*browse.Page, error)
+	Room(ctx context.Context, storefront, roomID string, opts browse.EditorialOptions) (*browse.Page, error)
+	Grouping(ctx context.Context, storefront, nameOrID string, opts browse.EditorialOptions) (*browse.Page, error)
+	RecommendationSeeAll(ctx context.Context, mediaUserToken, recID string, opts browse.ListenNowOptions) (*browse.Page, error)
+}
+
+func kindPage(page pageJSON, kind string) pageJSON {
+	page.Kind = kind
+	return page
+}
+
+// pageWith fetches one page kind through bc and shapes it as pageJSON. The
+// station kind needs the SDK's service client instead and is handled by
+// stationPage.
+func (c *Core) pageWith(accountID string, bc pageBrowser, sf, tok, kind, id string) *Result {
 	ctx := accountCtx(accountID)
 	opts := browse.DetailOptions{MediaUserToken: tok}
 	switch kind {
@@ -113,7 +143,7 @@ func (c *Core) page(accountID, kind, id string) *Result {
 		}
 		c.noteItemsHints(sf, p.Tracks)
 		c.noteSectionsHints(sf, p.Sections)
-		return ok(pageFromRich(p.Album, firstNonBlank(p.Notes, p.Tagline), p.Tracks, p.Sections))
+		return ok(kindPage(pageFromRich(p.Album, firstNonBlank(p.Notes, p.Tagline), p.Tracks, p.Sections), kind))
 	case "playlist":
 		if strings.HasPrefix(id, "p.") {
 			return c.libraryPlaylistPage(accountID, id)
@@ -130,7 +160,7 @@ func (c *Core) page(accountID, kind, id string) *Result {
 		}
 		album := p.Playlist
 		album.Subtitle = sub
-		return ok(pageFromRich(album, p.Description, p.Tracks, p.Sections))
+		return ok(kindPage(pageFromRich(album, p.Description, p.Tracks, p.Sections), kind))
 	case "artist":
 		p, err := bc.RichArtist(ctx, sf, id, opts)
 		if err != nil {
@@ -138,7 +168,7 @@ func (c *Core) page(accountID, kind, id string) *Result {
 		}
 		c.noteItemsHints(sf, p.TopSongs)
 		c.noteSectionsHints(sf, p.Sections)
-		page := pageFromRich(p.Artist, p.Bio, p.TopSongs, p.Sections)
+		page := kindPage(pageFromRich(p.Artist, p.Bio, p.TopSongs, p.Sections), kind)
 		if len(p.Albums) > 0 {
 			items := make([]itemJSON, 0, len(p.Albums))
 			for _, it := range p.Albums {
@@ -153,28 +183,28 @@ func (c *Core) page(accountID, kind, id string) *Result {
 			return fail(err)
 		}
 		c.noteSectionsHints(sf, p.Sections)
-		return ok(toPage(p))
+		return ok(kindPage(toPage(p), kind))
 	case "multiroom":
 		p, err := bc.MultiRoom(ctx, sf, id, browse.EditorialOptions{MediaUserToken: tok})
 		if err != nil {
 			return fail(err)
 		}
 		c.noteSectionsHints(sf, p.Sections)
-		return ok(toPage(p))
+		return ok(kindPage(toPage(p), kind))
 	case "room":
 		p, err := bc.Room(ctx, sf, id, browse.EditorialOptions{MediaUserToken: tok})
 		if err != nil {
 			return fail(err)
 		}
 		c.noteSectionsHints(sf, p.Sections)
-		return ok(toPage(p))
+		return ok(kindPage(toPage(p), kind))
 	case "grouping":
 		p, err := bc.Grouping(ctx, sf, id, browse.EditorialOptions{MediaUserToken: tok})
 		if err != nil {
 			return fail(err)
 		}
 		c.noteSectionsHints(sf, p.Sections)
-		return ok(toPage(p))
+		return ok(kindPage(toPage(p), kind))
 	case "recommendation":
 		// A Listen Now shelf's "See All": Apple expands one personal
 		// recommendation into its full grid.
@@ -186,31 +216,45 @@ func (c *Core) page(accountID, kind, id string) *Result {
 			return fail(err)
 		}
 		c.noteSectionsHints(sf, p.Sections)
-		return ok(toPage(p))
-	case "station":
-		mgr, err := c.manager()
-		if err != nil {
-			return fail(err)
-		}
-		info, err := mgr.AMPClient().Station(ctx, sf, id)
-		if err != nil {
-			return fail(err)
-		}
-		cl, err := c.client()
-		if err != nil {
-			return fail(err)
-		}
-		data, err := cl.Data(ctx)
-		if err != nil {
-			return fail(err)
-		}
-		songs, _ := data.NextSongs(ctx, id, 50)
-		c.noteSongsHints(accountID, songs)
-		page := pageJSON{Title: info.Name, Subtitle: info.Format, ImageURL: info.ArtworkURL, WideURL: info.ArtworkURL}
-		page.Sections = []sectionJSON{songsSection(songs)}
-		return ok(page)
+		return ok(kindPage(toPage(p), kind))
 	}
 	return fail(&Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "page kind " + kind})
+}
+
+// stationPage serves an Apple Music radio station's page: its artwork and name
+// as the header, and the tracks it would play next as one list.
+func (c *Core) stationPage(accountID, sf, id string) *Result {
+	mgr, err := c.manager()
+	if err != nil {
+		return fail(err)
+	}
+	ctx := accountCtx(accountID)
+	info, err := mgr.AMPClient().Station(ctx, sf, id)
+	if err != nil {
+		return fail(err)
+	}
+	cl, err := c.client()
+	if err != nil {
+		return fail(err)
+	}
+	data, err := cl.Data(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	songs, _ := data.NextSongs(ctx, id, 50)
+	c.noteSongsHints(accountID, songs)
+	return ok(stationPageJSON(info, songs))
+}
+
+func stationPageJSON(info ampapi.StationInfo, songs []amsdk.Song) pageJSON {
+	return pageJSON{
+		Kind:     "station",
+		Title:    info.Name,
+		Subtitle: info.Format,
+		ImageURL: info.ArtworkURL,
+		WideURL:  info.ArtworkURL,
+		Sections: []sectionJSON{songsSection(songs)},
+	}
 }
 
 func firstNonBlank(values ...string) string {
@@ -259,7 +303,7 @@ func (c *Core) libraryPlaylistPage(accountID, id string) *Result {
 		return fail(err)
 	}
 	c.noteSongsHints(accountID, songs)
-	page := pageJSON{Sections: []sectionJSON{songsSection(songs)}}
+	page := pageJSON{Kind: "playlist", Sections: []sectionJSON{songsSection(songs)}}
 	if pg, perr := data.Library().Items(ctx, library.KindPlaylists, library.ItemsOptions{Limit: 100}); perr == nil {
 		for _, it := range pg.Items {
 			if it.ID == id {
@@ -295,7 +339,7 @@ func (c *Core) groupingPage(accountID, name string) *Result {
 		return fail(err)
 	}
 	c.noteSectionsHints(sf, p.Sections)
-	return ok(toPage(p))
+	return ok(kindPage(toPage(p), "grouping"))
 }
 
 // radioSongs asks the core for a station seeded by one track and returns the

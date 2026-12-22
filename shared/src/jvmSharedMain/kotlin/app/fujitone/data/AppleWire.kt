@@ -50,6 +50,10 @@ internal data class AppleItemDto(
     val url: String = "",
     val targetKind: String = "",
     val targetId: String = "",
+    val targetGenreId: String = "",
+    val targetResourceType: String = "",
+    val targetView: String = "",
+    val targetPath: String = "",
 )
 
 @Serializable
@@ -61,12 +65,18 @@ internal data class AppleSectionDto(
     val moreUrl: String = "",
     val moreKind: String = "",
     val moreId: String = "",
+    val moreGenreId: String = "",
+    val moreResourceType: String = "",
+    val moreView: String = "",
+    val morePath: String = "",
+    val next: String = "",
     val seed: AppleItemDto? = null,
     val items: List<AppleItemDto> = emptyList(),
 )
 
 @Serializable
 internal data class ApplePageDto(
+    val kind: String = "",
     val title: String = "",
     val subtitle: String = "",
     val description: String = "",

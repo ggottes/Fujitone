@@ -279,6 +279,9 @@ private const val LOGO_RETRY_DELAY_MS = 800L
 /** Vector signatures decode at this width so small files stay crisp laid out large. */
 private const val SVG_DECODE_WIDTH = 1600
 
+/** Shelf styles drawn by [EditorialShelfSection] rather than the card row. */
+private val EDITORIAL_SHELF_STYLES = setOf("hero", "featured", "text", "links", "tracks", "list")
+
 private val CREDIT_SEPARATOR = Regex(""",\s|\s&\s|\s(?:x|and|feat\.?|ft\.?|with)\s""", RegexOption.IGNORE_CASE)
 
 /** Whether this reads as several artists credited together rather than one name. */
@@ -310,6 +313,8 @@ fun DetailScreen(
     /** The Play button: the songs from the top, in order. */
     onPlay: (List<Song>) -> Unit,
     onSectionItemClick: (ShelfItem) -> Unit,
+    /** A shelf's "See all" on this page, when Apple gave the shelf a page of its own. */
+    onShelfShowAll: ((HomeShelf) -> Unit)? = null,
     onArtistClick: (String, String) -> Unit,
     onAddSuggested: (Song) -> Unit,
     contentPadding: PaddingValues,
@@ -731,7 +736,7 @@ fun DetailScreen(
                         onSongLongPress = onSongLongPress,
                         onSongSwipe = onSongSwipe,
                     )
-                } else if (isArtist) {
+                } else if (isArtist && state.data.isNotEmpty()) {
                     // An artist's full song list would bury the album shelves, so
                     // it pages sideways four at a time and stops at twenty.
                     item {
@@ -852,34 +857,96 @@ fun DetailScreen(
                 }
             }
 
-            // Albums / Singles & EPs carousels (artist pages).
-            items(page.sections) { shelf ->
-                val canShowAll = shelf.items.size > ARTIST_ROW_MAX_ITEMS
-                val displayItems = remember(shelf.items) {
-                    if (canShowAll) shelf.items.take(ARTIST_ROW_MAX_ITEMS) else shelf.items
+            // Albums / Singles & EPs carousels (artist pages), or Apple's
+            // editorial shelves on any other page that carries them.
+            if (isArtist) {
+                items(page.sections) { shelf ->
+                    val canShowAll = shelf.items.size > ARTIST_ROW_MAX_ITEMS
+                    val displayItems = remember(shelf.items) {
+                        if (canShowAll) shelf.items.take(ARTIST_ROW_MAX_ITEMS) else shelf.items
+                    }
+                    Column(Modifier.padding(top = 22.dp)) {
+                        SectionHeading(
+                            title = shelf.title,
+                            palette = palette,
+                            onShowAll = if (canShowAll) { { onActiveShelfChange(shelf) } } else null,
+                            horizontalPadding = ARTIST_CONTENT_GUTTER,
+                        )
+                        val carouselState = rememberLazyListState()
+                        LazyRow(
+                            state = carouselState,
+                            contentPadding = PaddingValues(horizontal = ARTIST_CONTENT_GUTTER),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            flingBehavior = rememberSnapFlingBehavior(lazyListState = carouselState),
+                        ) {
+                            items(displayItems) { item ->
+                                SectionCard(
+                                    item = item,
+                                    palette = palette,
+                                    onClick = { onSectionItemClick(item) },
+                                    onLongPress = onSectionItemLongPress?.let { { it(item) } },
+                                    modifier = Modifier.width(if (item.isVideo) VIDEO_CARD_WIDTH else SHELF_CARD_WIDTH),
+                                )
+                            }
+                        }
+                    }
                 }
-                Column(Modifier.padding(top = 22.dp)) {
-                    SectionHeading(
-                        title = shelf.title,
-                        palette = palette,
-                        onShowAll = if (canShowAll) { { onActiveShelfChange(shelf) } } else null,
-                        horizontalPadding = ARTIST_CONTENT_GUTTER,
-                    )
-                    val carouselState = rememberLazyListState()
-                    LazyRow(
-                        state = carouselState,
-                        contentPadding = PaddingValues(horizontal = ARTIST_CONTENT_GUTTER),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        flingBehavior = rememberSnapFlingBehavior(lazyListState = carouselState),
-                    ) {
-                        items(displayItems) { item ->
-                            SectionCard(
-                                item = item,
+            } else {
+                itemsIndexed(
+                    page.sections,
+                    key = { index, shelf -> "section:$index:${shelf.style}:${shelf.title}" },
+                ) { _, shelf ->
+                    if (shelf.style.lowercase() in EDITORIAL_SHELF_STYLES) {
+                        EditorialShelfSection(
+                            shelf = shelf,
+                            onItemClick = onSectionItemClick,
+                            onItemLongPress = onSectionItemLongPress,
+                            onShowAll = if (onShelfShowAll != null && shelf.moreBrowseId != null) {
+                                { onShelfShowAll(shelf) }
+                            } else {
+                                null
+                            },
+                            currentSong = currentSong,
+                            isPlaying = isPlaying,
+                        )
+                    } else {
+                        val canShowAll = shelf.items.size > ARTIST_ROW_MAX_ITEMS
+                        val displayItems = remember(shelf.items) {
+                            if (canShowAll) shelf.items.take(ARTIST_ROW_MAX_ITEMS) else shelf.items
+                        }
+                        val showAll: (() -> Unit)? = when {
+                            shelf.moreBrowseId != null && onShelfShowAll != null -> {
+                                { onShelfShowAll(shelf) }
+                            }
+                            canShowAll -> {
+                                { onActiveShelfChange(shelf) }
+                            }
+                            else -> null
+                        }
+                        Column(Modifier.padding(top = 22.dp)) {
+                            SectionHeading(
+                                title = shelf.title,
                                 palette = palette,
-                                onClick = { onSectionItemClick(item) },
-                                onLongPress = onSectionItemLongPress?.let { { it(item) } },
-                                modifier = Modifier.width(if (item.isVideo) VIDEO_CARD_WIDTH else SHELF_CARD_WIDTH),
+                                onShowAll = showAll,
+                                horizontalPadding = ARTIST_CONTENT_GUTTER,
                             )
+                            val carouselState = rememberLazyListState()
+                            LazyRow(
+                                state = carouselState,
+                                contentPadding = PaddingValues(horizontal = ARTIST_CONTENT_GUTTER),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                flingBehavior = rememberSnapFlingBehavior(lazyListState = carouselState),
+                            ) {
+                                items(displayItems) { item ->
+                                    SectionCard(
+                                        item = item,
+                                        palette = palette,
+                                        onClick = { onSectionItemClick(item) },
+                                        onLongPress = onSectionItemLongPress?.let { { it(item) } },
+                                        modifier = Modifier.width(if (item.isVideo) VIDEO_CARD_WIDTH else SHELF_CARD_WIDTH),
+                                    )
+                                }
+                            }
                         }
                     }
                 }

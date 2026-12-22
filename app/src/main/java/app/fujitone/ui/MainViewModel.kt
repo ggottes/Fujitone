@@ -2964,9 +2964,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             thumbnailUrl = thumbnailUrl,
             songs = UiState.Loading,
             type = resolved,
+            kind = AppleIds.kindOf(browseId).orEmpty(),
         )
         viewModelScope.launch {
             var sections = emptyList<HomeShelf>()
+            var pageKind = AppleIds.kindOf(browseId).orEmpty()
             // Callers that open an artist from a track — the player, the
             // long-press menu — only have that track's cover art and its full
             // credit ("A, B & C") to hand, so the page swaps in the artist's
@@ -3034,6 +3036,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             val state = when {
                 local != null -> local
+                AppleIds.isApple(browseId) -> {
+                    AppleRepository.detailPage(browseId).fold(
+                        onSuccess = { page ->
+                            sections = page.sections
+                            pageKind = page.kind.ifBlank { pageKind }
+                            val isArtistPage = resolved == BrowseType.ARTIST || page.type == BrowseType.ARTIST
+                            if ((title.isBlank() || isArtistPage) && page.title.isNotBlank()) {
+                                name = page.title
+                            }
+                            if (page.subtitle.isNotBlank() && (
+                                    resolved == BrowseType.ALBUM ||
+                                        page.type == BrowseType.ALBUM ||
+                                        subtitle.isBlank()
+                                    )
+                            ) {
+                                credit = page.subtitle
+                            }
+                            if (thumbnailUrl == null || isArtistPage) artwork = page.thumbnailUrl
+                            description = page.description
+                            val tracks = (page.songs as? UiState.Success)?.data.orEmpty()
+                            if (tracks.isEmpty() && page.sections.isEmpty()) {
+                                UiState.Error(text(R.string.no_tracks_here))
+                            } else {
+                                UiState.Success(tracks.withArtwork(artwork ?: thumbnailUrl))
+                            }
+                        },
+                        onFailure = { UiState.Error(it.friendly()) },
+                    )
+                }
                 resolved == BrowseType.ARTIST -> {
                     AppleRepository.artistPage(browseId).fold(
                         onSuccess = { page ->
@@ -3112,6 +3143,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         subscriberCountText = subscriberCountText,
                         monthlyListenerCount = monthlyListenerCount,
                         subscription = subscription,
+                        kind = pageKind.ifBlank { it.kind },
                     )
                 } else {
                     it

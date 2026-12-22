@@ -9,6 +9,7 @@ import (
 
 // pageJSON is the bridge's shape for a browse page (Home, charts, editorial).
 type pageJSON struct {
+	Kind        string        `json:"kind,omitempty"` // requested page kind: album, playlist, artist, station, curator, room, grouping…
 	Title       string        `json:"title,omitempty"`
 	Subtitle    string        `json:"subtitle,omitempty"`
 	Description string        `json:"description,omitempty"`
@@ -21,15 +22,20 @@ type pageJSON struct {
 }
 
 type sectionJSON struct {
-	Kind     string     `json:"kind"` // browse.ShelfStyle: "hero", "portrait", "square", "tracks", "circle", "brick", "list"…
-	Title    string     `json:"title,omitempty"`
-	Subtitle string     `json:"subtitle,omitempty"`
-	Kicker   string     `json:"kicker,omitempty"`
-	MoreURL  string     `json:"moreUrl,omitempty"`
-	MoreKind string     `json:"moreKind,omitempty"` // "See all" target, parsed from the store link
-	MoreID   string     `json:"moreId,omitempty"`
-	Seed     *itemJSON  `json:"seed,omitempty"` // the primary-content card a recommendation row is built around
-	Items    []itemJSON `json:"items"`
+	Kind         string     `json:"kind"` // browse.ShelfStyle: "hero", "portrait", "square", "tracks", "circle", "brick", "list"…
+	Title        string     `json:"title,omitempty"`
+	Subtitle     string     `json:"subtitle,omitempty"`
+	Kicker       string     `json:"kicker,omitempty"`
+	MoreURL      string     `json:"moreUrl,omitempty"`
+	MoreKind     string     `json:"moreKind,omitempty"` // "See all" target, parsed from the store link
+	MoreID       string     `json:"moreId,omitempty"`
+	MoreGenreID  string     `json:"moreGenreId,omitempty"`
+	MoreResource string     `json:"moreResourceType,omitempty"`
+	MoreView     string     `json:"moreView,omitempty"`
+	MorePath     string     `json:"morePath,omitempty"`
+	Next         string     `json:"next,omitempty"`
+	Seed         *itemJSON  `json:"seed,omitempty"` // the primary-content card a recommendation row is built around
+	Items        []itemJSON `json:"items"`
 }
 
 type itemJSON struct {
@@ -66,8 +72,12 @@ type itemJSON struct {
 	Traits      []string `json:"audioTraits,omitempty"`
 	URL         string   `json:"url,omitempty"`
 	// For "link" items Apple may point at an internal store target.
-	TargetKind string `json:"targetKind,omitempty"`
-	TargetID   string `json:"targetId,omitempty"`
+	TargetKind     string `json:"targetKind,omitempty"`
+	TargetID       string `json:"targetId,omitempty"`
+	TargetGenreID  string `json:"targetGenreId,omitempty"`
+	TargetResource string `json:"targetResourceType,omitempty"`
+	TargetView     string `json:"targetView,omitempty"`
+	TargetPath     string `json:"targetPath,omitempty"`
 }
 
 func toItem(it browse.Item) itemJSON {
@@ -108,6 +118,10 @@ func toItem(it browse.Item) itemJSON {
 	if it.Target != nil {
 		out.TargetKind = string(it.Target.Kind)
 		out.TargetID = it.Target.ID
+		out.TargetGenreID = it.Target.GenreID
+		out.TargetResource = it.Target.ResourceType
+		out.TargetView = it.Target.View
+		out.TargetPath = it.Target.Path
 	}
 	if out.Title == "" {
 		out.Title = it.AlbumName
@@ -140,11 +154,16 @@ func toSections(sections []browse.Section) []sectionJSON {
 			Subtitle: s.Subtitle,
 			Kicker:   s.Kicker,
 			MoreURL:  s.MoreURL,
+			Next:     s.Next,
 			Items:    items,
 		}
 		if s.MoreTarget != nil {
 			sec.MoreKind = string(s.MoreTarget.Kind)
 			sec.MoreID = s.MoreTarget.ID
+			sec.MoreGenreID = s.MoreTarget.GenreID
+			sec.MoreResource = s.MoreTarget.ResourceType
+			sec.MoreView = s.MoreTarget.View
+			sec.MorePath = s.MoreTarget.Path
 		}
 		if s.Seed != nil {
 			seed := toItem(*s.Seed)

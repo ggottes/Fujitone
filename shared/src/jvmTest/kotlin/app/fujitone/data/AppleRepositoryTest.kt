@@ -5,6 +5,7 @@ import app.fujitone.data.model.LikeStatus
 import app.fujitone.data.model.SearchFilter
 import app.fujitone.data.model.SearchResult
 import app.fujitone.data.model.ShelfLayout
+import app.fujitone.data.model.UiState
 import app.fujitone.data.model.durationMillis
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
@@ -400,5 +401,158 @@ class AppleRepositoryTest {
         assertEquals("no_account", failure.code)
         assertEquals("Sign in to Apple Music first.", failure.message)
         assertIs<Exception>(failure)
+    }
+
+    @Test
+    fun detailPageMapsEditorialSectionsKindLinksAndTracks(): Unit = runBlocking {
+        val bridge = FakeBridge(
+            replies = mapOf(
+                "page" to """
+                    {"kind":"curator","title":"Apple Music Pop","subtitle":"Curator","description":"The best pop.",
+                     "imageUrl":"https://is1-ssl.mzstatic.com/image/thumb/c/source/{w}x{h}bb.jpg",
+                     "sections":[
+                       {"kind":"hero","title":"Featured","items":[
+                         {"kind":"playlist","id":"pl.1","title":"Pop Hits","subtitle":"Apple Music"},
+                         {"kind":"link","id":"l1","title":"Charts","url":"https://music.apple.com/us/charts",
+                          "targetKind":"charts","targetId":"","targetGenreId":"20","targetPath":"/charts"},
+                         {"kind":"link","id":"l2","title":"External","url":"https://example.test/page"}
+                       ]},
+                       {"kind":"tracks","items":[
+                         {"kind":"song","id":"s1","catalogId":"s1","title":"One","artist":"A"}
+                       ]},
+                       {"kind":"text","title":"","subtitle":"Words about pop."}
+                     ]}
+                """.trimIndent(),
+            ),
+        )
+        CoreBridgeRegistry.install(bridge)
+        val page = AppleRepository.detailPage("am:curator:123").getOrThrow()
+        assertEquals("am:curator:123", page.browseId)
+        assertEquals("curator", page.kind)
+        assertEquals("Apple Music Pop", page.title)
+        assertEquals("Curator", page.subtitle)
+        assertEquals("The best pop.", page.description)
+        assertEquals(BrowseType.OTHER, page.type)
+        assertTrue(page.thumbnailUrl?.endsWith("/600x600bb.jpg") == true)
+        assertTrue(bridge.calls.last().second.contains("\"kind\":\"curator\""))
+        assertTrue(bridge.calls.last().second.contains("\"id\":\"123\""))
+
+        val songs = assertIs<UiState.Success<List<app.fujitone.data.model.Song>>>(page.songs).data
+        assertEquals(listOf("One"), songs.map { it.title })
+        assertEquals(2, page.sections.size)
+        val hero = page.sections[0]
+        assertEquals("hero", hero.style)
+        assertEquals(listOf("am:playlist:pl.1", "am:charts:20", "am:url:https://example.test/page"), hero.items.map { it.browseId })
+        assertEquals("text", page.sections[1].style)
+        assertEquals("Words about pop.", page.sections[1].subtitle)
+    }
+
+    @Test
+    fun detailPageWorksForTracksOnlySectionsOnlyAndEmptyPages(): Unit = runBlocking {
+        fun reply(json: String) = CoreBridgeRegistry.install(
+            FakeBridge(replies = mapOf("page" to json)),
+        )
+        reply("""{"kind":"station","title":"Apple Music 1","sections":[{"kind":"tracks","items":[{"kind":"song","id":"s1","title":"One","artist":"A"}]}]}""")
+        val station = AppleRepository.detailPage("am:station:ra.1").getOrThrow()
+        assertEquals("station", station.kind)
+        assertEquals(listOf("One"), assertIs<UiState.Success<List<app.fujitone.data.model.Song>>>(station.songs).data.map { it.title })
+        assertTrue(station.sections.isEmpty())
+
+        reply("""{"kind":"room","title":"Room","sections":[{"kind":"hero","title":"","items":[{"kind":"playlist","id":"pl.1","title":"Mix"}]}]}""")
+        val room = AppleRepository.detailPage("am:room:r.1").getOrThrow()
+        assertEquals("room", room.kind)
+        assertTrue(assertIs<UiState.Success<List<app.fujitone.data.model.Song>>>(room.songs).data.isEmpty())
+        assertEquals(1, room.sections.size)
+
+        reply("""{"kind":"grouping","title":"Empty"}""")
+        val empty = AppleRepository.detailPage("am:grouping:music").getOrThrow()
+        assertEquals("grouping", empty.kind)
+        assertTrue(assertIs<UiState.Success<List<app.fujitone.data.model.Song>>>(empty.songs).data.isEmpty())
+        assertTrue(empty.sections.isEmpty())
+    }
+
+    @Test
+    fun detailPageSurfacesCoreFailures(): Unit = runBlocking {
+        CoreBridgeRegistry.install(object : CoreBridge {
+            override fun signedIn(): Boolean = true
+            override suspend fun call(method: String, argsJson: String): String =
+                throw CoreBridgeException("no_account", "Sign in to Apple Music first.", "no account")
+        })
+        val failure = assertFailsWith<CoreBridgeException> {
+            AppleRepository.detailPage("am:album:1").getOrThrow()
+        }
+        assertEquals("no_account", failure.code)
+    }
+
+    @Test
+    fun appleIdsRouteKindsToTheirDestinations(): Unit = runBlocking {
+        assertEquals(BrowseType.ALBUM, AppleIds.browseType("am:album:1"))
+        assertEquals(BrowseType.ARTIST, AppleIds.browseType("am:artist:1"))
+        assertEquals(BrowseType.PLAYLIST, AppleIds.browseType("am:playlist:pl.1"))
+        assertEquals(BrowseType.OTHER, AppleIds.browseType("am:station:ra.1"))
+        assertEquals(BrowseType.OTHER, AppleIds.browseType("am:room:r.1"))
+        assertEquals(BrowseType.OTHER, AppleIds.browseType("am:charts:20"))
+        assertEquals(BrowseType.OTHER, AppleIds.browseType("am:label:1"))
+        assertEquals(BrowseType.OTHER, AppleIds.browseType("am:artist-view:1"))
+        assertNull(AppleIds.browseType("VLLM"))
+
+        assertEquals(
+            AppleIds.ShelfDestination.SONG,
+            AppleIds.shelfDestination(hasSong = true, browseId = "am:album:1"),
+        )
+        assertEquals(
+            AppleIds.ShelfDestination.EDITORIAL_PAGE,
+            AppleIds.shelfDestination(hasSong = false, browseId = "am:room:r.1"),
+        )
+        assertEquals(
+            AppleIds.ShelfDestination.EDITORIAL_PAGE,
+            AppleIds.shelfDestination(hasSong = false, browseId = "am:charts:20"),
+        )
+        assertEquals(
+            AppleIds.ShelfDestination.EDITORIAL_PAGE,
+            AppleIds.shelfDestination(hasSong = false, browseId = "am:label:1"),
+        )
+        assertEquals(
+            AppleIds.ShelfDestination.EXTERNAL_URL,
+            AppleIds.shelfDestination(hasSong = false, browseId = "am:url:https://example.test/x"),
+        )
+        assertEquals(
+            AppleIds.ShelfDestination.DETAIL,
+            AppleIds.shelfDestination(hasSong = false, browseId = "am:album:1"),
+        )
+        assertEquals(
+            AppleIds.ShelfDestination.DETAIL,
+            AppleIds.shelfDestination(hasSong = false, browseId = "am:station:ra.1"),
+        )
+        assertEquals(
+            AppleIds.ShelfDestination.NONE,
+            AppleIds.shelfDestination(hasSong = false, browseId = "am:link:nothing"),
+        )
+        assertEquals(
+            AppleIds.ShelfDestination.NONE,
+            AppleIds.shelfDestination(hasSong = false, browseId = null),
+        )
+    }
+
+    @Test
+    fun artistDetailPageKeepsTopSongsAndAlbumShelves(): Unit = runBlocking {
+        CoreBridgeRegistry.install(
+            FakeBridge(
+                replies = mapOf(
+                    "page" to """
+                        {"kind":"artist","title":"The Beatles","description":"Bio",
+                         "sections":[
+                           {"kind":"tracks","items":[{"kind":"song","id":"s1","title":"Hey Jude","artist":"The Beatles"}]},
+                           {"kind":"square","title":"Albums","items":[{"kind":"album","id":"2","title":"Let It Be"}]}
+                         ]}
+                    """.trimIndent(),
+                ),
+            ),
+        )
+        val page = AppleRepository.detailPage("am:artist:136975").getOrThrow()
+        assertEquals(BrowseType.ARTIST, page.type)
+        assertEquals("artist", page.kind)
+        assertEquals(listOf("Hey Jude"), assertIs<UiState.Success<List<app.fujitone.data.model.Song>>>(page.songs).data.map { it.title })
+        assertEquals(listOf("Albums"), page.sections.map { it.title })
     }
 }

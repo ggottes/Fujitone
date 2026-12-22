@@ -2206,31 +2206,70 @@ private fun BitChordApp(
         }
     }
 
-    /**
-     * A card on Home, New, Radio or one of their shelf pages: a song starts its
-     * radio, an editorial page (room, multiroom, curator, grouping or a
-     * recommendation) opens as a page of shelves, and everything else is the
-     * album/playlist/artist/station detail page.
-     */
-    val openShelfItem: (ShelfItem, String, PlaybackSourceType) -> Unit = { item, shelfTitle, source ->
-        val song = shelfSong(item)
-        val browseId = item.browseId
-        val kind = browseId?.let { AppleIds.kindOf(it) }
-        when {
-            song != null -> playRadio(song, QueueSource(shelfTitle, source))
-            browseId != null && kind in EDITORIAL_PAGE_KINDS -> navigator.push(
-                AppRoute.ShelfShowAll(
-                    HomeShelf(title = item.title, items = emptyList(), moreBrowseId = browseId),
-                ),
-            )
-            browseId != null -> viewModel.openDetail(
-                browseId = browseId,
-                title = item.title,
-                subtitle = item.subtitle,
-                thumbnailUrl = item.thumbnailUrl,
-            )
+    val openExternalUrl: (String) -> Unit = { url ->
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure {
+            Toast.makeText(context, R.string.couldnt_open_link, Toast.LENGTH_SHORT).show()
         }
     }
+
+    /** A shelf's "See all": an Apple page of shelves, or a web link. */
+    val openShelfShowAll: (HomeShelf) -> Unit = { shelf ->
+        val key = shelf.moreBrowseId
+        if (key != null &&
+            AppleIds.shelfDestination(hasSong = false, browseId = key) == AppleIds.ShelfDestination.EXTERNAL_URL
+        ) {
+            val url = AppleIds.idOf(key)
+            if (url.startsWith("http://") || url.startsWith("https://")) openExternalUrl(url)
+        } else {
+            navigator.push(AppRoute.ShelfShowAll(shelf))
+        }
+    }
+
+    /**
+     * A card on Home, New, Radio, a shelf page or a detail page's shelves: a
+     * song starts its radio, an external link opens in the browser, an
+     * editorial page (room, multiroom, curator, grouping, recommendation,
+     * charts, label, view…) opens as a page of shelves, and everything else is
+     * the album/playlist/artist/station detail page.
+     */
+    val openShelfItem: (ShelfItem, String, PlaybackSourceType, String?) -> Unit =
+        { item, shelfTitle, source, sourceId ->
+            val song = shelfSong(item)
+            val browseId = item.browseId
+            when (AppleIds.shelfDestination(hasSong = song != null, browseId = browseId)) {
+                AppleIds.ShelfDestination.SONG -> {
+                    if (song != null) playRadio(song, QueueSource(shelfTitle, source, sourceId))
+                }
+                AppleIds.ShelfDestination.EXTERNAL_URL -> {
+                    val url = browseId?.let { id -> AppleIds.idOf(id) }
+                    if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                        openExternalUrl(url)
+                    }
+                }
+                AppleIds.ShelfDestination.EDITORIAL_PAGE -> {
+                    if (browseId != null) {
+                        navigator.push(
+                            AppRoute.ShelfShowAll(
+                                HomeShelf(title = item.title, items = emptyList(), moreBrowseId = browseId),
+                            ),
+                        )
+                    }
+                }
+                AppleIds.ShelfDestination.DETAIL -> {
+                    if (browseId != null) {
+                        viewModel.openDetail(
+                            browseId = browseId,
+                            title = item.title,
+                            subtitle = item.subtitle,
+                            thumbnailUrl = item.thumbnailUrl,
+                        )
+                    }
+                }
+                AppleIds.ShelfDestination.NONE -> Unit
+            }
+        }
 
     /**
      * Holding a card on a feed whose shelves mix tracks with collections —
@@ -3230,10 +3269,10 @@ private fun BitChordApp(
                                     state = shelfShowAllState,
                                     listState = shelfShowAllListState,
                                     onItemClick = { item, shelfTitle ->
-                                        openShelfItem(item, shelfTitle, PlaybackSourceType.BROWSE)
+                                        openShelfItem(item, shelfTitle, PlaybackSourceType.BROWSE, null)
                                     },
                                     onItemLongPress = onShelfLongPress,
-                                    onShelfShowAll = { shelf -> navigator.push(AppRoute.ShelfShowAll(shelf)) },
+                                    onShelfShowAll = openShelfShowAll,
                                     onRetry = { viewModel.loadShelfShowAll(pageRoute.shelf, force = true) },
                                     currentSong = player.song,
                                     isPlaying = player.isPlaying,
@@ -3552,22 +3591,12 @@ private fun BitChordApp(
                                         }
                                     },
                                     onSectionItemClick = { item ->
-                                        val video = shelfSong(item)?.takeIf { item.browseId == null }
-                                        if (video != null) {
-                                            // An artist's Videos shelf plays, from the page it is on.
-                                            playRadio(video, QueueSource(page.title, PlaybackSourceType.BROWSE, page.browseId))
-                                        } else {
-                                            item.browseId?.let { id ->
-                                                viewModel.openDetail(
-                                                    browseId = id,
-                                                    title = item.title,
-                                                    subtitle = item.subtitle,
-                                                    thumbnailUrl = item.thumbnailUrl,
-                                                    type = BrowseType.ALBUM,
-                                                )
-                                            }
-                                        }
+                                        // A song or video starts a station; an album card
+                                        // opens its page; an editorial link opens a page of
+                                        // shelves or the browser.
+                                        openShelfItem(item, page.title, PlaybackSourceType.BROWSE, page.browseId)
                                     },
+                                    onShelfShowAll = openShelfShowAll,
                                     onSectionItemLongPress = onShelfLongPress,
                                     // Only the page on its way in answers to the bar's
                                     // search button; one fading out keeps its list whole.
@@ -3643,9 +3672,9 @@ private fun BitChordApp(
                                     signedIn = signedIn,
                                     onSignIn = {},
                                     onItemClick = { item, shelfTitle ->
-                                        openShelfItem(item, shelfTitle, PlaybackSourceType.HOME)
+                                        openShelfItem(item, shelfTitle, PlaybackSourceType.HOME, null)
                                     },
-                                    onShelfShowAll = { shelf -> navigator.push(AppRoute.ShelfShowAll(shelf)) },
+                                    onShelfShowAll = openShelfShowAll,
                                     onItemLongPress = onShelfLongPress,
                                     onRetry = {
                                         selectedHomeChip?.let(viewModel::selectHomeChip) ?: viewModel.loadHome()
@@ -3694,10 +3723,10 @@ private fun BitChordApp(
                                     state = newFeedState,
                                     listState = exploreListState,
                                     onItemClick = { item, shelfTitle ->
-                                        openShelfItem(item, shelfTitle, PlaybackSourceType.EXPLORE)
+                                        openShelfItem(item, shelfTitle, PlaybackSourceType.EXPLORE, null)
                                     },
                                     onItemLongPress = onShelfLongPress,
-                                    onShelfShowAll = { shelf -> navigator.push(AppRoute.ShelfShowAll(shelf)) },
+                                    onShelfShowAll = openShelfShowAll,
                                     onRetry = viewModel::loadNewFeed,
                                     refreshing = MainViewModel.Feed.EXPLORE in refreshing,
                                     onRefresh = { viewModel.refresh(MainViewModel.Feed.EXPLORE) },
@@ -3894,10 +3923,10 @@ private fun BitChordApp(
                                     state = radioHubState,
                                     listState = mixesListState,
                                     onItemClick = { item, shelfTitle ->
-                                        openShelfItem(item, shelfTitle, PlaybackSourceType.BROWSE)
+                                        openShelfItem(item, shelfTitle, PlaybackSourceType.BROWSE, null)
                                     },
                                     onItemLongPress = onShelfLongPress,
-                                    onShelfShowAll = { shelf -> navigator.push(AppRoute.ShelfShowAll(shelf)) },
+                                    onShelfShowAll = openShelfShowAll,
                                     onRetry = viewModel::loadRadioHub,
                                     refreshing = MainViewModel.Feed.MIXES in refreshing,
                                     onRefresh = { viewModel.refresh(MainViewModel.Feed.MIXES) },
@@ -6245,9 +6274,6 @@ private object PlayerSheetShape : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
         Outline.Rectangle(Rect(0f, -size.height, size.width, size.height))
 }
-
-/** Apple browse ids that are pages of shelves rather than a track list. */
-private val EDITORIAL_PAGE_KINDS = setOf("room", "multiroom", "curator", "grouping", "recommendation")
 
 private const val TAB_HOME = 0
 private const val TAB_EXPLORE = 1

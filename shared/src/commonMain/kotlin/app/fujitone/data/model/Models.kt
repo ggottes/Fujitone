@@ -750,6 +750,8 @@ data class DetailPage(
      * fetched with a session; see [SubscriptionState].
      */
     val subscription: SubscriptionState? = null,
+    /** Apple's page kind that produced this page: "album", "playlist", "artist", "station"… */
+    val kind: String = "",
 )
 
 /**
