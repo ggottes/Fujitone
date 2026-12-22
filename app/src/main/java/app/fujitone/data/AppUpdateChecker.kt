@@ -30,7 +30,7 @@ import java.io.IOException
 import java.security.MessageDigest
 
 /**
- * BitChord ships as a sideloaded APK off GitHub Releases rather than through
+ * Fujitone ships as a sideloaded APK off GitHub Releases rather than through
  * a store, so there's nothing to push an update notice on its own — this
  * polls the releases once per launch and compares them against the running
  * build. It asks every repo in [RELEASE_REPOS] and takes the newest version
@@ -78,20 +78,14 @@ object AppUpdateChecker {
     @Volatile
     private var activeCall: Call? = null
 
-    /**
-     * Where releases are published. The repo is moving to the TeamBitChord
-     * organization, from v1.12 on; until the move, the new repo doesn't exist
-     * and answers 404, and the old one still has the releases. GitHub sends a
-     * transferred repo's old address on to its new one, so after the move both
-     * may answer with the same releases. Either way the newest version wins.
-     */
-    private val RELEASE_REPOS = listOf("TeamBitChord/BitChord", "kushagrasinghx/BitChord")
+    /** Where Fujitone's releases are published. */
+    private val RELEASE_REPOS = listOf("ggottes/Fujitone")
 
     private fun releasesUrl(repo: String) = "https://api.github.com/repos/$repo/releases"
     private fun latestReleaseUrl(repo: String) = "${releasesUrl(repo)}/latest"
     /** Newest first; how far back the TV app looks for the last release that shipped it. */
     private fun recentReleasesUrl(repo: String) = "${releasesUrl(repo)}?per_page=30"
-    private const val TV_APK_PREFIX = "BitChordTV-"
+    private const val TV_APK_PREFIX = "FujitoneTV-"
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -184,7 +178,7 @@ object AppUpdateChecker {
      * A release only carries the TV app when the TV app changed, so the latest
      * release says nothing about it. This takes the highest-versioned TV APK
      * among the recent releases instead, reading the version off the file's
-     * name (`BitChordTV-v1.11.apk`) rather than the release's tag, so an older
+     * name (`FujitoneTV-v1.11.apk`) rather than the release's tag, so an older
      * TV build attached to a newer release is not offered as that newer one.
      * Null when none of them has a TV APK for this device.
      */
@@ -234,11 +228,11 @@ object AppUpdateChecker {
      * One release carries the phone app and the TV app, each as a universal
      * APK plus per-ABI splits:
      *
-     *     BitChord-v1.8.apk     BitChord-v1.8_arm64-v8a.apk     ...
-     *     BitChordTV-v1.8.apk   BitChordTV-v1.8_arm64-v8a.apk   ...
+     *     Fujitone-v1.8.apk     Fujitone-v1.8_arm64-v8a.apk     ...
+     *     FujitoneTV-v1.8.apk   FujitoneTV-v1.8_arm64-v8a.apk   ...
      *
      * so this app's APKs are the ones named with its own
-     * [BuildConfig.UPDATE_APK_PREFIX] — "BitChord-" never matches a TV file,
+     * [BuildConfig.UPDATE_APK_PREFIX] - "Fujitone-" never matches a TV file,
      * since the prefix ends at the hyphen. The universal build (no `_ABI`
      * suffix) is taken first, as it installs anywhere; failing that, the split
      * for this device's ABI. A release with neither leaves

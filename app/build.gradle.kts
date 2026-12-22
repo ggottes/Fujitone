@@ -91,7 +91,7 @@ android {
         // Which release assets are this app's: the phone and TV APKs ship in
         // the same GitHub release, told apart by file name. See
         // AppUpdateChecker.apkAssetUrl.
-        buildConfigField("String", "UPDATE_APK_PREFIX", "\"BitChord-\"")
+        buildConfigField("String", "UPDATE_APK_PREFIX", "\"Fujitone-\"")
     }
 
     splits {
@@ -483,6 +483,19 @@ abstract class BundleWearApk : DefaultTask() {
             }
         }
         out.resolve("BitChordWear.sha256").writeText(digest.digest().joinToString("") { "%02x".format(it) })
+    }
+}
+
+// Release ships arm64-v8a only. The universal packaging and the x86_64 split
+// are development conveniences (emulator, old sideloads); the prod release
+// keeps just the phone ABI so the published APK is the small one.
+androidComponents.onVariants { variant ->
+    if (variant.buildType != "release") return@onVariants
+    variant.outputs.forEach { output ->
+        val abi = output.filters
+            .firstOrNull { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }
+            ?.identifier
+        if (abi != "arm64-v8a") output.enabled.set(false)
     }
 }
 
