@@ -3,9 +3,18 @@ package fujitone
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/SyngUp/amcore-hiro-go/ampapi"
 )
+
+type profileRoundTrip func(*http.Request) (*http.Response, error)
+
+func (f profileRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestAccountProfileUsesFreshCache(t *testing.T) {
 	c := newTestCore(t)
@@ -50,6 +59,70 @@ func TestAccountProfileRetriesSubscriptionAfterBackoff(t *testing.T) {
 	}
 	if entries := len(c.profiles); entries != 1 {
 		t.Fatalf("profiles map has %d entries, want 1", entries)
+	}
+}
+
+func TestParseWebProfileName(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{
+			name: "inline name",
+			raw:  `{"data":[{"id":"p1","type":"personal-social-profiles","attributes":{"name":" Ada Lovelace ","isOnboarded":true}}]}`,
+			want: "Ada Lovelace",
+		},
+		{
+			name: "resolved resource",
+			raw:  `{"data":[{"id":"p1","type":"personal-social-profiles"}],"resources":{"personal-social-profiles":{"p1":{"id":"p1","type":"personal-social-profiles","attributes":{"name":"Grace Hopper"}}}}}`,
+			want: "Grace Hopper",
+		},
+		{name: "no data", raw: `{"data":[]}`, want: ""},
+		{name: "empty name", raw: `{"data":[{"attributes":{"name":"  "}}]}`, want: ""},
+		{name: "invalid json", raw: `not json`, want: ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := parseWebProfileName([]byte(tc.raw)); got != tc.want {
+				t.Fatalf("parseWebProfileName(%s) = %q, want %q", tc.raw, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFetchWebProfileNameCallsWebProfileEndpoint(t *testing.T) {
+	var gotPath, gotToken string
+	var gotQuery map[string][]string
+	client := ampapi.NewClient(ampapi.Config{
+		DisableEdge:            true,
+		DeveloperTokenProvider: func(context.Context, bool) (string, time.Time, error) { return "dev", time.Time{}, nil },
+		HTTPClient: &http.Client{Transport: profileRoundTrip(func(r *http.Request) (*http.Response, error) {
+			gotPath = r.URL.Path
+			gotToken = r.Header.Get("Media-User-Token")
+			gotQuery = r.URL.Query()
+			body := `{"data":[{"id":"p1","attributes":{"name":"Taylor"}}]}`
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     make(http.Header),
+				Body:       io.NopCloser(strings.NewReader(body)),
+			}, nil
+		})},
+	})
+	if got := fetchWebProfileName(context.Background(), client, "valid-media-user-token"); got != "Taylor" {
+		t.Fatalf("fetchWebProfileName() = %q, want Taylor", got)
+	}
+	if gotPath != "/v1/me/social/profile" {
+		t.Fatalf("path = %q, want /v1/me/social/profile", gotPath)
+	}
+	if gotToken != "valid-media-user-token" {
+		t.Fatal("media-user-token header missing")
+	}
+	if len(gotQuery["include"]) == 0 || gotQuery["include"][0] != "social-profile" {
+		t.Fatalf("include query = %v, want social-profile", gotQuery["include"])
+	}
+	if len(gotQuery["platform"]) == 0 || gotQuery["platform"][0] != "web" {
+		t.Fatalf("platform query = %v, want web", gotQuery["platform"])
 	}
 }
 

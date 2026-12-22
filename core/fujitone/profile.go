@@ -2,6 +2,9 @@ package fujitone
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -122,16 +125,25 @@ func (c *Core) fetchAccountProfile(ctx context.Context, mgr *amcore.Manager, id,
 	)
 	tok, err := mgr.MediaUserToken(ctx, selector, false)
 	if err == nil && strings.TrimSpace(tok.MusicToken) != "" {
-		prof, perr := mgr.AMPClient().UserProfile(ctx, tok.MusicToken)
+		token := tok.MusicToken
+		amp := mgr.AMPClient()
+		prof, perr := amp.UserProfile(ctx, token)
 		if perr != nil && ampapi.IsUserTokenRejected(perr) {
-			if refreshed, rerr := mgr.MediaUserToken(ctx, selector, true); rerr == nil && strings.TrimSpace(refreshed.MusicToken) != "" && refreshed.MusicToken != tok.MusicToken {
-				prof, perr = mgr.AMPClient().UserProfile(ctx, refreshed.MusicToken)
+			if refreshed, rerr := mgr.MediaUserToken(ctx, selector, true); rerr == nil && strings.TrimSpace(refreshed.MusicToken) != "" && refreshed.MusicToken != token {
+				token = refreshed.MusicToken
+				prof, perr = amp.UserProfile(ctx, token)
 			}
 		}
 		if perr == nil {
 			name = strings.TrimSpace(prof.Name)
 			avatar = strings.TrimSpace(prof.AvatarURL)
 			ok = true
+			if name == "" {
+				// amcore only reads the public social-profile resource, which
+				// is empty for some accounts even though Apple Music has a
+				// name for them. The web player's own profile call has it.
+				name = fetchWebProfileName(ctx, amp, token)
+			}
 		}
 	}
 	c.profileMu.Lock()
@@ -146,10 +158,60 @@ func (c *Core) fetchAccountProfile(ctx context.Context, mgr *amcore.Manager, id,
 	}
 	entry.profileTried = now
 	if ok {
-		entry.name = name
 		entry.avatarURL = avatar
-		entry.profileAt = now
+		if name != "" {
+			entry.name = name
+			entry.profileAt = now
+		} else if entry.name != "" {
+			// Keep the name already known rather than retrying Apple on
+			// every account read.
+			entry.profileAt = now
+		}
 	}
+}
+
+// fetchWebProfileName asks the web player's own profile endpoint for the
+// signed-in account's Apple Music name. It is the fallback for accounts whose
+// /v1/me/social-profile resource comes back without a name.
+func fetchWebProfileName(ctx context.Context, client *ampapi.Client, mediaUserToken string) string {
+	if client == nil || strings.TrimSpace(mediaUserToken) == "" {
+		return ""
+	}
+	raw, _, err := client.DoRaw(ctx, ampapi.RequestOptions{
+		Method:         http.MethodGet,
+		PathOrURL:      "/v1/me/social/profile",
+		Query:          url.Values{"include": {"social-profile"}, "platform": {"web"}},
+		MediaUserToken: mediaUserToken,
+	})
+	if err != nil {
+		return ""
+	}
+	return parseWebProfileName(raw)
+}
+
+// parseWebProfileName pulls attributes.name out of a /v1/me/social/profile
+// document, resolving JSON:API references when Apple sends them separately.
+func parseWebProfileName(raw []byte) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var doc ampapi.Document
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return ""
+	}
+	for _, res := range doc.Data {
+		if res == nil {
+			continue
+		}
+		r := doc.Resolve(res)
+		if r == nil {
+			r = res
+		}
+		if name := strings.TrimSpace(r.Attrs().Name); name != "" {
+			return name
+		}
+	}
+	return ""
 }
 
 func (c *Core) fetchSubscriptionStatus(ctx context.Context, mgr *amcore.Manager, id, selector string) {
