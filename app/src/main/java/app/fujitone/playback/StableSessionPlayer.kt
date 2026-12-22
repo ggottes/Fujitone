@@ -10,6 +10,10 @@
 package app.fujitone.playback
 
 import android.os.Looper
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -20,6 +24,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.ForwardingTimeline
 import com.google.common.util.concurrent.Futures
@@ -97,6 +102,11 @@ internal class StableSessionPlayer(
             }
         }
 
+        override fun onRenderedFirstFrame() {
+            pendingRenderedFirstFrame = true
+            invalidateState()
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
             invalidateState()
         }
@@ -105,6 +115,12 @@ internal class StableSessionPlayer(
     /** A delegate's own same-item jump, reported once on the next state. */
     private var pendingDiscontinuity: Pair<Int, Long>? = null
     private var seekingSelf = false
+
+    /** The video output a controller asked for: SurfaceView, TextureView, SurfaceHolder or Surface. */
+    private var videoOutput: Any? = null
+
+    /** Set by the delegate's rendered-first-frame event until the next state is projected. */
+    private var pendingRenderedFirstFrame = false
 
     init {
         delegate.addListener(relay)
@@ -115,7 +131,32 @@ internal class StableSessionPlayer(
         delegate.removeListener(relay)
         delegate = next
         next.addListener(relay)
+        applyVideoOutput(next, videoOutput)
         invalidateState()
+    }
+
+    private fun applyVideoOutput(player: Player, output: Any?) {
+        when (output) {
+            null -> player.clearVideoSurface()
+            is SurfaceView -> player.setVideoSurfaceView(output)
+            is TextureView -> player.setVideoTextureView(output)
+            is SurfaceHolder -> player.setVideoSurfaceHolder(output)
+            is Surface -> player.setVideoSurface(output)
+        }
+    }
+
+    override fun handleSetVideoOutput(videoOutput: Any): ListenableFuture<*> {
+        this.videoOutput = videoOutput
+        applyVideoOutput(delegate, videoOutput)
+        return done()
+    }
+
+    override fun handleClearVideoOutput(videoOutput: Any?): ListenableFuture<*> {
+        if (videoOutput == null || this.videoOutput === videoOutput || this.videoOutput == null) {
+            this.videoOutput = null
+            applyVideoOutput(delegate, null)
+        }
+        return done()
     }
 
     override fun getState(): State {
@@ -162,9 +203,14 @@ internal class StableSessionPlayer(
             .setContentPositionMs { delegate.currentPosition }
             .setContentBufferedPositionMs { delegate.bufferedPosition }
             .setTotalBufferedDurationMs { delegate.totalBufferedDuration }
+            .setVideoSize(p.videoSize)
             .apply {
                 pendingDiscontinuity?.let { (reason, positionMs) -> setPositionDiscontinuity(reason, positionMs) }
                 pendingDiscontinuity = null
+                if (pendingRenderedFirstFrame) {
+                    setNewlyRenderedFirstFrame(true)
+                    pendingRenderedFirstFrame = false
+                }
             }
             .build()
     }

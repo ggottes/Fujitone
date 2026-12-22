@@ -16,10 +16,11 @@ import (
 // callers keep this off the main thread.
 //
 // Known methods: "home", "search", "searchMore", "searchLanding",
-// "searchSuggestions", "recent", "account", "streamUrl", "page", "pageMore",
-// "grouping", "radio", "stationNext", "personalStations", "library",
-// "libraryPins", "libraryPin", "librarySave", "songMenu", "playlistOwned",
-// "playlist", "rate", "deviceSlots", "removeDeviceSlot".
+// "searchSuggestions", "recent", "history", "historyRemove", "recentRemove",
+// "account", "streamUrl", "lyrics", "motion", "musicVideo", "activity",
+// "page", "pageMore", "grouping", "radio", "stationNext", "personalStations",
+// "library", "libraryPins", "libraryPin", "librarySave", "songMenu",
+// "playlistOwned", "playlist", "rate", "deviceSlots", "removeDeviceSlot".
 func (c *Core) Call(method, argsJSON string) *Result {
 	method = strings.TrimSpace(method)
 	raw := strings.TrimSpace(argsJSON)
@@ -60,7 +61,7 @@ func (c *Core) Call(method, argsJSON string) *Result {
 			return fail(err)
 		}
 		return c.searchSuggestions(a.AccountID, a.Term)
-	case "recent":
+	case "recent", "history":
 		var a struct {
 			AccountID string `json:"accountId"`
 			Limit     int    `json:"limit"`
@@ -69,6 +70,44 @@ func (c *Core) Call(method, argsJSON string) *Result {
 			return fail(err)
 		}
 		return c.recent(a.AccountID, a.Limit)
+	case "historyRemove", "recentRemove":
+		var a struct {
+			AccountID string `json:"accountId"`
+			TrackID   string `json:"trackId"`
+			ID        string `json:"id"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		id := a.TrackID
+		if strings.TrimSpace(id) == "" {
+			id = a.ID
+		}
+		return c.historyRemove(a.AccountID, id)
+	case "lyrics":
+		var a lyricsArgs
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.appleLyrics(a)
+	case "motion":
+		var a motionArgs
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.motionArtwork(a)
+	case "musicVideo":
+		var a musicVideoArgs
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.musicVideo(a)
+	case "activity":
+		var a activityArgs
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.activityAction(a)
 	case "account":
 		var a struct {
 			AccountID string `json:"accountId"`
@@ -280,14 +319,23 @@ func (c *Core) recent(accountID string, limit int) *Result {
 	if err != nil {
 		return fail(err)
 	}
-	songs, err := data.RecentSongs(ctx, limit)
+	hidden := c.hiddenHistorySet(accountID)
+	fetchLimit := limit
+	if len(hidden) > 0 {
+		fetchLimit += len(hidden)
+	}
+	songs, err := data.RecentSongs(ctx, fetchLimit)
 	if err != nil {
 		return fail(err)
 	}
 	c.noteSongsHints(accountID, songs)
-	out := recentJSON{Songs: make([]songJSON, 0, len(songs))}
+	out := recentJSON{Songs: make([]songJSON, 0, limit)}
 	for _, s := range songs {
 		out.Songs = append(out.Songs, toSong(s))
+	}
+	out.Songs = filterHiddenRecent(out.Songs, hidden)
+	if len(out.Songs) > limit {
+		out.Songs = out.Songs[:limit]
 	}
 	return ok(out)
 }

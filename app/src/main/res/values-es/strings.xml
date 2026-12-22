@@ -265,6 +265,8 @@
     <string name="full_screen_detail_cover">Portada de álbum/lista a pantalla completa</string>
     <string name="full_screen_detail_cover_subtitle">Lleva las portadas de álbumes y listas a los bordes de la página en lugar de enmarcarlas</string>
     <string name="animated_cover_art_subtitle">Reproduce el video en bucle que incluyen algunos lanzamientos</string>
+    <string name="activity_reporting">Share listening activity</string>
+    <string name="activity_reporting_subtitle">Sends the songs you play to Apple Music\'s play-activity service so your Apple listening history stays up to date</string>
     <string name="dont_repeat_songs_subtitle">La reproducción automática no sugerirá una canción ya reproducida o sugerida en esta sesión</string>
     <string name="download_quality_subtitle">%1$s por pista, sin importar la conexión</string>
     <string name="filter_non_music_audio">Filtrar audios que no son música</string>

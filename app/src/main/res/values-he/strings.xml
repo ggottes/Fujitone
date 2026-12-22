@@ -253,6 +253,8 @@
     <string name="full_screen_detail_cover">עטיפת אלבום/פלייליסט במסך מלא</string>
     <string name="full_screen_detail_cover_subtitle">מותח את עטיפות האלבומים והפלייליסטים עד לקצוות העמוד במקום עטיפה ממוסגרת</string>
     <string name="animated_cover_art_subtitle">מנגן את סרטון הלופ שמגיע עם חלק מההוצאות במקום עטיפה סטטית</string>
+    <string name="activity_reporting">Share listening activity</string>
+    <string name="activity_reporting_subtitle">Sends the songs you play to Apple Music\'s play-activity service so your Apple listening history stays up to date</string>
     <string name="dont_repeat_songs_subtitle">ההשמעה האוטומטית לא תציע שיר שכבר הושמע או הוצע בהפעלה הנוכחית</string>
     <string name="download_quality_subtitle">%1$s לרצועה, ללא קשר לחיבור</string>
     <string name="filter_non_music_audio">סנן שמע שאינו מוזיקה</string>

@@ -350,27 +350,33 @@ func (c *Core) search(a searchArgs) *Result {
 
 // songJSON is the bridge's shape for one playable song reference.
 type songJSON struct {
-	ID         string   `json:"id"`
-	LibraryID  string   `json:"libraryId,omitempty"`
-	Title      string   `json:"title"`
-	Artist     string   `json:"artist"`
-	Album      string   `json:"album,omitempty"`
-	Artwork    string   `json:"artwork,omitempty"`
-	DurationMs int64    `json:"durationMs"`
-	Uploaded   bool     `json:"uploaded,omitempty"`
-	Traits     []string `json:"audioTraits,omitempty"`
+	ID            string   `json:"id"`
+	LibraryID     string   `json:"libraryId,omitempty"`
+	Title         string   `json:"title"`
+	Artist        string   `json:"artist"`
+	Album         string   `json:"album,omitempty"`
+	Artwork       string   `json:"artwork,omitempty"`
+	DurationMs    int64    `json:"durationMs"`
+	Uploaded      bool     `json:"uploaded,omitempty"`
+	Traits        []string `json:"audioTraits,omitempty"`
+	FeedbackToken string   `json:"feedbackToken,omitempty"`
 }
 
 func toSong(s amsdk.Song) songJSON {
+	token := s.CatalogID
+	if token == "" {
+		token = s.LibraryID
+	}
 	return songJSON{
-		ID:         s.CatalogID,
-		LibraryID:  s.LibraryID,
-		Title:      s.Title,
-		Artist:     s.ArtistName,
-		Album:      s.AlbumName,
-		Artwork:    s.ArtworkURL,
-		DurationMs: s.Duration.Milliseconds(),
-		Uploaded:   s.Uploaded,
-		Traits:     s.Hints.Traits,
+		ID:            s.CatalogID,
+		LibraryID:     s.LibraryID,
+		Title:         s.Title,
+		Artist:        s.ArtistName,
+		Album:         s.AlbumName,
+		Artwork:       s.ArtworkURL,
+		DurationMs:    s.Duration.Milliseconds(),
+		Uploaded:      s.Uploaded,
+		Traits:        s.Hints.Traits,
+		FeedbackToken: token,
 	}
 }

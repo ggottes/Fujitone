@@ -250,14 +250,15 @@ func itemSong(it library.Item) songJSON {
 		id = it.ID
 	}
 	return songJSON{
-		ID:         id,
-		LibraryID:  it.ID,
-		Title:      it.Name,
-		Artist:     it.ArtistName,
-		Album:      it.AlbumName,
-		Artwork:    it.ArtworkURL,
-		DurationMs: it.DurationMS,
-		Uploaded:   it.Uploaded,
+		ID:            id,
+		LibraryID:     it.ID,
+		Title:         it.Name,
+		Artist:        it.ArtistName,
+		Album:         it.AlbumName,
+		Artwork:       it.ArtworkURL,
+		DurationMs:    it.DurationMS,
+		Uploaded:      it.Uploaded,
+		FeedbackToken: id,
 	}
 }
 

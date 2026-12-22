@@ -800,6 +800,9 @@ class PlaybackService : MediaLibraryService() {
     private var scrobbleManager: ScrobbleManager? = null
     private var listenBrainzSong: Song? = null
 
+    /** Opt-in reporter for Apple Music's play-activity service (Faz 9.1). */
+    private val activityReporter = PlaybackActivityReporter()
+
     private var listenBrainzStartMs: Long = 0L
 
     private var listenBrainzDurationMs: Long? = null
@@ -1100,6 +1103,11 @@ class PlaybackService : MediaLibraryService() {
                 consecutiveErrorSkips = 0
             }
             if (isPlaying) registerCurrentPlay()
+            if (isPlaying) {
+                activityReporter.onPlaying(exoPlayer)
+            } else if (!exoPlayer.playWhenReady && exoPlayer.playbackState != Player.STATE_ENDED) {
+                activityReporter.onPaused(exoPlayer)
+            }
             // Nothing to read ahead for while paused, and a pause is often
             // the last thing that happens before the process goes idle.
             if (isPlaying) prefetchAround(exoPlayer) else cancelPrefetch()
@@ -1199,6 +1207,7 @@ class PlaybackService : MediaLibraryService() {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                 invalidateQueueUndo()
                 lastSeekAt = SystemClock.elapsedRealtime()
+                activityReporter.onSeek(exoPlayer, oldPosition.positionMs, newPosition.positionMs)
                 if (exoPlayer.isPlaying) pushDiscordPresence(exoPlayer)
                 updateLyricSubtitle()
                 // The watch extrapolates its progress ring from the last
@@ -1311,6 +1320,7 @@ class PlaybackService : MediaLibraryService() {
             if (state == Player.STATE_ENDED) {
                 SleepTimer.cancel()
                 lastPositionSeconds = 0
+                activityReporter.onEnded(exoPlayer)
                 // The last track finished with nothing after it, so no
                 // transition will ever close it out. Scrobble it now.
                 val lastSong = listenBrainzSong
@@ -1602,6 +1612,7 @@ class PlaybackService : MediaLibraryService() {
             SignedIn.state(this@PlaybackService)
                 .drop(1)
                 .collectLatest {
+                    activityReporter.onAccountChanged()
                     refreshCustomLayouts()
                     publishWidgetState()
                 }
@@ -4290,6 +4301,13 @@ class PlaybackService : MediaLibraryService() {
         alreadyAudible: Boolean = false,
     ) {
         val exoPlayer = player ?: return
+        activityReporter.onTrackBecameCurrent(
+            mediaItem = mediaItem,
+            player = exoPlayer,
+            previousEnded = previousEnded,
+            skipped = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK,
+            isPlaying = exoPlayer.isPlaying,
+        )
         // Another song: Karaoke goes off, and [syncKaraoke] below takes the cut out.
         if (AppSettings.karaokeEnabled.value && karaokeSongId != null && mediaItem?.mediaId != karaokeSongId) {
             AppSettings.karaokeEnabled.value = false
@@ -6737,6 +6755,9 @@ class PlaybackService : MediaLibraryService() {
 
     private fun observeSettings() {
         scope.launch {
+            AppSettings.activityReporting.collect { enabled -> activityReporter.setEnabled(enabled) }
+        }
+        scope.launch {
             AppSettings.autoMixArtwork.collect {
                 if (autoMixArtworkGeneration?.let { !allowsAnyAutoMixArtwork(it) } == true) {
                     autoMixArtworkJob?.cancel()
@@ -7481,10 +7502,12 @@ class PlaybackService : MediaLibraryService() {
         audioManager?.unregisterAudioDeviceCallback(outputDeviceCallback)
         partySync?.stop()
         partySync = null
-        player?.let {
+        val exitingPlayer = player
+        exitingPlayer?.let {
             saveQueueSnapshot(it)
             savePlaybackState(it)
         }
+        activityReporter.onExit(exitingPlayer)
         // And to leave the widgets showing a play button. Nothing else reports a
         // swipe-away, so a widget left on the home screen would sit there with a
         // pause glyph on a service that no longer exists.

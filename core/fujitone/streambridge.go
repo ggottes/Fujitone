@@ -79,7 +79,8 @@ type streamBridge struct {
 
 	mu      sync.Mutex
 	streams map[string]*bridgeStream
-	order   []string // tokens, least recently used first
+	order   []string          // tokens, least recently used first
+	videos  map[string]string // token -> downloaded music-video MP4 on disk
 	closed  bool
 }
 
@@ -105,11 +106,14 @@ func newStreamBridge(dir string) (*streamBridge, error) {
 		base:    "http://" + ln.Addr().String() + "/" + secret,
 		ln:      ln,
 		streams: make(map[string]*bridgeStream),
+		videos:  make(map[string]string),
 	}
 	b.prepare = b.prepareProgressive
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /"+secret+"/stream/{file}", b.handleStream)
 	mux.HandleFunc("HEAD /"+secret+"/stream/{file}", b.handleStream)
+	mux.HandleFunc("GET /"+secret+"/video/{file}", b.handleVideo)
+	mux.HandleFunc("HEAD /"+secret+"/video/{file}", b.handleVideo)
 	b.srv = &http.Server{Handler: mux}
 	go func() { _ = b.srv.Serve(ln) }()
 	return b, nil
@@ -141,6 +145,7 @@ func (b *streamBridge) Close() {
 	}
 	b.streams = map[string]*bridgeStream{}
 	b.order = nil
+	b.videos = map[string]string{}
 	b.mu.Unlock()
 	_ = b.srv.Close()
 	for _, s := range streams {

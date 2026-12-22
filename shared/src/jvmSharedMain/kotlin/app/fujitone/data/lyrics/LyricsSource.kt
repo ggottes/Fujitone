@@ -37,6 +37,16 @@ enum class LyricsSource(
     // wait on a mirror that is down to be told what three other hosts already
     // had.
     //
+    // [APPLE] matters to nobody else: it is Apple's own syllable-synced TTML
+    // fetched from the signed-in account's catalog endpoint, so it needs no
+    // third-party mirror. The client asks it only for catalog song ids; the
+    // mirrors below remain the fallback for local files, videos and tracks
+    // Apple has no lyrics for.
+    APPLE(
+        label = "Apple",
+        detail = "Apple Music timings straight from Apple, word by word",
+        wordSynced = true,
+    ),
     // [LRC_RED] is ahead of all of them: it is where [BINI_LYRICS] gets its
     // documents now, so asking it directly is the same Apple timing without
     // the middleman, and it is the one a dead mirror can't take down with it.

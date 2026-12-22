@@ -119,6 +119,7 @@ internal data class AppleSongDto(
     val durationMs: Long = 0,
     val uploaded: Boolean = false,
     val audioTraits: List<String> = emptyList(),
+    val feedbackToken: String = "",
 )
 
 @Serializable
@@ -301,6 +302,117 @@ internal data class AppleLibraryContinuation(
 
 @Serializable
 internal data class AppleStreamArgs(val trackId: String, val quality: String)
+
+@Serializable
+internal data class AppleTrackArgs(val trackId: String)
+
+@Serializable
+internal data class AppleLyricsArgs(
+    val trackId: String,
+    val language: String = "",
+    val script: String = "",
+)
+
+@Serializable
+internal data class AppleLyricsDto(val ttml: String = "")
+
+@Serializable
+internal data class AppleMotionArgs(
+    val kind: String,
+    val ids: List<String> = emptyList(),
+)
+
+@Serializable
+internal data class AppleMotionColorsDto(
+    val bgColor: String = "",
+    val textColor1: String = "",
+    val textColor2: String = "",
+    val textColor3: String = "",
+    val textColor4: String = "",
+)
+
+@Serializable
+internal data class AppleMotionItemDto(
+    val square: String = "",
+    val tall: String = "",
+    val squareColors: AppleMotionColorsDto? = null,
+    val tallColors: AppleMotionColorsDto? = null,
+)
+
+@Serializable
+internal data class AppleMotionDto(
+    val items: Map<String, AppleMotionItemDto> = emptyMap(),
+)
+
+/** Apple's editorial motion artwork for one catalog item: two looping HLS URLs. */
+data class AppleMotionArtwork(
+    val square: String = "",
+    val tall: String = "",
+) {
+    val isEmpty: Boolean get() = square.isBlank() && tall.isBlank()
+}
+
+/** Where the playing song came from, in the terms Apple's play-activity service expects. */
+data class PlayActivityContainer(
+    val kind: String = "",
+    val id: String = "",
+    val catalogId: String = "",
+    val version: String = "",
+)
+
+/** One serialized player event for the opt-in play-activity reporter. */
+data class PlayActivityEvent(
+    val action: String,
+    val trackId: String = "",
+    val durationMs: Long = 0,
+    val positionMs: Long = 0,
+    val fromMs: Long = 0,
+    val waitMs: Long = 0,
+    val reason: Int = 0,
+    val resumed: Boolean = false,
+    val autoplay: Boolean = false,
+    val shuffle: Boolean = false,
+    val repeat: Int = 0,
+    val container: PlayActivityContainer? = null,
+)
+
+@Serializable
+internal data class AppleMusicVideoArgs(
+    val trackId: String,
+    val quality: String = "best",
+)
+
+@Serializable
+internal data class AppleMusicVideoDto(
+    val url: String = "",
+    val title: String = "",
+    val bytes: Long = 0,
+    val cached: Boolean = false,
+)
+
+@Serializable
+internal data class AppleActivityContainer(
+    val kind: String = "",
+    val id: String = "",
+    val catalogId: String = "",
+    val version: String = "",
+)
+
+@Serializable
+internal data class AppleActivityArgs(
+    val action: String,
+    val trackId: String = "",
+    val durationMs: Long = 0,
+    val positionMs: Long = 0,
+    val fromMs: Long = 0,
+    val waitMs: Long = 0,
+    val reason: Int = 0,
+    val resumed: Boolean = false,
+    val autoplay: Boolean = false,
+    val shuffle: Boolean = false,
+    val repeat: Int = 0,
+    val container: AppleActivityContainer? = null,
+)
 
 @Serializable
 internal data class AppleStreamUrlDto(

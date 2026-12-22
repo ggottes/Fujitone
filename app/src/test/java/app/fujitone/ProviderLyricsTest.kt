@@ -17,8 +17,9 @@ class ProviderLyricsTest {
 
     @Test
     fun `the imported providers are exposed`() {
-        assertEquals(11, LyricsSource.entries.size)
+        assertEquals(12, LyricsSource.entries.size)
         assertTrue(LyricsSource.offered.containsAll(listOf(
+            LyricsSource.APPLE,
             LyricsSource.BETTER_LYRICS_PORTATO,
             LyricsSource.BETTER_LYRICS,
             LyricsSource.LYRICS_PLUS,
@@ -29,22 +30,34 @@ class ProviderLyricsTest {
     fun `hidden providers are kept but never offered`() {
         assertTrue(LyricsSource.entries.containsAll(listOf(LyricsSource.SIMP_MUSIC, LyricsSource.MEGALOBIZ)))
         assertTrue(LyricsSource.offered.none { it.hidden })
-        assertEquals(LyricsSource.LRC_RED, LyricsSource.offered.first())
+        assertEquals(LyricsSource.APPLE, LyricsSource.entries.first())
+        assertEquals(LyricsSource.APPLE, LyricsSource.offered.first())
+        assertTrue(LyricsSource.APPLE.wordSynced)
     }
 
     @Test
     fun `a saved order drops hidden sources and puts a new first source on top`() {
         // What a previous build saved: every source it had, LRCLIB dragged to
-        // the top, and the two now-hidden ones still in it.
+        // the top, and the two now-hidden ones still in it. Apple's own lyrics
+        // were not in that build, so they land on top as the new first source
+        // and LRC_RED follows its declared neighbour.
         val saved = listOf(LyricsSource.LRCLIB) +
-            (LyricsSource.entries - LyricsSource.LRC_RED - LyricsSource.LRCLIB)
+            (LyricsSource.entries - LyricsSource.APPLE - LyricsSource.LRC_RED - LyricsSource.LRCLIB)
         val ordered = LyricsSource.ordered(saved)
         assertEquals(
-            listOf(LyricsSource.LRC_RED, LyricsSource.LRCLIB, LyricsSource.BINI_LYRICS),
+            listOf(LyricsSource.APPLE, LyricsSource.LRC_RED, LyricsSource.LRCLIB),
             ordered.take(3),
         )
         assertEquals(LyricsSource.offered.toSet(), ordered.toSet())
         assertEquals(ordered.size, ordered.distinct().size)
+    }
+
+    @Test
+    fun `a saved order from before Apple lyrics puts Apple in front of the mirrors`() {
+        val saved = LyricsSource.offered - LyricsSource.APPLE
+        val ordered = LyricsSource.ordered(saved)
+        assertEquals(LyricsSource.APPLE, ordered.first())
+        assertEquals(LyricsSource.LRC_RED, ordered[1])
     }
 
     @Test

@@ -8,6 +8,7 @@ import app.fujitone.data.NerdStats
 import app.fujitone.data.StreamFormat
 import app.fujitone.data.StreamTarget
 import app.fujitone.data.TrackLog
+import app.fujitone.data.model.Song
 import app.fujitone.data.settings.AppSettings
 import app.fujitone.data.settings.AudioQuality
 import kotlinx.coroutines.CancellationException
@@ -15,7 +16,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
@@ -80,6 +83,24 @@ object AppleStreamResolver {
     @Volatile
     internal var clock: () -> Long = { System.currentTimeMillis() }
 
+    /** The core call behind a music-video row's resolve; replaceable in unit tests. */
+    @Volatile
+    internal var resolveVideo: suspend (String) -> String? = { trackId ->
+        AppleRepository.resolveVideo(
+            Song(
+                videoId = trackId,
+                title = "",
+                artist = "",
+                thumbnailUrl = null,
+                fromAutoplay = false,
+                isVideo = true,
+            ),
+        )?.localUri
+    }
+
+    /** How long a music-video row may wait for its download to finish. */
+    private const val VIDEO_WAIT_MS = 6 * 60 * 1000L
+
     /** Forgets every cached target, in-flight resolve and Sound Check figure. */
     internal fun resetForTest() {
         cache.clear()
@@ -93,6 +114,15 @@ object AppleStreamResolver {
         if (uri.scheme != "bitchord" || uri.host != "watch") return dataSpec
         val trackId = uri.getQueryParameter("v")?.trim().orEmpty()
         if (trackId.isEmpty()) return dataSpec
+        if (uri.getQueryParameter("m") == "1") {
+            val url = try {
+                videoUrl(trackId)
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                throw if (e is IOException) e else IOException(e.message ?: "Could not resolve this video.", e)
+            }
+            return dataSpec.withUri(Uri.parse(url))
+        }
         val quality = uri.getQueryParameter("aq")?.trim()?.takeIf { it.isNotEmpty() } ?: quality()
         val target = try {
             target(trackId, quality)
@@ -104,6 +134,18 @@ object AppleStreamResolver {
         var resolved = dataSpec.withUri(Uri.parse(target.url))
         if (target.headers.isNotEmpty()) resolved = resolved.withRequestHeaders(target.headers)
         return resolved
+    }
+
+    /**
+     * The loopback MP4 URL for a catalog music-video row. The core downloads
+     * (or reuses) the clip before answering, so the wait covers a first play.
+     */
+    private fun videoUrl(trackId: String): String {
+        val url = runBlocking {
+            withTimeoutOrNull(VIDEO_WAIT_MS) { resolveVideo(trackId) }
+        }?.takeIf { it.isNotBlank() }
+        if (url == null) throw IOException("Could not resolve this video.")
+        return url
     }
 
     /**

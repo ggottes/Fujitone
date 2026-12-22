@@ -1,7 +1,11 @@
 package app.fujitone.data.canvas
 
+import app.fujitone.data.AppleIds
+import app.fujitone.data.AppleMotionArtwork
+import app.fujitone.data.AppleRepository
 import app.fujitone.data.DebugLog as Log
 import app.fujitone.data.Http
+import app.fujitone.data.model.Song
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -41,6 +45,61 @@ object AppleMusicCanvas {
     /** Motion artwork is per storefront; use the device's if it looks sane. */
     val storefront: String by lazy {
         Locale.getDefault().country.takeIf { it.length == 2 }?.lowercase(Locale.ROOT) ?: "us"
+    }
+
+    /**
+     * Apple's own motion artwork for a track this app already knows by its
+     * catalog id, through the Go core's account-scoped `motion` endpoint. The
+     * id makes the match exact, so it is tried before the web-player search
+     * and its scoring; the search remains the fallback when the core has no
+     * claim for the id (signed out, old offline queue rows, library uploads).
+     */
+    suspend fun fromCatalog(song: Song): CanvasArtwork? {
+        val title = song.title.takeIf { it.isNotBlank() }
+        val artist = song.artist.takeIf { it.isNotBlank() }
+        val album = song.albumName?.takeIf { it.isNotBlank() }
+        val songId = AppleIds.idOf(song.videoId).trim().takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+        if (songId != null) {
+            val motion = runCatching { AppleRepository.motionArtwork("songs", listOf(songId)) }
+                .getOrNull()?.get(songId)
+            motion?.toCanvas(title, artist, album)?.let { return it }
+        }
+        val albumId = song.albumId?.let(AppleIds::idOf)?.trim()
+            ?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+        if (albumId != null) {
+            val motion = runCatching { AppleRepository.motionArtwork("albums", listOf(albumId)) }
+                .getOrNull()?.get(albumId)
+            motion?.toCanvas(title, artist, album)?.let { return it }
+        }
+        return null
+    }
+
+    /** Apple's motion artwork for one catalog album id (an album page knows it). */
+    suspend fun forAlbum(albumId: String, album: String?, artist: String?): CanvasArtwork? {
+        val id = AppleIds.idOf(albumId).trim()
+        if (id.isEmpty() || !id.all(Char::isDigit)) return null
+        val motion = runCatching { AppleRepository.motionArtwork("albums", listOf(id)) }.getOrNull()?.get(id)
+        return motion?.toCanvas(null, artist, album)
+    }
+
+    private fun AppleMotionArtwork.toCanvas(
+        title: String?,
+        artist: String?,
+        album: String?,
+    ): CanvasArtwork? {
+        val square = square.takeIf { it.isNotBlank() }
+        val tall = tall.takeIf { it.isNotBlank() }
+        val primary = square ?: tall ?: return null
+        val alternate = listOfNotNull(square, tall).firstOrNull { it != primary }
+        return CanvasArtwork(
+            url = primary,
+            fallbackUrl = alternate,
+            title = title,
+            artist = artist,
+            album = album,
+            source = CanvasSource.APPLE,
+            portraitUrl = tall,
+        )
     }
 
     fun search(title: String, artist: String, album: String?): CanvasArtwork? {

@@ -140,7 +140,7 @@ object AppleRepository {
     suspend fun moreHome(token: String): Result<HomeFeed> =
         Result.success(HomeFeed(shelves = emptyList(), continuation = null))
 
-    suspend fun history(): Result<List<Song>> = Result.success(emptyList())
+    suspend fun history(): Result<List<Song>> = recents()
 
     suspend fun recents(): Result<List<Song>> {
         if (CoreBridgeRegistry.bridge?.signedIn() == false) return Result.success(emptyList())
@@ -149,9 +149,86 @@ object AppleRepository {
         }
     }
 
-    suspend fun removeFromHistory(token: String): Result<Unit> = unsupported
+    suspend fun removeFromHistory(token: String): Result<Unit> {
+        val id = token.trim()
+        if (id.isBlank()) return Result.failure(IllegalArgumentException("This song cannot be played."))
+        if (CoreBridgeRegistry.bridge?.signedIn() == false) return unsupported
+        return callResult("historyRemove", encodeArgs(AppleTrackArgs.serializer(), AppleTrackArgs(id))) { Unit }
+    }
 
     fun invalidateHistoryCache() = Unit
+
+    /**
+     * Apple's own syllable-synced TTML for a catalog song. Returns null when
+     * the track has no catalog id (uploads, local files, playlists) or when
+     * Apple has no lyrics for it, so the lyric picker falls through to the
+     * third-party mirrors.
+     */
+    suspend fun appleLyrics(trackId: String): String? {
+        val id = trackId.trim()
+        if (id.isEmpty() || !id.all(Char::isDigit)) return null
+        val bridge = CoreBridgeRegistry.bridge ?: return null
+        if (!bridge.signedIn()) return null
+        return callResult("lyrics", encodeArgs(AppleLyricsArgs.serializer(), AppleLyricsArgs(trackId = id))) { raw ->
+            AppleJson.decodeFromString(AppleLyricsDto.serializer(), raw).ttml.ifBlank { null }
+        }.getOrNull()
+    }
+
+    /** Apple's motion artwork (editorialVideo) for songs, albums or playlists. */
+    suspend fun motionArtwork(kind: String, ids: List<String>): Map<String, AppleMotionArtwork> {
+        val clean = ids.map(String::trim).filter(String::isNotEmpty).distinct()
+        if (clean.isEmpty()) return emptyMap()
+        if (CoreBridgeRegistry.bridge?.signedIn() == false) return emptyMap()
+        val args = AppleMotionArgs(kind = kind, ids = clean)
+        return callResult("motion", encodeArgs(AppleMotionArgs.serializer(), args)) { raw ->
+            val dto = AppleJson.decodeFromString(AppleMotionDto.serializer(), raw)
+            dto.items.mapValues { (_, item) ->
+                AppleMotionArtwork(square = item.square, tall = item.tall)
+            }.filterValues { !it.isEmpty }
+        }.getOrDefault(emptyMap())
+    }
+
+    /** Sends one play-activity event to the core's opt-in reporter; failures are swallowed. */
+    suspend fun reportActivity(event: PlayActivityEvent) {
+        val args = AppleActivityArgs(
+            action = event.action,
+            trackId = event.trackId,
+            durationMs = event.durationMs,
+            positionMs = event.positionMs,
+            fromMs = event.fromMs,
+            waitMs = event.waitMs,
+            reason = event.reason,
+            resumed = event.resumed,
+            autoplay = event.autoplay,
+            shuffle = event.shuffle,
+            repeat = event.repeat,
+            container = event.container?.let {
+                AppleActivityContainer(
+                    kind = it.kind,
+                    id = it.id,
+                    catalogId = it.catalogId,
+                    version = it.version,
+                )
+            },
+        )
+        runCatching { callBridge("activity", encodeArgs(AppleActivityArgs.serializer(), args)) }
+    }
+
+    /** Starts (or refreshes) the reporter for the signed-in account. */
+    suspend fun enableActivity(): Boolean {
+        val bridge = CoreBridgeRegistry.bridge ?: return false
+        if (!bridge.signedIn()) return false
+        return runCatching {
+            bridge.call("activity", encodeArgs(AppleActivityArgs.serializer(), AppleActivityArgs(action = "on")))
+            true
+        }.getOrDefault(false)
+    }
+
+    suspend fun disableActivity() {
+        runCatching {
+            callBridge("activity", encodeArgs(AppleActivityArgs.serializer(), AppleActivityArgs(action = "off")))
+        }
+    }
 
     internal fun quickPicksFromHome(shelves: List<HomeShelf>, excludeSongIds: Set<String>): List<Song> =
         emptyList()
@@ -258,7 +335,60 @@ object AppleRepository {
 
     suspend fun resolveAudio(song: Song): Song = song
 
-    suspend fun resolveVideo(song: Song): Song? = null
+    /**
+     * The music-video version of [song]: finds the matching Apple music-video
+     * catalog id, has the core download (or reuse) a Faststart MP4 and serves
+     * it over the loopback bridge, and returns a distinct video [Song] whose
+     * [Song.localUri] is that URL.
+     */
+    suspend fun resolveVideo(song: Song): Song? {
+        if (CoreBridgeRegistry.bridge?.signedIn() == false) return null
+        cachedVideoVersion(song.videoId)?.takeIf {
+            it.localUri != null && it.videoId != song.videoId
+        }?.let { return it }
+        val mvId = resolveMusicVideoId(song) ?: return null
+        val args = AppleMusicVideoArgs(trackId = mvId, quality = "best")
+        val dto = callResult("musicVideo", encodeArgs(AppleMusicVideoArgs.serializer(), args)) { raw ->
+            AppleJson.decodeFromString(AppleMusicVideoDto.serializer(), raw)
+        }.getOrNull() ?: return null
+        if (dto.url.isBlank()) return null
+        val targetId = if (mvId == song.videoId) "mv:$mvId" else mvId
+        val video = song.copy(
+            videoId = targetId,
+            title = song.title.ifBlank { dto.title },
+            isVideo = true,
+            isVideoOrigin = true,
+            localUri = dto.url,
+        )
+        rememberVideoVersion(song.videoId, video)
+        return video
+    }
+
+    private suspend fun resolveMusicVideoId(song: Song): String? {
+        val ownId = song.videoId.removePrefix("mv:").trim()
+        if (song.isVideo && ownId.isNotEmpty() && ownId.all(Char::isDigit)) return ownId
+        val term = listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" ").trim()
+        if (term.isEmpty()) return null
+        val page = searchApple(term, SearchFilter.VIDEOS, listOf("music-videos"), offset = 0, limit = 10)
+            .getOrNull() ?: return null
+        val candidates = page.rows.mapNotNull { (it as? SearchResult.Track)?.song }
+            .map { it.copy(videoId = it.videoId.removePrefix("mv:")) }
+            .filter { it.videoId.isNotEmpty() && it.videoId.all(Char::isDigit) }
+        if (candidates.isEmpty()) return null
+        fun norm(value: String) = value.lowercase().replace(Regex("""[^a-z0-9]+"""), " ").trim()
+        val wantedTitle = norm(song.title)
+        val wantedArtist = norm(song.artist)
+        fun artistMatches(candidate: Song): Boolean {
+            val candArtist = norm(candidate.artist)
+            return wantedArtist.isNotEmpty() && candArtist.isNotEmpty() &&
+                (candArtist.contains(wantedArtist) || wantedArtist.contains(candArtist))
+        }
+        val chosen = candidates.firstOrNull { norm(it.title) == wantedTitle && artistMatches(it) }
+            ?: candidates.firstOrNull { norm(it.title) == wantedTitle }
+            ?: candidates.firstOrNull { artistMatches(it) }
+            ?: return null
+        return chosen.videoId
+    }
 
     /**
      * Resolves the stream a track plays through at [quality] (one of Apple's
@@ -1324,6 +1454,7 @@ object AppleRepository {
             durationText = formatDuration(durationMs),
             albumName = album.ifBlank { null },
             setVideoId = libraryId.takeIf { it.isNotBlank() },
+            feedbackToken = feedbackToken.ifBlank { null },
         )
     }
 

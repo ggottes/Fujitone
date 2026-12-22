@@ -196,6 +196,19 @@ type Core struct {
 	// langMu guards the per-storefront catalogue language tags; see lang.go.
 	langMu    sync.Mutex
 	langCache map[string]string
+
+	// hiddenMu guards the per-account recent-track dismissals; see history.go.
+	hiddenMu sync.Mutex
+	hidden   map[string]map[string]bool
+
+	// videoMu guards the in-flight music-video downloads and the loopback
+	// serving table; see video.go.
+	videoMu sync.Mutex
+	videos  map[string]*videoJob
+
+	// actMu guards the opt-in play-activity reporters; see activity.go.
+	actMu    sync.Mutex
+	activity map[string]*activitySession
 }
 
 // New creates the directory layout the SDK expects under stateDir. The paths
@@ -267,6 +280,8 @@ func (c *Core) Close() {
 		_ = s.Close()
 		delete(c.sessions, id)
 	}
+	c.cancelAllActivity()
+	c.cancelAllVideos()
 	if c.sdk != nil {
 		_ = c.sdk.Close()
 	}
@@ -433,6 +448,7 @@ func (c *Core) SignOut(accountID string, force bool) *Result {
 		return fail(err)
 	}
 	c.forgetAccountProfile(id)
+	c.cancelActivityFor(id)
 	// The removed account's playback session (and loopback helper) is no
 	// longer usable; drop every session so the next resolve reopens only the
 	// accounts that are still signed in.

@@ -160,8 +160,24 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     @Composable
     override fun CanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) = AndroidCanvasVideo(spec, modifier)
 
-    // Music videos belonged to the YouTube pipeline; this host draws audio only.
-    override val musicVideoSupported: Boolean get() = false
+    override val musicVideoSupported: Boolean get() = true
+
+    override fun showsMusicVideoPicture(videoId: String): Boolean = MusicOnlyPlayback.showsPicture(videoId)
+
+    @Composable
+    override fun MusicVideo(
+        videoId: String,
+        fit: Boolean,
+        onRenderedChanged: (Boolean) -> Unit,
+        modifier: Modifier,
+    ) = AndroidMusicVideo(
+        videoId = videoId,
+        fit = fit,
+        onRenderedChanged = onRenderedChanged,
+        modifier = modifier,
+    )
+
+    override val musicVideoAspect: StateFlow<Float> get() = MusicVideoAspect.aspect
 
     @Composable
     override fun rememberRemoteArtworkUrl(song: Song?): String? = song?.thumbnailUrl

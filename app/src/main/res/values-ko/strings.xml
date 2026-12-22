@@ -393,6 +393,8 @@
     <string name="full_screen_detail_cover">앨범/재생목록 전체화면 커버</string>
     <string name="full_screen_detail_cover_subtitle">앨범과 재생목록 커버를 페이지 가장자리까지 확대하여 표시합니다</string>
     <string name="animated_cover_art_subtitle">반복 재생되는 영상이 제공되는 음원은 정적인 커버 대신 해당 영상을 재생합니다</string>
+    <string name="activity_reporting">Share listening activity</string>
+    <string name="activity_reporting_subtitle">Sends the songs you play to Apple Music\'s play-activity service so your Apple listening history stays up to date</string>
     <string name="dont_repeat_songs_subtitle">이번 세션에서 제안했거나 이미 재생한 곡은 다시 자동 재생으로 제안하지 않습니다</string>
     <string name="download_quality_subtitle">연결에 상관없이 곡당 %1$s</string>
     <string name="filter_non_music_audio">음악이 아닌 소리 필터링</string>

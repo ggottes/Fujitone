@@ -269,6 +269,7 @@ fun SettingsScreen(
     val lyricsBlur by AppSettings.lyricsBlur.collectAsStateWithLifecycle()
     val animatedCanvas by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
     val disableArtistVideo by AppSettings.disableArtistVideo.collectAsStateWithLifecycle()
+    val activityReporting by AppSettings.activityReporting.collectAsStateWithLifecycle()
     val canvasOverCellular by AppSettings.canvasOverCellular.collectAsStateWithLifecycle()
     val signatureApiEnabled by AppSettings.signatureApiEnabled.collectAsStateWithLifecycle()
     val signatureApiUrl by AppSettings.signatureApiUrl.collectAsStateWithLifecycle()
@@ -1390,6 +1391,21 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setDisableArtistVideo(!disableArtistVideo) },
+                )
+            }
+            val activityReportingTitle = stringResource(R.string.activity_reporting)
+            row(activityReportingTitle, "history", "activity", "replay", "apple") {
+                SettingsRow(
+                    icon = SfIcons.History,
+                    title = activityReportingTitle,
+                    subtitle = stringResource(R.string.activity_reporting_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = activityReporting,
+                            onCheckedChange = AppSettings::setActivityReporting,
+                        )
+                    },
+                    onClick = { AppSettings.setActivityReporting(!activityReporting) },
                 )
             }
             // Reads as part of the Animated cover art option above it, not

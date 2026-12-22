@@ -5,6 +5,7 @@ import app.fujitone.data.model.LikeStatus
 import app.fujitone.data.model.SearchFilter
 import app.fujitone.data.model.SearchResult
 import app.fujitone.data.model.ShelfLayout
+import app.fujitone.data.model.Song
 import app.fujitone.data.model.UiState
 import app.fujitone.data.model.durationMillis
 import kotlinx.coroutines.runBlocking
@@ -1177,5 +1178,182 @@ class AppleRepositoryTest {
 
         assertTrue(AppleRepository.artistPage("am:album:1").isFailure)
         assertTrue(AppleRepository.artistPage("am:artist:").isFailure)
+    }
+
+    @Test
+    fun appleLyricsOnlyAsksTheCoreForCatalogSongIds(): Unit = runBlocking {
+        val ttml = """<tt><body><div><p begin="1.0" end="2.0"><span begin="1.0" end="2.0">hi</span></p></div></body></tt>"""
+        val bridge = FakeBridge(
+            replies = mapOf("lyrics" to """{"ttml":"${ttml.replace("\"", "\\\"")}"}"""),
+        )
+        CoreBridgeRegistry.install(bridge)
+
+        assertEquals(ttml, AppleRepository.appleLyrics(" 700001 "))
+        val call = bridge.calls.last()
+        assertEquals("lyrics", call.first)
+        assertTrue(call.second.contains("\"trackId\":\"700001\""))
+
+        // Uploads, local files and playlist rows have no catalog id and never
+        // reach the core; neither does a signed-out session.
+        val before = bridge.calls.size
+        assertNull(AppleRepository.appleLyrics("am:playlist:1"))
+        assertNull(AppleRepository.appleLyrics(""))
+        assertNull(AppleRepository.appleLyrics("local-123"))
+        assertEquals(before, bridge.calls.size)
+
+        CoreBridgeRegistry.install(FakeBridge(signedIn = false, replies = mapOf("lyrics" to """{"ttml":"x"}""")))
+        assertNull(AppleRepository.appleLyrics("700001"))
+
+        // A song Apple has no lyrics for comes back as empty TTML, which the
+        // picker treats as "no answer" so the third-party mirrors can try.
+        CoreBridgeRegistry.install(FakeBridge(replies = mapOf("lyrics" to """{"ttml":""}""")))
+        assertNull(AppleRepository.appleLyrics("700001"))
+    }
+
+    @Test
+    fun historyIsRecentsAndRemovesByFeedbackToken(): Unit = runBlocking {
+        val bridge = FakeBridge(
+            replies = mapOf(
+                "recent" to """{"songs":[{"id":"700002","title":"Recent","artist":"Someone","feedbackToken":"tok-700002"}]}""",
+                "historyRemove" to """{"ok":true}""",
+            ),
+        )
+        CoreBridgeRegistry.install(bridge)
+
+        val songs = AppleRepository.history().getOrThrow()
+        assertEquals(listOf("700002"), songs.map { it.videoId })
+        assertEquals("tok-700002", songs.single().feedbackToken)
+
+        assertTrue(AppleRepository.removeFromHistory("tok-700002").isSuccess)
+        val removeCall = bridge.calls.last()
+        assertEquals("historyRemove", removeCall.first)
+        assertTrue(removeCall.second.contains("\"trackId\":\"tok-700002\""))
+
+        val before = bridge.calls.size
+        assertTrue(AppleRepository.removeFromHistory("  ").isFailure)
+        assertEquals(before, bridge.calls.size)
+    }
+
+    @Test
+    fun motionArtworkMapsCatalogIdsAndDropsEmptyItems(): Unit = runBlocking {
+        val bridge = FakeBridge(
+            replies = mapOf(
+                "motion" to """
+                    {"items":{
+                      "700003":{"square":"https://example.test/sq.m3u8","tall":"https://example.test/tall.m3u8",
+                        "squareColors":{"bgColor":"#111111","textColor1":"#ffffff"}},
+                      "700004":{}
+                    }}
+                """.trimIndent(),
+            ),
+        )
+        CoreBridgeRegistry.install(bridge)
+
+        val art = AppleRepository.motionArtwork("songs", listOf(" 700003 ", "700004", "700003"))
+        assertEquals(setOf("700003"), art.keys)
+        assertEquals("https://example.test/sq.m3u8", art.getValue("700003").square)
+        assertEquals("https://example.test/tall.m3u8", art.getValue("700003").tall)
+        val call = bridge.calls.last()
+        assertEquals("motion", call.first)
+        assertTrue(call.second.contains("\"kind\":\"songs\""))
+        assertTrue(call.second.contains("\"ids\":[\"700003\",\"700004\"]"))
+
+        val before = bridge.calls.size
+        assertTrue(AppleRepository.motionArtwork("songs", listOf("  ", "")).isEmpty())
+        assertEquals(before, bridge.calls.size)
+
+        CoreBridgeRegistry.install(FakeBridge(signedIn = false, replies = mapOf("motion" to """{"items":{}}""")))
+        assertTrue(AppleRepository.motionArtwork("songs", listOf("700003")).isEmpty())
+    }
+
+    @Test
+    fun reportActivitySerializesTheEventAndSwallowsFailures(): Unit = runBlocking {
+        val bridge = FakeBridge(
+            responder = { method, _ ->
+                check(method == "activity") { "unexpected call $method" }
+                error("network is down")
+            },
+        )
+        CoreBridgeRegistry.install(bridge)
+
+        AppleRepository.reportActivity(
+            PlayActivityEvent(
+                action = "start",
+                trackId = "700005",
+                durationMs = 200_000,
+                positionMs = 1_000,
+                container = PlayActivityContainer(
+                    kind = "album",
+                    id = "lib-1",
+                    catalogId = "700006",
+                    version = "1",
+                ),
+            ),
+        )
+        val call = bridge.calls.single()
+        assertEquals("activity", call.first)
+        assertTrue(call.second.contains("\"action\":\"start\""))
+        assertTrue(call.second.contains("\"trackId\":\"700005\""))
+        assertTrue(call.second.contains("\"container\":{\"kind\":\"album\",\"id\":\"lib-1\",\"catalogId\":\"700006\",\"version\":\"1\"}"))
+    }
+
+    @Test
+    fun resolveVideoFindsTheMusicVideoThenCachesIt(): Unit = runBlocking {
+        val bridge = FakeBridge(responder = { method, args ->
+            when (method) {
+                "search" -> """
+                    {"term":"song","groups":[{"key":"music-videos","items":[
+                      {"kind":"video","id":"700010","title":"Another Song","artist":"Somebody Else"},
+                      {"kind":"video","id":"700011","title":"Song","artist":"The Artist"}
+                    ]}]}
+                """.trimIndent()
+                "musicVideo" -> {
+                    check(args.contains("\"trackId\":\"700011\"")) { "wrong video id in $args" }
+                    """{"url":"http://127.0.0.1:9/secret/video/tok700011.mp4","title":"Song (Official Video)","bytes":123}"""
+                }
+                else -> error("unexpected call $method")
+            }
+        })
+        CoreBridgeRegistry.install(bridge)
+
+        val video = AppleRepository.resolveVideo(
+            Song(videoId = "700012", title = "Song", artist = "The Artist", thumbnailUrl = null),
+        )
+        requireNotNull(video)
+        assertEquals("700011", video.videoId)
+        assertTrue(video.isVideo)
+        assertTrue(video.isVideoOrigin)
+        assertEquals("http://127.0.0.1:9/secret/video/tok700011.mp4", video.localUri)
+        assertEquals("Song", video.title)
+
+        val callsAfterFirst = bridge.calls.size
+        val cached = AppleRepository.resolveVideo(
+            Song(videoId = "700012", title = "Song", artist = "The Artist", thumbnailUrl = null),
+        )
+        requireNotNull(cached)
+        assertEquals("700011", cached.videoId)
+        assertEquals(callsAfterFirst, bridge.calls.size, "a second ask reuses the cached version")
+    }
+
+    @Test
+    fun resolveVideoKeepsAPrefixedIdWhenTheRowIsTheMusicVideoItself(): Unit = runBlocking {
+        val bridge = FakeBridge(responder = { method, args ->
+            when (method) {
+                "musicVideo" -> {
+                    check(args.contains("\"trackId\":\"700021\"")) { "wrong video id in $args" }
+                    """{"url":"http://127.0.0.1:9/secret/video/tok700021.mp4","title":"Clip"}"""
+                }
+                else -> error("unexpected call $method")
+            }
+        })
+        CoreBridgeRegistry.install(bridge)
+
+        val video = AppleRepository.resolveVideo(
+            Song(videoId = "700021", title = "", artist = "", thumbnailUrl = null, isVideo = true),
+        )
+        requireNotNull(video)
+        assertEquals("mv:700021", video.videoId)
+        assertEquals("http://127.0.0.1:9/secret/video/tok700021.mp4", video.localUri)
+        assertTrue(bridge.calls.none { it.first == "search" })
     }
 }
