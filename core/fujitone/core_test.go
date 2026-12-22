@@ -96,6 +96,8 @@ func TestCallWithoutAccountReturnsTypedError(t *testing.T) {
 		"radio":             `{"seedId":"1440857781"}`,
 		"library":           `{}`,
 		"rate":              `{"trackId":"1440857781","on":true}`,
+		"deviceSlots":       `{}`,
+		"removeDeviceSlot":  `{"guid":"abc"}`,
 	} {
 		res := c.Call(name, args)
 		if res.OK {

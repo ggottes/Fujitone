@@ -153,6 +153,7 @@ import app.fujitone.ui.components.isGlassSupported
 import app.fujitone.ui.components.languageDisplayNameRes
 import app.fujitone.ui.components.MessageState
 import app.fujitone.ui.components.SearchField
+import app.fujitone.ui.components.AccountAvatar
 import app.fujitone.ui.components.thumbnailBorder
 import app.fujitone.ui.performance.resolvePerformanceRefreshRate
 import app.fujitone.ui.performance.supportedPerformanceRefreshRates
@@ -209,9 +210,8 @@ fun SettingsScreen(
     onSources: () -> Unit,
     onListenTogether: () -> Unit,
     onWearOs: () -> Unit,
-    /** Opens [ConnectScreen]: the BitChord desktop app on the same network. */
+    /** Opens [ConnectScreen]: the Fujitone desktop app on the same network. */
     onConnect: () -> Unit = {},
-    onSpotifyCanvasAuth: () -> Unit,
     onAppLanguage: () -> Unit,
     onEditSignatureApi: () -> Unit,
     /** Opens the app-wide proxy editor, under Network. */
@@ -492,21 +492,20 @@ fun SettingsScreen(
                 // signs into are worth typing at this field even though none of
                 // them is named on the row itself.
                 row(accountTitle, "scrobbling", "last.fm", "listenbrainz") {
-                    val avatarUrl = account?.thumbnailUrl?.takeIf { signedIn }
+                    val shownAccount = account?.takeIf { signedIn }
                     SettingsRow(
                         icon = SfIcons.Person,
-                        iconContent = avatarUrl?.let { url ->
+                        iconContent = shownAccount?.let { acc ->
                             {
-                                AsyncImage(
-                                    model = url,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(ICON_SIZE).clip(CircleShape),
+                                AccountAvatar(
+                                    name = acc.name,
+                                    avatarUrl = acc.thumbnailUrl,
+                                    size = ICON_SIZE,
                                 )
                             }
                         },
                         title = accountTitle,
-                        subtitle = account?.email?.takeIf { it.isNotBlank() }
+                        subtitle = shownAccount?.name?.takeIf { it.isNotBlank() }
                             ?: stringResource(if (signedIn) R.string.signed_in else R.string.not_signed_in),
                         onClick = onAccountScrobbling,
                     )
@@ -670,7 +669,7 @@ fun SettingsScreen(
                     title = exportDownloadsTitle,
                     checked = exportDownloads,
                     onCheckedChange = AppSettings::setExportDownloads,
-                    subtitle = "Music/BitChord".takeIf { exportDownloads },
+                    subtitle = stringResource(R.string.export_downloads_subtitle).takeIf { exportDownloads },
                 )
             }
             val syncPlaylistsTitle = stringResource(R.string.sync_downloaded_playlists)
@@ -1469,28 +1468,6 @@ fun SettingsScreen(
                     )
                 }
             }
-            if (animatedCanvas) {
-                val spotifyCanvasTitle = stringResource(R.string.integrate_spotify_canvas)
-                row(spotifyCanvasTitle, "spotify", "canvas", divided = false) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onSpotifyCanvasAuth)
-                            .padding(start = ROW_INSET, end = ROW_INSET, top = 4.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = spotifyCanvasTitle,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Chevron()
-                    }
-                }
-            }
             val artistSignaturesTitle = stringResource(R.string.artist_signatures)
             row(artistSignaturesTitle, "signature", "artist", "logo") {
                 SettingsRow(
@@ -2143,29 +2120,17 @@ fun SettingsScreen(
         if (section == null && searchQuery.isBlank()) {
         Text(
             text = buildAnnotatedString {
-                append("bitchord $version  ")
+                append("Fujitone $version  ")
                 val linkStyles = TextLinkStyles(
                     style = SpanStyle(
                         color = MaterialTheme.colorScheme.primary,
                         textDecoration = TextDecoration.Underline,
                     ),
                 )
-                withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx/BitChord", linkStyles)) {
+                withLink(LinkAnnotation.Url("https://github.com/ggottes/Fujitone", linkStyles)) {
                     append("GitHub")
                 }
-                append("  ")
-                withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx", linkStyles)) {
-                    append("Developer")
-                }
-                append("  ")
-                withLink(LinkAnnotation.Url("https://discord.gg/pDdKfrdHY6", linkStyles)) {
-                    append("Discord")
-                }
-                append("  ")
-                withLink(LinkAnnotation.Url("https://bitchord.kushagrasingh.in/", linkStyles)) {
-                    append("Website")
-                }
-                append("\n~YouTube Music & Listen Together Backend")
+                append("\nApple Music for Android")
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2455,7 +2420,7 @@ private fun formatCacheSize(mb: Int): String {
     return if (gb == gb.toInt().toFloat()) "${gb.toInt()} GB" else "%.1f GB".format(Locale.ROOT, gb)
 }
 
-/** Who you're signed in as, straight from YouTube Music's account menu. */
+/** Who you're signed in as: the Apple Music profile name and avatar. */
 @Composable
 internal fun AccountCard(
     signedIn: Boolean,
@@ -2488,28 +2453,12 @@ internal fun AccountCard(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (account?.thumbnailUrl != null) {
-            AsyncImage(
-                model = account.thumbnailUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(52.dp).clip(CircleShape).thumbnailBorder(CircleShape),
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.outline),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    SfIcons.Person,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        AccountAvatar(
+            name = account?.name.orEmpty(),
+            avatarUrl = account?.thumbnailUrl,
+            size = 52.dp,
+            bordered = true,
+        )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -2522,10 +2471,9 @@ internal fun AccountCard(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = account?.email?.takeIf { it.isNotBlank() }
-                    ?: stringResource(
-                        if (signedIn) R.string.apple_music_account else R.string.tap_to_sign_in,
-                    ),
+                text = stringResource(
+                    if (signedIn) R.string.apple_music_account else R.string.tap_to_sign_in,
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

@@ -201,7 +201,6 @@ import app.fujitone.ui.screens.PartyServerEditor
 import app.fujitone.ui.screens.SignatureApiEditor
 import app.fujitone.ui.components.GlobalProxyEditorAlert
 import app.fujitone.ui.screens.SettingsScreen
-import app.fujitone.ui.screens.SpotifyCanvasAuthScreen
 import app.fujitone.playback.AudioCache
 import app.fujitone.playback.LinkRequest
 import app.fujitone.playback.MusicLink
@@ -757,7 +756,6 @@ private fun BitChordApp(
     // the share sheet is up for. Apart from the ordinary Replay's, because the
     // year story is drawn from a calendar year rather than the page's period.
     var yearStoryOpen by rememberSaveable { mutableStateOf(false) }
-    var showSpotifyCanvasAuth by remember { mutableStateOf(false) }
 
     // Hosted here rather than inside SourcesScreen so its frosted card has
     // something to blur: that screen is drawn inside the `hazeSource` subtree,
@@ -3293,7 +3291,6 @@ private fun BitChordApp(
                                     onOpenLastfmLogin = { showLastfmLogin = true },
                                     onOpenResonanceLogin = { showResonanceLogin = true },
                                     onOpenDiscord = { navigator.push(AppRoute.Discord) },
-                                    onOpenSpotify = { navigator.push(AppRoute.Spotify) },
                                     contentPadding = listPadding,
                                 )
                             } else if (pageRoute == AppRoute.Downloads) {
@@ -3379,7 +3376,6 @@ private fun BitChordApp(
                                     onListenTogether = { navigator.push(AppRoute.ListenTogether) },
                                     onWearOs = { navigator.push(AppRoute.WearOs) },
                                     onConnect = { navigator.push(AppRoute.Connect) },
-                                    onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
                                     onAppLanguage = { showAppLanguage = true },
                                     onEditSignatureApi = { editingSignatureApi = true },
                                     onEditProxy = { showProxyEditor = true },
@@ -5841,13 +5837,6 @@ private fun BitChordApp(
                     )
                 }
             }
-        }
-
-        if (showSpotifyCanvasAuth) {
-            BackHandler { showSpotifyCanvasAuth = false }
-            SpotifyCanvasAuthScreen(
-                onNavigateUp = { showSpotifyCanvasAuth = false }
-            )
         }
 
         discordDialog?.let { which ->

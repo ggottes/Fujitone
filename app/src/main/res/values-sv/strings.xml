@@ -29,7 +29,6 @@
     <string name="downloads">Nedladdningar</string>
     <string name="downloaded_songs">Nedladdade låtar</string>
     <string name="local_music">Lokal musik</string>
-    <string name="search_source_youtube" translatable="false">YouTube</string>
     <string name="search_source_addons">Tillägg</string>
     <string name="search_addons_none">Inga tillägg är aktiverade. Lägg till ett under Inställningar → Källor.</string>
     <string name="addon_blocked_title">Kan inte spela den här låten</string>
@@ -42,7 +41,6 @@
     <string name="on_device">På enheten</string>
     <string name="playlists">Spellistor</string>
     <string name="new_playlist">Ny spellista</string>
-    <string name="saved_to_youtube_music">Sparad till YouTube Music</string>
     <string name="sign_in">Logga in</string>
     <string name="sign_out">Logga ut</string>
     <string name="signed_in">Inloggad</string>
@@ -52,7 +50,7 @@
     <string name="more">Mer</string>
     <string name="lyrics_offset">Textförskjutning</string>
     <string name="auto_liked">Gillade låtar</string>
-    <string name="auto_login_title">Logga in på YouTube på din telefon</string>
+    <string name="auto_login_title">Logga in på Apple Music på din telefon</string>
     <string name="auto_login_subtitle">Öppna Fujitone på din telefon för att logga in</string>
     <string name="auto_empty_recents_title">Inga senaste låtar</string>
     <string name="auto_empty_recents_subtitle">Låtar du spelar visas här</string>
@@ -93,7 +91,6 @@
     <string name="artists">Artister</string>
     <string name="albums">Album</string>
     <string name="no_album_metadata">Inga av dessa spår anger vilket album de kommer från.</string>
-    <string name="search_empty">Sök bland miljontals låtar på YouTube Music.</string>
     <string name="recent_searches">Senaste sökningar</string>
     <string name="clear">Rensa</string>
     <string name="search_hint">Artister, låtar, texter och mer</string>
@@ -123,13 +120,10 @@
     <string name="connected">Ansluten</string>
     <string name="account_integrations">Konto &amp; integrationer</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_connect_subtitle">Logga in för att ladda dina spellistor. Uppspelning sker via YouTube Music.</string>
-    <string name="spotify_sign_in">Logga in med Spotify</string>
     <string name="spotify_use_spdc_token">Använd sp_dc-token</string>
     <string name="spotify_disconnect">Koppla från</string>
     <string name="spotify_empty_playlists">Inga spellistor på det här kontot</string>
     <string name="spotify_empty_tracks">Den här spellistan har inga spår</string>
-    <string name="spotify_track_unavailable">Kunde inte hitta den låten på YouTube Music</string>
     <string name="account_scrobbling">Konto &amp; scrobbling</string>
     <string name="rich_presence">Rik närvaro</string>
     <string name="scrobbling">Scrobbling</string>
@@ -158,9 +152,7 @@
     <string name="open_releases_page">Öppna utgivningssidan</string>
     <string name="whats_new">Vad är nytt</string>
     <string name="log_copied">Logg kopierad · %1$d rader</string>
-    <string name="sign_in_youtube_music">Logga in på YouTube Music</string>
     <string name="choose_a_channel">Välj en kanal</string>
-    <string name="channel_session_unavailable">Ingen session på den här sidan ännu — öppna YouTube Music först</string>
     <string name="channel_switch_instructions">Byt med avataren, tryck sedan på Använd den här kanalen</string>
     <string name="use_this_channel">Använd den här kanalen</string>
     <string name="sign_in_discord">Logga in på Discord</string>
@@ -452,7 +444,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">Discord-konto</string>
     <string name="discord_button_variables">{song_name}, {artist_name} och {album_name} ersätts med aktuellt spår.</string>
-    <string name="discord_buttons_footer">{song_name}, {artist_name} och {album_name} ersätts med spåret. Första knappen öppnar låten på YouTube Music och den andra öppnar det här projektet.</string>
+    <string name="discord_buttons_footer">{song_name}, {artist_name} och {album_name} ersätts med spåret. Första knappen öppnar låten och den andra öppnar det här projektet.</string>
     <string name="discord_presence_footer">Kortet uppdateras när spåret, positionen eller uppspelningsstatusen ändras. Det rensas när uppspelningen stoppas.</string>
     <string name="discord_show_audio_quality">Visa ljudkvalitet</string>
     <string name="discord_show_audio_quality_subtitle">Hi-Res, förlustfritt och Dolby-specifikationer på närvarokortet</string>
@@ -520,7 +512,7 @@
     <string name="wifi_only_download_refusal">Nedladdningar är begränsade till Wi-Fi. Stäng av det under Inställningar för att använda mobildata.</string>
     <string name="pinned_playlist_limit">Endast %1$d spellistor kan fästas</string>
     <string name="downloaded_playlist">Nedladdad spellista</string>
-    <string name="library_sign_in_description">Logga in på ditt Google-konto för att se dina gillade låtar, spellistor och YouTube Music-historik.</string>
+    <string name="library_sign_in_description">Logga in på ditt Apple-konto för att se dina gillade låtar, spellistor och lyssningshistorik.</string>
     <string name="downloads_progress">Nedladdningar · %1$d%%</string>
     <string name="downloads_finished">Nedladdningar · klara</string>
     <string name="downloading_progress">Laddar ner · %1$d%%</string>
@@ -532,7 +524,6 @@
     <string name="saved_to_fujitone_folder">Sparad till Musik/Fujitone</string>
     <string name="nothing_downloading">Inget laddas ner</string>
     <string name="nothing_to_explore">Inget att utforska just nu</string>
-    <string name="no_youtube_music_results">Inga resultat från YouTube Music</string>
     <string name="library_empty">Inget i ditt bibliotek ännu</string>
     <string name="history_sign_in_required">Logga in för att se vad du har lyssnat på</string>
     <string name="history_empty">Inget spelat ännu</string>
@@ -540,7 +531,7 @@
     <string name="downloaded_playlist_empty">Inget från den här spellistan finns kvar på den här enheten</string>
     <string name="no_local_audio_found">Inga ljudfiler hittades på den här enheten</string>
     <string name="no_internet_connection">Ingen internetanslutning</string>
-    <string name="youtube_request_rejected">YouTube Music avvisade begäran. Försök logga in igen.</string>
+    <string name="youtube_request_rejected">Apple Music avvisade begäran. Försök logga in igen.</string>
     <string name="something_went_wrong">Något gick fel</string>
     <string name="unknown_artist">Okänd artist</string>
     <plurals name="downloads_failed_count">
@@ -605,7 +596,6 @@
         <item quantity="one">Logg kopierad · %1$d rad</item>
         <item quantity="other">Logg kopierad · %1$d rader</item>
     </plurals>
-    <string name="integrate_spotify_canvas">Ställ in Spotify Canvas</string>
     <string name="lastfm_login">Last.fm-inloggning</string>
     <string name="lastfm_login_description">Logga in med ditt Last.fm-konto för att aktivera scrobbling.</string>
     <string name="lastfm_now_playing_subtitle">Uppdatera Last.fm med det du lyssnar på</string>
@@ -655,7 +645,7 @@
     <string name="save_name">Spara namn</string>
     <string name="save_order">Spara</string>
     <string name="saved_to_downloads">Sparad till Nedladdningar</string>
-    <string name="saved_to_youtube_music_account">Sparad till ditt YouTube Music-konto</string>
+    <string name="saved_to_youtube_music_account">Sparad till ditt Apple Music-konto</string>
     <string name="scrobble_delay">Scrobble-fördröjning</string>
     <string name="scrobble_delay_subtitle">Hur långt in i en låt den ska scrobblas</string>
     <string name="scrobble_timing">Scrobble-timing</string>
@@ -676,7 +666,6 @@
     <string name="sleep_timer_custom">Anpassad</string>
     <string name="start_sleep_timer">Starta timer</string>
     <string name="sources_no_lossless">Ingen aktiverad källa kan tillhandahålla förlustfritt ljud. Lägg till ett tillägg för att spela förlustfria filer utan omkodning.</string>
-    <string name="sources_order_footer">Om en källa saknar ett spår eller inte kan nås försöker Fujitone med nästa. Källor ovanför YouTube kan ersätta dess inspelning när de returnerar en bättre version.</string>
     <string name="sources_order_header">Källor, testade i den här ordningen</string>
     <string name="sources_quality_capped">Den här anslutningen är inställd under Hög kvalitet, så strömmar omkodas för att passa den gränsen. Nedladdningar påverkas inte.</string>
     <string name="jiosaavn_mismatch_warning">Kan matcha fel version av en låt. Aktivera på egen risk.</string>
@@ -879,8 +868,6 @@
     <string name="swipe_plays_next">Att svepa en låt spelar den härnäst</string>
     <string name="swipe_adds_to_queue">När avstängt lägger svep till låten i slutet av kön</string>
     <string name="import_backup_warning">Detta ersätter den här enhetens inställningar och lyssningshistorik med innehållet i filen. Exportera aktuell data först om du vill behålla den.</string>
-    <string name="youtube_music_account">YouTube Music-konto</string>
-    <string name="tap_to_sign_in_google">Tryck för att logga in med Google</string>
     <string name="export_succeeded">Exporterade inställningar och %1$s</string>
     <string name="export_failed">Export misslyckades: %1$s</string>
     <string name="import_succeeded">Importerade %1$s från v%2$s</string>
@@ -913,8 +900,6 @@
     <string name="current_profile">Aktuell profil</string>
     <string name="selected_account">Valt konto</string>
     <string name="listen_as">Lyssna som</string>
-    <string name="default_youtube_profile">YouTube Music standardprofil</string>
-    <string name="account_profiles_help">Ett Google-konto kan ha Personliga och Varumärkesprofiler. Varje har sitt eget bibliotek, gilla och historik.</string>
     <string name="choose_profile">Välj en profil</string>
     <string name="use_this_profile">Använd den här profilen</string>
     <string name="switch_profile_hint">Byt med avataren, använd sedan den här profilen.</string>
@@ -1169,7 +1154,6 @@
 
     <string name="shelf_from_the_community">Från communityn</string>
 
-    <string name="shelf_youtube_charts">YouTube Charts</string>
 
     <string name="shelf_trending">Trendande</string>
 
@@ -1194,8 +1178,8 @@
     <string name="lossless_output_permission_denied_detail">Tryck för att öppna Inställningar och tillåt Enheter i närheten — utan den kan vi inte läsa din Bluetooth-codec</string>
     <string name="lossless_output_permission_detail">Tillåt Enheter i närheten så att LDAC-, LHDC- eller Samsung UHQ-hörlurar kan låsa upp förlustfria-endast-tillägg</string>
     <string name="cached_songs">Cachade låtar</string>
-    <string name="cached_songs_subtitle">Låtar från YouTube och JioSaavn i låtcachen</string>
-    <string name="cached_songs_empty">Inga cachade låtar ännu. Låtar du spelar från YouTube eller JioSaavn visas här.</string>
+    <string name="cached_songs_subtitle">Låtar från dina strömningskällor i låtcachen</string>
+    <string name="cached_songs_empty">Inga cachade låtar ännu. Låtar du spelar visas här.</string>
     <string name="cached_song_partial">Delvis</string>
     <string name="remove_from_cache">Ta bort från cache</string>
     <string name="remove_from_history">Ta bort från historik</string>
@@ -1203,26 +1187,16 @@
     <string name="cached_song_remove">Ta bort</string>
     <string name="removed_from_cache">Borttagen från låtcachen</string>
     <string name="show_cache_folder">Visa mapp för cachade låtar</string>
-    <string name="show_cache_folder_subtitle">Lägger till en mapp Cachade låtar i Bibliotek med YouTube- och JioSaavn-låtar som sparas i låtcachen</string>
+    <string name="show_cache_folder_subtitle">Lägger till en mapp Cachade låtar i Bibliotek med låtar som sparas i låtcachen</string>
     <string name="song_cache_unlimited">Obegränsad</string>
     <string name="song_cache_unlimited_subtitle">Ingen gräns. Cachat ljud kan fortsätta växa tills lagringen är full.</string>
     <string name="clear_song_cache_title">Rensa låtcache?</string>
     <string name="clear_song_cache_warning">Alla cachade låtar raderas och mappen Cachade låtar töms. De streamas igen nästa gång du spelar dem.</string>
-    <string name="import_spotify">Importera Spotify</string>
     <string name="import_spotify_subtitle">Från en spellistlänk</string>
-    <string name="spotify_import_title">Importera Spotify-spellista</string>
-    <string name="spotify_import_description">Klistra in en offentlig spellistlänk. Låtar matchas på YouTube Music.</string>
-    <string name="spotify_import_description_local">Klistra in en offentlig spellistlänk. Låtar matchas på YouTube Music och sparas på den här enheten.</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">Det är inte en Spotify-spellistlänk.</string>
-    <string name="spotify_import_fetching">Läser Spotify-spellistan…</string>
     <string name="spotify_import_matching">Matchar låtar %1$d av %2$d</string>
-    <string name="spotify_import_none">Inga av de låtarna hittades på YouTube Music.</string>
     <string name="spotify_import_failed">Kunde inte importera spellistan: %1$s</string>
     <string name="spotify_import_button">Importera</string>
-    <string name="spotify_import_local_fallback">Kunde inte skapa den på YouTube Music, så ’%1$s’ sparades på den här enheten istället.</string>
     <string name="spotify_import_done">Importerade ’%1$s’</string>
-    <string name="spotify_import_unmatched">%1$d låtar hittades inte på YouTube Music</string>
     <string name="local_playlist_subtitle">%1$d låtar · På den här enheten</string>
     <!-- Local Music's own playlists and folders: the offline player. -->
     <string name="folders">Mappar</string>
@@ -1234,15 +1208,12 @@
     <string name="spotify_import_empty_playlist">Inga låtar i den här spellistan</string>
     <string name="spotify_import_language_preference" translatable="false">Language preference</string>
     <string name="spotify_import_language_hint" translatable="false">e.g. Punjabi, Marathi, Korean…</string>
-    <string name="spotify_library_subtitle">Dina Spotify-spellistor</string>
     <string name="onboarding_title">Miljontals låtar, streama på Fujitone</string>
     <string name="onboarding_name_prompt">Vad ska vi kalla dig?</string>
     <string name="onboarding_name_hint">Ditt namn</string>
     <string name="onboarding_name_footer">Vänner ser det här när du Lyssnar tillsammans. Du kan ändra det senare under Inställningar.</string>
     <string name="onboarding_next">Nästa</string>
-    <string name="onboarding_connect_title">Anslut ditt YouTube-konto</string>
     <string name="onboarding_connect_body">Ta med dig ditt bibliotek, spellistor och mixar, och starta en Lyssna tillsammans-fest med vänner.</string>
-    <string name="onboarding_sign_in_google">Logga in med Google</string>
     <string name="onboarding_skip_sign_in">Hoppa över inloggning</string>
     <string name="onboarding_back">Tillbaka</string>
     <string name="song_info">Låtinfo</string>
@@ -1296,7 +1267,6 @@
     <string name="radio">Radio</string>
     <string name="automix_overview">Automix-översikt</string>
     <string name="episodes">Avsnitt</string>
-    <string name="youtube_premium_audio">YouTube Premium-ljud</string>
     <string name="youtube_premium_audio_subtitle">Jag har Premium: strömma Opus i högre kvalitet (~256 kbps) i stället för standardens 160 kbps</string>
     <string name="find_a_playlist">Hitta en spellista</string>
     <string name="no_playlists_match">Inga spellistor matchar ”%1$s”</string>
@@ -1312,7 +1282,7 @@
     <string name="hide_home_videos_subtitle">Hyllor med bara videor försvinner också. Sök, artister och spellistor visar dem fortfarande</string>
     <string name="hide_top_picks">Dölj Toppval för dig</string>
     <string name="speed_dial">Snabbval</string>
-    <string name="speed_dial_subtitle">Visa YouTubes Lyssna igen som ett rutnät högst upp på Hem</string>
+    <string name="speed_dial_subtitle">Visa Lyssna igen som ett rutnät högst upp på Hem</string>
     <string name="hide_home_chips">Dölj kategorichips</string>
     <string name="hide_home_moods">Dölj Hitta ditt humör</string>
     <string name="customize_home">Anpassa Hem</string>
@@ -1321,7 +1291,7 @@
     <string name="square_video_thumbnails">Fyrkantiga videominiatyrer</string>
     <string name="square_video_thumbnails_subtitle">Visa musikvideor som fyrkanter överallt, även i spelaren</string>
     <string name="prefer_music_only">Ersätt musikvideor med spår</string>
-    <string name="prefer_music_only_subtitle">Spela ljudspåret i stället för videon. Installerade tillägg provas först, sedan YouTube Musics ljudversion; nästa spår i kön förbereds i förväg.</string>
+    <string name="prefer_music_only_subtitle">Spela ljudspåret i stället för videon. Installerade tillägg provas först, sedan Apple Musics ljudversion; nästa spår i kön förbereds i förväg.</string>
     <string name="show_best_part">Knappen Bästa delen</string>
     <string name="show_best_part_subtitle">En knapp på omslaget som hoppar till den del av låten som folk spelar om mest</string>
     <string name="disable_blend_effects">Inaktivera blandningseffekter</string>
@@ -1606,4 +1576,5 @@
     <string name="connect_footer">Fungerar i samma Wi-Fi- eller Ethernet-nätverk, via telefonens surfzon och via USB-internetdelning. En parkopplad dator återansluter själv, även efter omstart eller byte av IP-adress.</string>
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
+    <string name="export_downloads_subtitle">Musikmappen</string>
 </resources>

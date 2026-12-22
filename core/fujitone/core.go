@@ -179,6 +179,11 @@ type Core struct {
 	// can reach; the Android player fetches streams over HTTP itself.
 	sessions map[string]*amsdk.Session
 	hints    *playback.HintStore
+
+	// profileMu guards the cached Apple Music profile and subscription
+	// fields of each account; see profile.go.
+	profileMu sync.Mutex
+	profiles  map[string]*profileEntry
 }
 
 // New creates the directory layout the SDK expects under stateDir. The paths
@@ -260,11 +265,15 @@ func (c *Core) Close() {
 }
 
 type accountInfo struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Region  string `json:"region"`
-	Ready   bool   `json:"ready"`
-	Default bool   `json:"default"`
+	ID                 string `json:"id"`
+	Name               string `json:"name"`
+	DisplayName        string `json:"displayName,omitempty"`
+	AvatarURL          string `json:"avatarUrl,omitempty"`
+	Region             string `json:"region"`
+	Ready              bool   `json:"ready"`
+	Default            bool   `json:"default"`
+	SubscriptionActive *bool  `json:"subscriptionActive,omitempty"`
+	SubscriptionState  string `json:"subscriptionState,omitempty"`
 }
 
 func toAccountInfo(in amcore.AccountInfo) accountInfo {
@@ -277,17 +286,28 @@ type loginReply struct {
 	Account *accountInfo `json:"account,omitempty"`
 }
 
-// Accounts returns the accounts loaded from the state directory.
+// Accounts returns the accounts loaded from the state directory, each with
+// the Apple Music profile name, avatar and subscription it has when known.
+// Profile lookups run together so a list of accounts costs one round trip.
 func (c *Core) Accounts() *Result {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if err := c.ensureOpenLocked(); err != nil {
+	mgr, err := c.manager()
+	if err != nil {
 		return fail(err)
 	}
-	out := []accountInfo{}
-	for _, a := range c.mgr.Accounts() {
-		out = append(out, toAccountInfo(a))
+	accs := mgr.Accounts()
+	out := make([]accountInfo, len(accs))
+	ctx, cancel := context.WithTimeout(context.Background(), accountProfileTimeout)
+	defer cancel()
+	var wg sync.WaitGroup
+	for i, a := range accs {
+		out[i] = toAccountInfo(a)
+		wg.Add(1)
+		go func(i int, a amcore.AccountInfo) {
+			defer wg.Done()
+			applyAccountProfile(&out[i], c.accountProfileFor(ctx, mgr, a.ID, a.ID))
+		}(i, a)
 	}
+	wg.Wait()
 	return ok(out)
 }
 
@@ -394,6 +414,7 @@ func (c *Core) SignOut(accountID string, force bool) *Result {
 	if err := c.mgr.RemoveAccount(id); err != nil {
 		return fail(err)
 	}
+	c.forgetAccountProfile(id)
 	// The removed account's playback session (and loopback helper) is no
 	// longer usable; drop every session so the next resolve reopens only the
 	// accounts that are still signed in.

@@ -30,14 +30,12 @@
     <string name="downloads">다운로드</string>
     <string name="downloaded_songs">다운로드한 곡</string>
     <string name="local_music">로컬 음악</string>
-    <string name="search_source_youtube" translatable="false">YouTube</string>
     <string name="search_source_addons">애드온</string>
     <string name="search_addons_none">활성화된 애드온이 없습니다. 설정 → 소스에서 애드온을 추가하세요.</string>
     <string name="audio_files_on_device">기기의 오디오 파일</string>
     <string name="on_device">기기 내</string>
     <string name="playlists">재생목록</string>
     <string name="new_playlist">새 재생목록</string>
-    <string name="saved_to_youtube_music">YouTube Music에 저장했습니다</string>
     <string name="sign_in">로그인</string>
     <string name="sign_out">로그아웃</string>
     <string name="signed_in">로그인함</string>
@@ -47,7 +45,7 @@
     <string name="more">더보기</string>
     <string name="lyrics_offset">가사 오프셋</string>
     <string name="auto_liked">좋아요 표시한 음악</string>
-    <string name="auto_login_title">휴대전화에서 YouTube에 로그인하세요</string>
+    <string name="auto_login_title">휴대전화에서 Apple Music에 로그인하세요</string>
     <string name="auto_login_subtitle">로그인하려면 휴대전화에서 Fujitone를 여세요</string>
     <string name="auto_empty_recents_title">최근 곡 없음</string>
     <string name="auto_empty_recents_subtitle">재생한 곡이 여기에 나타납니다</string>
@@ -89,7 +87,6 @@
     <string name="artists">아티스트</string>
     <string name="albums">앨범</string>
     <string name="no_album_metadata">앨범 정보가 있는 곡이 없습니다.</string>
-    <string name="search_empty">YouTube Music의 수많은 곡들을 검색하세요.</string>
     <string name="recent_searches">최근 검색</string>
     <string name="clear">지우기</string>
     <string name="search_hint">아티스트, 음악, 가사 등</string>
@@ -116,16 +113,12 @@
     <string name="testing">테스트 중…</string>
     <string name="connected">연결됨</string>
     <string name="account_integrations">계정 및 연동</string>
-    <string name="youtube_premium_audio">YouTube Premium 오디오</string>
     <string name="youtube_premium_audio_subtitle">Premium 사용 중: 기본 160kbps 대신 더 높은 음질의 약 256kbps Opus로 스트리밍</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_connect_subtitle">로그인하여 재생목록을 불러오세요. 재생에는 YouTube Music을 사용합니다.</string>
-    <string name="spotify_sign_in">Spotify에 로그인</string>
     <string name="spotify_use_spdc_token">sp_dc 토큰 사용</string>
     <string name="spotify_disconnect">연결 해제</string>
     <string name="spotify_empty_playlists">이 계정에 재생목록이 없습니다</string>
     <string name="spotify_empty_tracks">이 재생목록에 곡이 없습니다</string>
-    <string name="spotify_track_unavailable">YouTube Music에서 해당 곡을 찾을 수 없습니다</string>
     <string name="account_scrobbling">계정 및 스크로블</string>
     <string name="rich_presence">활동 공유</string>
     <string name="scrobbling">스크로블</string>
@@ -154,9 +147,7 @@
     <string name="open_releases_page">릴리스 페이지 열기</string>
     <string name="whats_new">새로운 기능</string>
     <string name="log_copied">로그 복사함 · %1$d줄</string>
-    <string name="sign_in_youtube_music">YouTube Music에 로그인</string>
     <string name="choose_a_channel">채널 선택</string>
-    <string name="channel_session_unavailable">아직 이 페이지에 세션 없음 — 먼저 YouTube Music을 여세요</string>
     <string name="channel_switch_instructions">아바타를 골라 전환하고, 이 채널 사용 버튼을 누르세요</string>
     <string name="use_this_channel">이 채널 사용</string>
     <string name="sign_in_discord">Discord에 로그인</string>
@@ -273,7 +264,7 @@
     <string name="hide_home_videos_subtitle">동영상으로만 구성된 섹션도 숨깁니다. 검색, 아티스트 및 재생목록에서는 계속 표시됩니다</string>
     <string name="hide_top_picks">회원님을 위한 추천 숨기기</string>
     <string name="speed_dial">스피드 다이얼</string>
-    <string name="speed_dial_subtitle">YouTube의 \'다시 듣기\'를 홈 맨 위에 그리드로 표시합니다</string>
+    <string name="speed_dial_subtitle">\'다시 듣기\'를 홈 맨 위에 그리드로 표시합니다</string>
     <string name="hide_home_chips">카테고리 칩 숨기기</string>
     <string name="hide_home_moods">분위기 찾기 숨기기</string>
     <string name="customize_home">홈 맞춤설정</string>
@@ -282,7 +273,7 @@
     <string name="square_video_thumbnails">정사각형 동영상 썸네일</string>
     <string name="square_video_thumbnails_subtitle">플레이어를 포함한 모든 화면에서 뮤직비디오를 정사각형으로 표시합니다</string>
     <string name="prefer_music_only">뮤직비디오를 오디오 트랙으로 대체</string>
-    <string name="prefer_music_only_subtitle">동영상 대신 오디오 트랙을 재생합니다. 설치된 애드온을 먼저 시도한 다음 YouTube Music 오디오 버전을 사용하며, 다음 대기열 트랙은 미리 준비합니다.</string>
+    <string name="prefer_music_only_subtitle">동영상 대신 오디오 트랙을 재생합니다. 설치된 애드온을 먼저 시도한 다음 Apple Music 오디오 버전을 사용하며, 다음 대기열 트랙은 미리 준비합니다.</string>
     <string name="smart_version_alignment">스마트 오디오 정렬</string>
     <string name="smart_version_alignment_subtitle">오디오 파형을 분석해 재생 위치를 정확하게 맞춥니다</string>
     <string name="equalizer">이퀄라이저</string>
@@ -459,7 +450,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">Discord 계정</string>
     <string name="discord_button_variables">{song_name}, {artist_name}, {album_name}은 현재 곡의 정보로 교체됩니다.</string>
-    <string name="discord_buttons_footer">{song_name}, {artist_name}, {album_name}은 현재 곡의 정보로 교체됩니다. 첫 번째 버튼은 YouTube Music에서 곡을 열고, 두 번째 버튼은 이 프로젝트를 엽니다.</string>
+    <string name="discord_buttons_footer">{song_name}, {artist_name}, {album_name}은 현재 곡의 정보로 교체됩니다. 첫 번째 버튼은 곡을 열고, 두 번째 버튼은 이 프로젝트를 엽니다.</string>
     <string name="discord_presence_footer">곡, 재생 위치 또는 재생 상태가 바뀌면 카드가 업데이트됩니다. 재생이 중지되면 카드가 사라집니다.</string>
     <string name="discord_show_audio_quality">오디오 품질 표시</string>
     <string name="discord_show_audio_quality_subtitle">활동 카드에 고해상도 음원, 무손실 및 Dolby 사양 표시</string>
@@ -527,7 +518,7 @@
     <string name="wifi_only_download_refusal">Wi-Fi에서만 다운로드하도록 제한되었습니다. 모바일 데이터를 사용하려면 제한 설정을 끄세요.</string>
     <string name="pinned_playlist_limit">재생목록은 %1$d개만 고정할 수 있습니다</string>
     <string name="downloaded_playlist">다운로드한 재생목록</string>
-    <string name="library_sign_in_description">Google 계정에 로그인하여 좋아요 표시한 음악, 재생목록, YouTube Music 기록을 확인하세요.</string>
+    <string name="library_sign_in_description">Apple 계정에 로그인하여 좋아요 표시한 음악, 재생목록, 감상 기록을 확인하세요.</string>
     <string name="downloads_progress">다운로드 · %1$d%%</string>
     <string name="downloads_finished">다운로드 · 완료</string>
     <string name="downloading_progress">다운로드 · %1$d%%</string>
@@ -538,7 +529,6 @@
     <string name="saved_to_fujitone_folder">Music/Fujitone에 저장 완료</string>
     <string name="nothing_downloading">다운로드 중인 항목 없음</string>
     <string name="nothing_to_explore">지금은 탐색할 항목 없음</string>
-    <string name="no_youtube_music_results">YouTube Music 내 결과 없음</string>
     <string name="library_empty">아직 라이브러리에 아무것도 없음</string>
     <string name="history_sign_in_required">로그인하여 감상 기록을 확인하세요</string>
     <string name="history_empty">아직 재생한 항목 없음</string>
@@ -546,7 +536,7 @@
     <string name="downloaded_playlist_empty">이 재생목록의 음악 중 기기에 남은 것이 없음</string>
     <string name="no_local_audio_found">이 기기에서 오디오 파일을 찾을 수 없음</string>
     <string name="no_internet_connection">인터넷 연결 없음</string>
-    <string name="youtube_request_rejected">YouTube Music에서 요청을 거부했습니다. 로그인을 다시 시도해 보세요.</string>
+    <string name="youtube_request_rejected">Apple Music에서 요청을 거부했습니다. 로그인을 다시 시도해 보세요.</string>
     <string name="something_went_wrong">문제가 발생했습니다</string>
     <string name="unknown_artist">알 수 없는 아티스트</string>
     <plurals name="downloads_failed_count">
@@ -611,7 +601,6 @@
         <item quantity="one">로그 복사함 · %1$d줄</item>
         <item quantity="other">로그 복사함 · %1$d줄</item>
     </plurals>
-    <string name="integrate_spotify_canvas">Spotify Canvas 설정</string>
     <string name="lastfm_login">Last.fm 로그인</string>
     <string name="lastfm_login_description">스크로블을 켜려면 Last.fm 계정으로 로그인하세요.</string>
     <string name="lastfm_waiting_for_approval">Last.fm 페이지에서 Fujitone를 허용한 뒤 여기로 돌아오세요. 나머지는 자동으로 완료됩니다.</string>
@@ -676,7 +665,7 @@
     <string name="save_name">이름 저장</string>
     <string name="save_order">저장</string>
     <string name="saved_to_downloads">다운로드에 저장함</string>
-    <string name="saved_to_youtube_music_account">YouTube Music 계정에 저장함</string>
+    <string name="saved_to_youtube_music_account">Apple Music 계정에 저장함</string>
     <string name="scrobble_delay">스크로블 지연</string>
     <string name="scrobble_delay_subtitle">스크로블하기까지 필요한 재생 시간</string>
     <string name="scrobble_timing">스크로블 타이밍</string>
@@ -695,7 +684,6 @@
     <string name="signing_in">로그인하는 중…</string>
     <string name="sleep_timer">수면 타이머</string>
     <string name="sources_no_lossless">켜진 소스 중 무손실 오디오를 지원하는 소스가 없습니다. 트랜스코딩 없이 무손실 파일을 재생하려면 애드온을 추가하세요.</string>
-    <string name="sources_order_footer">해당 소스에 음악이 없거나 연결할 수 없으면, Fujitone에서 다음 소스 연결을 시도합니다. YouTube보다 상위에 있는 소스에서 더 나은 버전을 제공하는 경우 기존 음원을 교체할 수 있습니다.</string>
     <string name="sources_order_header">소스 연결 우선순위</string>
     <string name="sources_quality_capped">이 연결의 음질 설정이 고음질보다 낮아, 설정된 음질에 맞춰 스트림을 트랜스코딩합니다. 다운로드에는 영향을 주지 않습니다.</string>
     <string name="jiosaavn_mismatch_warning">틀린 버전의 음악을 찾을 수도 있습니다. 위험을 감수할 수 있는 경우에만 켜세요.</string>
@@ -919,8 +907,6 @@
     <string name="swipe_plays_next">곡을 밀어서 다음에 재생합니다</string>
     <string name="swipe_adds_to_queue">끈 경우 곡을 밀면 대기열의 맨 끝에 추가합니다</string>
     <string name="import_backup_warning">이 기기의 설정과 감상 기록을 파일의 내용으로 교체하게 됩니다. 유지하고 싶다면 먼저 현재 데이터를 내보내세요.</string>
-    <string name="youtube_music_account">YouTube Music 계정</string>
-    <string name="tap_to_sign_in_google">눌러서 Google로 로그인</string>
     <string name="export_succeeded">설정 및 %1$s 내보냄</string>
     <string name="export_failed">내보내기 실패: %1$s</string>
     <string name="import_succeeded">v%2$s에서 %1$s 가져옴</string>
@@ -949,8 +935,6 @@
     <string name="current_profile">현재 프로필</string>
     <string name="selected_account">선택한 계정</string>
     <string name="listen_as">감상할 계정</string>
-    <string name="default_youtube_profile">YouTube Music 기본 프로필</string>
-    <string name="account_profiles_help">Google 계정에는 개인 프로필과 브랜드 프로필이 있습니다. 각각에 다른 라이브러리, 좋아요, 기록을 저장할 수 있습니다.</string>
     <string name="choose_profile">프로필 선택</string>
     <string name="use_this_profile">이 프로필 사용</string>
     <string name="switch_profile_hint">아바타를 골라 전환하고, 이 프로필을 사용하세요.</string>
@@ -1184,7 +1168,6 @@
 
     <string name="shelf_from_the_community">커뮤니티 제공</string>
 
-    <string name="shelf_youtube_charts">YouTube 차트</string>
 
     <string name="shelf_trending">인기 급상승</string>
 
@@ -1213,40 +1196,27 @@
     <string name="lossless_output_permission_denied_detail">눌러서 설정을 열고 근처 기기 권한을 허용하세요. 권한 없이는 블루투스 코덱 정보를 읽을 수 없습니다</string>
     <string name="lossless_output_permission_detail">근처 기기 권한을 허용하면 LDAC, LHDC 또는 Samsung UHQ를 지원하는 헤드폰에서 무손실 전용 애드온을 이용할 수 있습니다</string>
     <string name="cached_songs">캐시된 음악</string>
-    <string name="cached_songs_subtitle">YouTube와 JioSaavn에서 가져와 캐시로 저장한 음악</string>
-    <string name="cached_songs_empty">아직 캐시된 음악이 없습니다. YouTube나 JioSaavn에서 음악을 재생하면 여기에 나타납니다.</string>
+    <string name="cached_songs_subtitle">스트리밍 소스에서 가져와 캐시로 저장한 음악</string>
+    <string name="cached_songs_empty">아직 캐시된 음악이 없습니다. 음악을 재생하면 여기에 나타납니다.</string>
     <string name="show_cache_folder">캐시된 음악 폴더 표시</string>
-    <string name="show_cache_folder_subtitle">YouTube와 JioSaavn에서 가져와 캐시로 저장한 음악이 든 \'캐시된 음악\' 폴더를 라이브러리에 추가합니다</string>
+    <string name="show_cache_folder_subtitle">캐시로 저장한 음악이 든 \'캐시된 음악\' 폴더를 라이브러리에 추가합니다</string>
     <string name="song_cache_unlimited">무제한</string>
     <string name="song_cache_unlimited_subtitle">제한 없음. 저장소가 가득 찰 때까지 캐시한 오디오가 늘어날 수 있습니다.</string>
     <string name="clear_song_cache_title">음악 캐시를 지우시겠습니까?</string>
     <string name="clear_song_cache_warning">캐시된 음악이 모두 지워지고 캐시된 음악 폴더가 비워집니다. 다음에 재생하면 다시 채워집니다.</string>
-    <string name="import_spotify">Spotify 가져오기</string>
     <string name="import_spotify_subtitle">재생목록 링크에서 가져오기</string>
-    <string name="spotify_import_title">Spotify 재생목록 가져오기</string>
-    <string name="spotify_import_description">공개 재생목록 링크를 붙여넣으세요. YouTube Music에서 일치하는 곡을 찾습니다.</string>
-    <string name="spotify_import_description_local">공개 재생목록 링크를 붙여넣으세요. YouTube Music에서 일치하는 곡을 찾아 이 기기에 저장합니다.</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">Spotify 재생목록 링크가 아닙니다.</string>
-    <string name="spotify_import_fetching">Spotify 재생목록 읽는 중…</string>
     <string name="spotify_import_matching">곡 %1$d / %2$d 매칭 중</string>
-    <string name="spotify_import_none">이 곡들은 YouTube Music에서 찾을 수 없습니다.</string>
     <string name="spotify_import_failed">재생목록 가져오기 실패: %1$s</string>
     <string name="spotify_import_button">가져오기</string>
-    <string name="spotify_import_local_fallback">\'%1$s\' 항목을 YouTube Music에 생성할 수 없어, 대신 이 기기에 저장했습니다.</string>
     <string name="spotify_import_done">\'%1$s\' 항목을 가져왔습니다</string>
-    <string name="spotify_import_unmatched">%1$d곡은 YouTube Music에서 찾을 수 없었습니다</string>
     <string name="local_playlist_subtitle">%1$d곡 · 이 기기</string>
     <string name="spotify_import_empty_playlist">이 재생목록에는 곡이 없습니다</string>
-    <string name="spotify_library_subtitle">내 Spotify 재생목록</string>
     <string name="onboarding_title">Fujitone에서 수많은 곡을 스트리밍하세요</string>
     <string name="onboarding_name_prompt">어떻게 불러드릴까요?</string>
     <string name="onboarding_name_hint">내 이름</string>
     <string name="onboarding_name_footer">함께 듣기 시 친구들이 보게 될 이름입니다. 나중에 설정에서 바꿀 수 있습니다.</string>
     <string name="onboarding_next">다음</string>
-    <string name="onboarding_connect_title">YouTube 계정 연결</string>
     <string name="onboarding_connect_body">라이브러리, 재생목록, 믹스를 가져오고, 친구들과 함께 듣기 파티를 시작하세요.</string>
-    <string name="onboarding_sign_in_google">Google로 로그인</string>
     <string name="onboarding_skip_sign_in">로그인 건너뛰기</string>
     <string name="onboarding_back">뒤로</string>
     <!-- Settings: BitChord for Wear OS -->
@@ -1588,4 +1558,5 @@
     <string name="connect_footer">같은 Wi-Fi 또는 이더넷 네트워크, 이 휴대전화의 핫스팟, USB 테더링에서 작동합니다. 페어링한 PC는 다시 시작하거나 IP 주소가 바뀌어도 자동으로 다시 연결됩니다.</string>
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
+    <string name="export_downloads_subtitle">음악 폴더</string>
 </resources>

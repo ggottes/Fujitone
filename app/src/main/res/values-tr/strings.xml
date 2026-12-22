@@ -34,7 +34,6 @@
     <string name="on_device">Cihazda</string>
     <string name="playlists">Çalma listeleri</string>
     <string name="new_playlist">Yeni çalma listesi</string>
-    <string name="saved_to_youtube_music">YouTube Music\'e kaydedildi</string>
     <string name="sign_in">Giriş yap</string>
     <string name="sign_out">Çıkış yap</string>
     <string name="signed_in">Giriş yapıldı</string>
@@ -70,7 +69,6 @@
     <string name="artists">Sanatçılar</string>
     <string name="albums">Albümler</string>
     <string name="no_album_metadata">Bu parçaların hiçbiri hangi albümden geldiğini belirtmiyor.</string>
-    <string name="search_empty">YouTube Music\'te milyonlarca şarkı arayın.</string>
     <string name="recent_searches">Son aramalar</string>
     <string name="clear">Temizle</string>
     <string name="search_hint">Sanatçılar, Şarkılar, Sözler ve Daha Fazlası</string>
@@ -95,7 +93,6 @@
     <string name="testing">Test ediliyor…</string>
     <string name="connected">Bağlandı</string>
     <string name="account_integrations">Hesap ve entegrasyonlar</string>
-    <string name="youtube_premium_audio">YouTube Premium sesi</string>
     <string name="youtube_premium_audio_subtitle">Premium\'um var: standart 160 kbps yerine daha yüksek kaliteli ~256 kbps Opus akışı</string>
     <string name="account_scrobbling">Hesap ve scrobbling</string>
     <string name="rich_presence">Zengin varlık</string>
@@ -125,9 +122,7 @@
     <string name="open_releases_page">Sürümler Sayfasını Aç</string>
     <string name="whats_new">Yenilikler</string>
     <string name="log_copied">Günlük kopyalandı · %1$d satır</string>
-    <string name="sign_in_youtube_music">YouTube Music\'e giriş yap</string>
     <string name="choose_a_channel">Bir kanal seç</string>
-    <string name="channel_session_unavailable">Bu sayfada henüz oturum yok — önce YouTube Music\'i aç</string>
     <string name="channel_switch_instructions">Avatarla değiştir, sonra Bu kanalı kullan\'a dokun</string>
     <string name="use_this_channel">Bu kanalı kullan</string>
     <string name="sign_in_discord">Discord\'a giriş yap</string>
@@ -327,7 +322,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">Discord hesabı</string>
     <string name="discord_button_variables">{song_name}, {artist_name} ve {album_name} geçerli parçayla değiştirilir.</string>
-    <string name="discord_buttons_footer">{song_name}, {artist_name} ve {album_name} parçayla değiştirilir. İlk düğme şarkıyı YouTube Music\'te açar, ikincisi ise bu projeyi açar.</string>
+    <string name="discord_buttons_footer">{song_name}, {artist_name} ve {album_name} parçayla değiştirilir. İlk düğme şarkıyı açar, ikincisi ise bu projeyi açar.</string>
     <string name="discord_presence_footer">Parça, konum veya çalma durumu değiştiğinde kart güncellenir. Çalma durduğunda temizlenir.</string>
     <string name="discord_show_audio_quality">Ses kalitesini göster</string>
     <string name="discord_show_audio_quality_subtitle">Durum kartında Hi-Res, kayıpsız ve Dolby bilgileri</string>
@@ -361,7 +356,7 @@
     <string name="wifi_only_download_refusal">İndirmeler yalnızca Wi-Fi ile sınırlıdır. Mobil veri kullanmak için Ayarlar\'dan bunu kapatın.</string>
     <string name="pinned_playlist_limit">Yalnızca %1$d çalma listesi sabitlenebilir</string>
     <string name="downloaded_playlist">İndirilen çalma listesi</string>
-    <string name="library_sign_in_description">Beğendiğin şarkıları, çalma listelerini ve YouTube Music geçmişini görmek için Google hesabınla giriş yap.</string>
+    <string name="library_sign_in_description">Beğendiğin şarkıları, çalma listelerini ve dinleme geçmişini görmek için Apple hesabınla giriş yap.</string>
     <string name="downloads_progress">İndirmeler · %1$d%%</string>
     <string name="downloads_finished">İndirmeler · tamamlandı</string>
     <string name="downloading_progress">İndiriliyor · %1$d%%</string>
@@ -371,7 +366,6 @@
     <string name="saved_to_fujitone_folder">Müzik/Fujitone klasörüne kaydedildi</string>
     <string name="nothing_downloading">İndirilen bir şey yok</string>
     <string name="nothing_to_explore">Şu anda keşfedilecek bir şey yok</string>
-    <string name="no_youtube_music_results">YouTube Music\'ten sonuç yok</string>
     <string name="library_empty">Kitaplığında henüz bir şey yok</string>
     <string name="history_sign_in_required">Ne dinlediğini görmek için giriş yap</string>
     <string name="history_empty">Henüz bir şey çalınmadı</string>
@@ -379,7 +373,7 @@
     <string name="downloaded_playlist_empty">Bu çalma listesinden bu cihazda hiçbir şey kalmadı</string>
     <string name="no_local_audio_found">Bu cihazda ses dosyası bulunamadı</string>
     <string name="no_internet_connection">İnternet bağlantısı yok</string>
-    <string name="youtube_request_rejected">YouTube Music isteği reddetti. Tekrar giriş yapmayı deneyin.</string>
+    <string name="youtube_request_rejected">Apple Music isteği reddetti. Tekrar giriş yapmayı deneyin.</string>
     <string name="something_went_wrong">Bir şeyler ters gitti</string>
     <string name="unknown_artist">Bilinmeyen sanatçı</string>
     <plurals name="downloads_failed_count">
@@ -428,7 +422,6 @@
         <item quantity="one">Günlük kopyalandı · %1$d satır</item>
         <item quantity="other">Günlük kopyalandı · %1$d satır</item>
     </plurals>
-    <string name="integrate_spotify_canvas">Spotify Canvas\'ı kur</string>
     <string name="lastfm_login">Last.fm girişi</string>
     <string name="lastfm_login_description">Scrobbling\'i etkinleştirmek için Last.fm hesabınızla giriş yapın.</string>
     <string name="lastfm_waiting_for_approval">Last.fm sayfasında Fujitone\'a izin verin, ardından buraya dönün. Gerisi kendiliğinden tamamlanır.</string>
@@ -492,7 +485,7 @@
     <string name="rich_presence_footer">Discord profilinde ne çaldığını göster.</string>
     <string name="save_name">Adı kaydet</string>
     <string name="saved_to_downloads">İndirilenlere kaydedildi</string>
-    <string name="saved_to_youtube_music_account">YouTube Music hesabına kaydedildi</string>
+    <string name="saved_to_youtube_music_account">Apple Music hesabına kaydedildi</string>
     <string name="scrobble_delay">Scrobble gecikmesi</string>
     <string name="scrobble_delay_subtitle">Bir şarkının ne kadarı çalındığında scrobble edileceği</string>
     <string name="scrobble_timing">Scrobble zamanlaması</string>
@@ -513,7 +506,6 @@
     <string name="sleep_timer_custom">Özel</string>
     <string name="start_sleep_timer">Zamanlayıcıyı başlat</string>
     <string name="sources_no_lossless">Etkin hiçbir kaynak kayıpsız ses sağlayamıyor. Yeniden kodlama yapmadan mevcut kayıpsız dosyaları çalmak için özel bir modül ekleyin.</string>
-    <string name="sources_order_footer">Bir kaynakta parça yoksa veya ulaşılamıyorsa Fujitone bir sonrakini dener. YouTube üzerindeki kaynaklar daha iyi bir sürüm döndürdüklerinde onun kaydının yerini alabilir.</string>
     <string name="sources_order_header">Kaynaklar, bu sırayla denenir</string>
     <string name="sources_quality_capped">Bu bağlantı Yüksek kalitenin altına ayarlandığından, akışlar bu sınıra uyacak şekilde yeniden kodlanır. İndirmeler etkilenmez.</string>
     <string name="jiosaavn_mismatch_warning">Bir şarkının yanlış sürümünü eşleştirebilir. Riski sana ait olmak üzere etkinleştir.</string>
@@ -727,8 +719,6 @@
     <string name="swipe_plays_next">Bir şarkıyı kaydırmak onu sonraki olarak çalar</string>
     <string name="swipe_adds_to_queue">Kapalıyken kaydırmak şarkıyı sıranın sonuna ekler</string>
     <string name="import_backup_warning">Bu, dosyanın içeriğiyle bu cihazın ayarlarını ve dinleme geçmişini değiştirir. Korumak istiyorsan önce mevcut verileri dışa aktar.</string>
-    <string name="youtube_music_account">YouTube Music hesabı</string>
-    <string name="tap_to_sign_in_google">Google ile giriş yapmak için dokun</string>
     <string name="export_succeeded">Ayarlar ve %1$s dışa aktarıldı</string>
     <string name="export_failed">Dışa aktarma başarısız: %1$s</string>
     <string name="import_succeeded">v%2$s\'den %1$s içe aktarıldı</string>
@@ -756,8 +746,6 @@
     <string name="current_profile">Mevcut profil</string>
     <string name="selected_account">Seçili hesap</string>
     <string name="listen_as">Şu şekilde dinle</string>
-    <string name="default_youtube_profile">YouTube Music varsayılan profili</string>
-    <string name="account_profiles_help">Bir Google hesabının Kişisel ve Marka profilleri olabilir. Her birinin kendi kitaplığı, beğenileri ve geçmişi vardır.</string>
     <string name="choose_profile">Bir profil seç</string>
     <string name="use_this_profile">Bu profili kullan</string>
     <string name="switch_profile_hint">Avatarı kullanarak değiştir, sonra bu profili kullan.</string>
@@ -1010,7 +998,6 @@
 
     <string name="shelf_workout">Antrenman</string>
 
-    <string name="shelf_youtube_charts">YouTube Listeleri</string>
 
     <string name="subscriptions">Abonelikler</string>
 
@@ -1048,7 +1035,7 @@
 
     <string name="auto_liked">Beğenilen şarkılar</string>
 
-    <string name="auto_login_title">Telefonunuzda YouTube\'a giriş yapın</string>
+    <string name="auto_login_title">Telefonunuzda Apple Music\'e giriş yapın</string>
 
     <string name="auto_login_subtitle">Giriş yapmak için telefonunuzda Fujitone\'u açın</string>
 
@@ -1085,7 +1072,7 @@
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="speed_dial">Hızlı arama</string>
-    <string name="speed_dial_subtitle">YouTube\'un Tekrar dinle bölümünü Ana sayfanın en üstünde ızgara olarak göster</string>
+    <string name="speed_dial_subtitle">Tekrar dinle bölümünü Ana sayfanın en üstünde ızgara olarak göster</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">Ana sayfayı özelleştir</string>
@@ -1094,7 +1081,7 @@
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
     <string name="prefer_music_only">Replace music videos with tracks</string>
-    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
+    <string name="prefer_music_only_subtitle">Video yerine ses parçasını çal. Önce yüklü eklentiler denenir, ardından Apple Music ses sürümü kullanılır; kuyruktaki sonraki parça önceden hazırlanır.</string>
     <string name="smart_version_alignment">Akıllı ses hizalama</string>
     <string name="smart_version_alignment_subtitle">Tam karşılık gelen çalma anını bulmak için ses dalga biçimlerini analiz eder</string>
 
@@ -1290,19 +1277,18 @@
     <string name="lossless_output_permission">Bluetooth kodeğini kontrol et</string>
     <string name="lossless_output_permission_detail">LDAC veya LHDC kulaklıkların kayıpsız eklentileri açabilmesi için Yakındaki cihazlar iznini verin</string>
     <string name="cached_songs">Önbellekteki şarkılar</string>
-    <string name="cached_songs_subtitle">Şarkı önbelleğindeki YouTube ve JioSaavn şarkıları</string>
-    <string name="cached_songs_empty">Henüz önbellekte şarkı yok. YouTube veya JioSaavn üzerinden çaldığın şarkılar burada görünecek.</string>
+    <string name="cached_songs_subtitle">Akış kaynaklarındaki şarkıların önbellekteki hali</string>
+    <string name="cached_songs_empty">Henüz önbellekte şarkı yok. Çaldığın şarkılar burada görünecek.</string>
     <string name="cached_song_partial">Kısmi</string>
     <string name="remove_from_cache">Önbellekten kaldır</string>
     <string name="cached_song_remove">Kaldır</string>
     <string name="removed_from_cache">Şarkı önbelleğinden kaldırıldı</string>
     <string name="show_cache_folder">Önbellekteki şarkılar klasörünü göster</string>
-    <string name="show_cache_folder_subtitle">Kitaplığa, önbellekte tutulan YouTube ve JioSaavn şarkılarını içeren bir klasör ekler</string>
+    <string name="show_cache_folder_subtitle">Kitaplığa, önbellekte tutulan şarkıları içeren bir Cached songs klasörü ekler</string>
     <string name="song_cache_unlimited">Sınırsız</string>
     <string name="song_cache_unlimited_subtitle">Sınır yok. Önbellekteki ses, depolama alanı dolana kadar büyüyebilir.</string>
     <string name="clear_song_cache_title">Şarkı önbelleği temizlensin mi?</string>
     <string name="clear_song_cache_warning">Önbellekteki tüm şarkılar silinecek ve önbellekteki şarkılar klasörü boşaltılacak. Bir sonraki çalışta yeniden akışla oynatılacaklar.</string>
-    <string name="import_spotify">Spotify’den içe aktar</string>
     <string name="import_spotify_subtitle">Bir çalma listesi bağlantısından</string>
     <string name="local_playlist_subtitle">%1$d şarkı · Bu cihazda</string>
     <string name="lossless_output_permission_denied">Yakındaki cihazlar izni kapalı</string>
@@ -1311,28 +1297,15 @@
     <string name="recent_ep">Son EP</string>
     <string name="recent_single">Son single</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_connect_subtitle">Çalma listelerini yüklemek için oturum açın. Oynatma YouTube Music kullanır.</string>
     <string name="spotify_disconnect">Bağlantıyı kes</string>
     <string name="spotify_empty_playlists">Bu hesapta çalma listesi yok</string>
     <string name="spotify_empty_tracks">Bu çalma listesinde şarkı yok</string>
     <string name="spotify_import_button">İçe aktar</string>
-    <string name="spotify_import_description">Herkese açık bir çalma listesi bağlantısı yapıştırın. Şarkılar YouTube Music’de eşleştirilir.</string>
-    <string name="spotify_import_description_local">Herkese açık bir çalma listesi bağlantısı yapıştırın. Şarkılar YouTube Music’de eşleştirilir ve bu cihaza kaydedilir.</string>
     <string name="spotify_import_done">‘%1$s’ içe aktarıldı</string>
     <string name="spotify_import_empty_playlist">Bu çalma listesinde şarkı yok</string>
     <string name="spotify_import_failed">Çalma listesi içe aktarılamadı: %1$s</string>
-    <string name="spotify_import_fetching">Spotify çalma listesi okunuyor…</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">Bu bir Spotify çalma listesi bağlantısı değil.</string>
-    <string name="spotify_import_local_fallback">YouTube Music’de oluşturulamadı, bu yüzden ‘%1$s’ bu cihaza kaydedildi.</string>
     <string name="spotify_import_matching">Şarkılar eşleştiriliyor %1$d / %2$d</string>
-    <string name="spotify_import_none">Bu şarkılardan hiçbiri YouTube Music’de bulunamadı.</string>
-    <string name="spotify_import_title">Spotify çalma listesini içe aktar</string>
-    <string name="spotify_import_unmatched">%1$d şarkı YouTube Music’de bulunamadı</string>
-    <string name="spotify_library_subtitle">Spotify çalma listeleriniz</string>
-    <string name="spotify_sign_in">Spotify ile oturum aç</string>
     <string name="spotify_use_spdc_token">sp_dc token\'ı kullan</string>
-    <string name="spotify_track_unavailable">O şarkı YouTube Music’de bulunamadı</string>
     <string name="song_info">Şarkı Bilgisi</string>
     <string name="song_info_album">Albüm</string>
     <string name="song_info_release_date">Yayın tarihi</string>
@@ -1368,9 +1341,7 @@
     <string name="onboarding_name_hint">Adınız</string>
     <string name="onboarding_name_footer">Birlikte Dinle’yi kullandığınızda arkadaşlarınız bunu görür. Daha sonra Ayarlar’dan değiştirebilirsiniz.</string>
     <string name="onboarding_next">İleri</string>
-    <string name="onboarding_connect_title">YouTube hesabınızı bağlayın</string>
     <string name="onboarding_connect_body">Kitaplığınızı, çalma listelerinizi ve miksleri yanınızda taşıyın, arkadaşlarınızla Birlikte Dinle oturumu başlatın.</string>
-    <string name="onboarding_sign_in_google">Google ile giriş yap</string>
     <string name="onboarding_skip_sign_in">Girişi atla</string>
     <string name="onboarding_back">Geri</string>
     <string name="wear_os_section">Wear OS için Fujitone</string>
@@ -1698,4 +1669,5 @@
     <string name="connect_footer">Aynı Wi-Fi veya Ethernet ağında, bu telefonun erişim noktasında ve USB üzerinden internet paylaşımında çalışır. Eşleştirilen bilgisayar, yeniden başlatma veya IP adresi değişikliğinden sonra bile kendiliğinden yeniden bağlanır.</string>
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
+    <string name="export_downloads_subtitle">Müzik klasörü</string>
 </resources>

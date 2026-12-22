@@ -38,10 +38,39 @@ fun <T> CoreResult<T>.errorOrNull(): CoreError? = (this as? CoreResult.Err)?.err
 
 data class Account(
     val id: String,
+    /** The Apple ID the account signed in with. */
     val name: String,
+    /** The Apple Music profile display name, empty when Apple didn't return one. */
+    val displayName: String = "",
+    val avatarUrl: String = "",
     val region: String,
     val ready: Boolean,
     val isDefault: Boolean,
+    val subscriptionActive: Boolean? = null,
+    val subscriptionState: String = "",
+) {
+    /** Profile name first, Apple ID second — never the e-mail twice. */
+    val label: String get() = displayName.trim().ifBlank { name.trim() }
+}
+
+data class DeviceSlot(
+    val guid: String,
+    val deviceName: String,
+    val productName: String,
+    val registerDate: String,
+    val daysRemaining: String,
+    val unlinkDisabled: Boolean,
+    val removable: Boolean,
+    val current: Boolean,
+)
+
+data class DeviceSlotList(
+    val total: Int,
+    val limit: Int,
+    val removable: Int,
+    val locked: Int,
+    val atLimit: Boolean,
+    val slots: List<DeviceSlot>,
 )
 
 data class LoginReply(
@@ -191,16 +220,57 @@ class FujitoneCore private constructor(private val core: Core) {
     fun signedIn(): Boolean = core.signedIn()
 
     suspend fun accounts(): CoreResult<List<Account>> = io {
-        parseListResult(core.accounts()) { o ->
-            Account(
-                id = o.optString("id"),
-                name = o.optString("name"),
-                region = o.optString("region"),
-                ready = o.optBoolean("ready"),
-                isDefault = o.optBoolean("default"),
-            )
-        }
+        parseListResult(core.accounts()) { o -> parseAccount(o) }
     }
+
+    /** Device slots (authorized devices) bound to an Apple Account. */
+    suspend fun deviceSlots(accountId: String): CoreResult<DeviceSlotList> =
+        when (val res = call("deviceSlots", JSONObject().put("accountId", accountId).toString())) {
+            is CoreResult.Ok -> try {
+                val o = JSONObject(res.value)
+                val slots = ArrayList<DeviceSlot>()
+                val arr = o.optJSONArray("slots") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val s = arr.getJSONObject(i)
+                    slots.add(
+                        DeviceSlot(
+                            guid = s.optString("guid"),
+                            deviceName = s.optString("deviceName"),
+                            productName = s.optString("productName"),
+                            registerDate = s.optString("registerDate"),
+                            daysRemaining = s.optString("daysRemaining"),
+                            unlinkDisabled = s.optBoolean("unlinkDisabled"),
+                            removable = s.optBoolean("removable"),
+                            current = s.optBoolean("current"),
+                        ),
+                    )
+                }
+                CoreResult.Ok(
+                    DeviceSlotList(
+                        total = o.optInt("total"),
+                        limit = o.optInt("limit"),
+                        removable = o.optInt("removable"),
+                        locked = o.optInt("locked"),
+                        atLimit = o.optBoolean("atLimit"),
+                        slots = slots,
+                    ),
+                )
+            } catch (e: Exception) {
+                CoreResult.Err(CoreError("decode", "Something went wrong.", e.message ?: e.javaClass.simpleName))
+            }
+            is CoreResult.Err -> res
+        }
+
+    suspend fun removeDeviceSlot(accountId: String, guid: String): CoreResult<Unit> =
+        when (
+            val res = call(
+                "removeDeviceSlot",
+                JSONObject().put("accountId", accountId).put("guid", guid).toString(),
+            )
+        ) {
+            is CoreResult.Ok -> CoreResult.Ok(Unit)
+            is CoreResult.Err -> res
+        }
 
     suspend fun startLogin(username: String, password: String): CoreResult<LoginReply> = io {
         parseResult(core.startLogin(username, password)) { parseLoginReply(it) }
@@ -358,20 +428,28 @@ class FujitoneCore private constructor(private val core: Core) {
     }
 }
 
+private fun parseAccount(o: JSONObject): Account = Account(
+    id = o.optString("id"),
+    name = o.optString("name"),
+    displayName = o.optString("displayName"),
+    avatarUrl = o.optString("avatarUrl"),
+    region = o.optString("region"),
+    ready = o.optBoolean("ready"),
+    isDefault = o.optBoolean("default"),
+    subscriptionActive = if (o.has("subscriptionActive") && !o.isNull("subscriptionActive")) {
+        o.optBoolean("subscriptionActive")
+    } else {
+        null
+    },
+    subscriptionState = o.optString("subscriptionState"),
+)
+
 private fun parseLoginReply(o: JSONObject): LoginReply {
     val acc = o.optJSONObject("account")
     return LoginReply(
         status = o.optString("status"),
         loginId = o.optString("loginId"),
-        account = acc?.let {
-            Account(
-                id = it.optString("id"),
-                name = it.optString("name"),
-                region = it.optString("region"),
-                ready = it.optBoolean("ready"),
-                isDefault = it.optBoolean("default"),
-            )
-        },
+        account = acc?.let { parseAccount(it) },
     )
 }
 

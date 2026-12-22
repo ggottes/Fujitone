@@ -36,7 +36,6 @@
     <string name="on_device">No dispositivo</string>
     <string name="playlists">Playlists</string>
     <string name="new_playlist">Nova playlist</string>
-    <string name="saved_to_youtube_music">Salva no YouTube Music</string>
     <string name="sign_in">Entrar</string>
     <string name="sign_out">Sair</string>
     <string name="signed_in">Conectado</string>
@@ -68,7 +67,6 @@
     <string name="artists">Artistas</string>
     <string name="albums">Álbuns</string>
     <string name="no_album_metadata">Nenhuma dessas faixas indica a qual álbum pertence.</string>
-    <string name="search_empty">Pesquise milhões de músicas no YouTube Music.</string>
     <string name="recent_searches">Pesquisas recentes</string>
     <string name="clear">Limpar</string>
     <string name="search_hint">Artistas, músicas, letras e mais</string>
@@ -93,7 +91,6 @@
     <string name="testing">Testando…</string>
     <string name="connected">Conectado</string>
     <string name="account_integrations">Conta e integrações</string>
-    <string name="youtube_premium_audio">Áudio do YouTube Premium</string>
     <string name="youtube_premium_audio_subtitle">Tenho Premium: transmitir o Opus de maior qualidade a ~256 kbps em vez dos 160 kbps padrão</string>
     <string name="account_scrobbling">Conta e scrobbling</string>
     <string name="rich_presence">Presença avançada</string>
@@ -122,7 +119,6 @@
     <string name="open_releases_page">Abrir página de lançamentos</string>
     <string name="whats_new">Novidades</string>
     <string name="log_copied">Log copiado · %1$d linhas</string>
-    <string name="sign_in_youtube_music">Entrar no YouTube Music</string>
     <string name="sign_in_discord">Entrar no Discord</string>
     <string name="personalized_recommendations">Receba recomendações personalizadas</string>
     <string name="play_next">Tocar a seguir</string>
@@ -304,7 +300,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">Conta do Discord</string>
     <string name="discord_button_variables">{song_name}, {artist_name} e {album_name} são substituídos pela faixa atual.</string>
-    <string name="discord_buttons_footer">{song_name}, {artist_name} e {album_name} são substituídos pela faixa. O primeiro botão abre a música no YouTube Music e o segundo abre este projeto.</string>
+    <string name="discord_buttons_footer">{song_name}, {artist_name} e {album_name} são substituídos pela faixa. O primeiro botão abre a música e o segundo abre este projeto.</string>
     <string name="discord_presence_footer">O cartão é atualizado quando a faixa, a posição ou o estado de reprodução mudam. Ele é limpo quando a reprodução para.</string>
     <string name="discord_show_audio_quality">Mostrar qualidade de áudio</string>
     <string name="discord_show_audio_quality_subtitle">Especificações Hi-Res, lossless e Dolby no cartão de status</string>
@@ -338,7 +334,7 @@
     <string name="wifi_only_download_refusal">Os downloads são limitados ao Wi-Fi. Desligue isso nas Configurações para usar dados móveis.</string>
     <string name="pinned_playlist_limit">Apenas %1$d playlists podem ser fixadas</string>
     <string name="downloaded_playlist">Playlist baixada</string>
-    <string name="library_sign_in_description">Faça login em sua conta do Google para ver suas músicas curtidas, playlists e histórico do YouTube Music.</string>
+    <string name="library_sign_in_description">Faça login em sua conta Apple para ver suas músicas curtidas, playlists e histórico de audição.</string>
     <string name="downloads_progress">Downloads · %1$d%%</string>
     <string name="downloads_finished">Downloads · concluídos</string>
     <string name="downloading_progress">Baixando · %1$d%%</string>
@@ -346,7 +342,6 @@
     <string name="saved_to_fujitone_folder">Salvo em Música/Fujitone</string>
     <string name="nothing_downloading">Nenhum download em andamento</string>
     <string name="nothing_to_explore">Nada para explorar agora</string>
-    <string name="no_youtube_music_results">Sem resultados do YouTube Music</string>
     <string name="library_empty">Nada em sua biblioteca ainda</string>
     <string name="history_sign_in_required">Faça login para ver o que você tem ouvido</string>
     <string name="history_empty">Nada reproduzido ainda</string>
@@ -354,7 +349,7 @@
     <string name="downloaded_playlist_empty">Nada desta playlist permanece neste dispositivo</string>
     <string name="no_local_audio_found">Nenhum arquivo de áudio encontrado neste dispositivo</string>
     <string name="no_internet_connection">Sem conexão com a internet</string>
-    <string name="youtube_request_rejected">O YouTube Music rejeitou a solicitação. Tente fazer login novamente.</string>
+    <string name="youtube_request_rejected">O Apple Music rejeitou a solicitação. Tente fazer login novamente.</string>
     <string name="something_went_wrong">Algo deu errado</string>
     <string name="unknown_artist">Artista desconhecido</string>
     <string name="your_playlists">Suas playlists</string>
@@ -367,7 +362,6 @@
     <string name="song_count_with_minutes">%1$s, %2$d minutos</string>
     <string name="song_count_with_duration">%1$s, %2$s</string>
     <string name="song_count_with_hours_minutes">%1$s, %2$s %3$d minutos</string>
-    <string name="integrate_spotify_canvas">Configurar o Spotify Canvas</string>
     <string name="lastfm_login">Login no Last.fm</string>
     <string name="lastfm_login_description">Faça login com sua conta do Last.fm para ativar o scrobbling.</string>
     <string name="lastfm_waiting_for_approval">Autorize o Fujitone na página do Last.fm e volte aqui. O resto acontece sozinho.</string>
@@ -429,7 +423,7 @@
     <string name="rich_presence_footer">Mostre o que você está jogando em seu perfil do Discord.</string>
     <string name="save_name">Salvar nome</string>
     <string name="saved_to_downloads">Salvo em Downloads</string>
-    <string name="saved_to_youtube_music_account">Salvo na sua conta do YouTube Music</string>
+    <string name="saved_to_youtube_music_account">Salvo na sua conta do Apple Music</string>
     <string name="scrobble_delay">Atraso do scrobble</string>
     <string name="scrobble_delay_subtitle">Até que ponto em uma música fazer scrobble</string>
     <string name="scrobble_timing">Tempo de scrobble</string>
@@ -450,7 +444,6 @@
     <string name="sleep_timer_custom">Personalizado</string>
     <string name="start_sleep_timer">Iniciar temporizador</string>
     <string name="sources_no_lossless">Nenhuma fonte habilitada pode fornecer áudio lossless. Adicione um módulo personalizado para tocar arquivos lossless sem transcodificação.</string>
-    <string name="sources_order_footer">Se uma fonte não tiver a faixa, o Fujitone tenta a próxima. Fontes acima do YouTube podem substituí-lo quando encontram uma versão melhor.</string>
     <string name="sources_order_header">Fontes, tentadas nesta ordem</string>
     <string name="sources_quality_capped">Esta conexão está definida abaixo de Alta qualidade, então os fluxos são transcodificados. Downloads não são afetados.</string>
     <string name="jiosaavn_mismatch_warning">Pode encontrar a versão errada de uma música. Ative por sua conta e risco.</string>
@@ -650,8 +643,6 @@
     <string name="swipe_plays_next">Deslizar uma música toca em seguida</string>
     <string name="swipe_adds_to_queue">Quando desativado, deslizar adiciona ao fim da fila</string>
     <string name="import_backup_warning">Isso substituirá os dados deste dispositivo. Exporte seus dados atuais se quiser mantê-los.</string>
-    <string name="youtube_music_account">Conta do YouTube Music</string>
-    <string name="tap_to_sign_in_google">Toque para fazer login com o Google</string>
     <string name="export_succeeded">Exportado configurações e %1$s</string>
     <string name="export_failed">Exportação falhou: %1$s</string>
     <string name="import_succeeded">Importado %1$s da v%2$s</string>
@@ -838,7 +829,6 @@
         <item quantity="other">%1$d faixas</item>
     </plurals>
 
-    <string name="account_profiles_help">Uma conta do Google pode ter perfis Pessoal e de Marca. Cada um tem sua própria biblioteca e curtidas.</string>
 
     <string name="accounts">Contas</string>
 
@@ -882,7 +872,6 @@
 
     <string name="card_views_format">%1$s visualizações</string>
 
-    <string name="channel_session_unavailable">Nenhuma sessão nesta página ainda — abra o YouTube Music primeiro</string>
 
     <string name="channel_switch_instructions">Alterne pelo avatar e toque em Usar este canal</string>
 
@@ -899,7 +888,6 @@
 
     <string name="current_profile">Perfil atual</string>
 
-    <string name="default_youtube_profile">Perfil padrão do YouTube Music</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
 
@@ -1050,7 +1038,6 @@
 
     <string name="shelf_workout">Treino</string>
 
-    <string name="shelf_youtube_charts">Paradas do YouTube</string>
 
     <string name="sort_date_added_oldest">Data de adição (mais antigas)</string>
 
@@ -1098,7 +1085,7 @@
 
     <string name="auto_liked">Músicas curtidas</string>
 
-    <string name="auto_login_title">Faça login no YouTube no seu celular</string>
+    <string name="auto_login_title">Faça login no Apple Music no seu celular</string>
 
     <string name="auto_login_subtitle">Abra o Fujitone no seu celular para fazer login</string>
 
@@ -1135,7 +1122,7 @@
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="speed_dial">Discagem rápida</string>
-    <string name="speed_dial_subtitle">Mostra o \"Ouvir novamente\" do YouTube como grade no topo do Início</string>
+    <string name="speed_dial_subtitle">Mostra o \"Ouvir novamente\" como grade no topo do Início</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">Personalizar Início</string>
@@ -1144,7 +1131,7 @@
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
     <string name="prefer_music_only">Replace music videos with tracks</string>
-    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
+    <string name="prefer_music_only_subtitle">Reproduz a faixa de áudio em vez do vídeo. Primeiro são testados os complementos instalados e depois a versão em áudio do Apple Music; a próxima música da fila é preparada antecipadamente.</string>
     <string name="smart_version_alignment">Alinhamento de áudio inteligente</string>
     <string name="smart_version_alignment_subtitle">Analisa as formas de onda para encontrar o momento exato de reprodução correspondente</string>
 
@@ -1338,19 +1325,18 @@
     <string name="lossless_output_permission">Verificar codec Bluetooth</string>
     <string name="lossless_output_permission_detail">Permita Dispositivos por perto para que fones LDAC ou LHDC liberem os complementos sem perdas</string>
     <string name="cached_songs">Músicas em cache</string>
-    <string name="cached_songs_subtitle">Músicas do YouTube e JioSaavn no cache de músicas</string>
-    <string name="cached_songs_empty">Ainda não há músicas em cache. As músicas que você tocar do YouTube ou JioSaavn aparecerão aqui.</string>
+    <string name="cached_songs_subtitle">Músicas das suas fontes de streaming no cache de músicas</string>
+    <string name="cached_songs_empty">Ainda não há músicas em cache. As músicas que você tocar aparecerão aqui.</string>
     <string name="cached_song_partial">Parcial</string>
     <string name="remove_from_cache">Remover do cache</string>
     <string name="cached_song_remove">Remover</string>
     <string name="removed_from_cache">Removida do cache de músicas</string>
     <string name="show_cache_folder">Mostrar pasta de músicas em cache</string>
-    <string name="show_cache_folder_subtitle">Adiciona à Biblioteca uma pasta com as músicas do YouTube e JioSaavn guardadas no cache</string>
+    <string name="show_cache_folder_subtitle">Adiciona à Biblioteca uma pasta com as músicas guardadas no cache</string>
     <string name="song_cache_unlimited">Ilimitado</string>
     <string name="song_cache_unlimited_subtitle">Sem limite. O áudio em cache pode crescer até encher o armazenamento.</string>
     <string name="clear_song_cache_title">Limpar cache de músicas?</string>
     <string name="clear_song_cache_warning">Todas as músicas em cache serão excluídas e a pasta de músicas em cache ficará vazia. Elas serão transmitidas novamente na próxima vez que você tocar.</string>
-    <string name="import_spotify">Importar do Spotify</string>
     <string name="import_spotify_subtitle">De um link de playlist</string>
     <string name="local_playlist_subtitle">%1$d músicas · Neste dispositivo</string>
     <string name="lossless_output_permission_denied">A permissão de Dispositivos próximos está desativada</string>
@@ -1359,28 +1345,15 @@
     <string name="recent_ep">EP recente</string>
     <string name="recent_single">Single recente</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_connect_subtitle">Entre para carregar suas playlists. A reprodução usa o YouTube Music.</string>
     <string name="spotify_disconnect">Desconectar</string>
     <string name="spotify_empty_playlists">Nenhuma playlist nesta conta</string>
     <string name="spotify_empty_tracks">Esta playlist não tem músicas</string>
     <string name="spotify_import_button">Importar</string>
-    <string name="spotify_import_description">Cole um link público de playlist. As músicas são encontradas no YouTube Music.</string>
-    <string name="spotify_import_description_local">Cole um link público de playlist. As músicas são encontradas no YouTube Music e salvas neste dispositivo.</string>
     <string name="spotify_import_done">‘%1$s’ importada</string>
     <string name="spotify_import_empty_playlist">Nenhuma música nesta playlist</string>
     <string name="spotify_import_failed">Não foi possível importar a playlist: %1$s</string>
-    <string name="spotify_import_fetching">Lendo a playlist do Spotify…</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">Isso não é um link de playlist do Spotify.</string>
-    <string name="spotify_import_local_fallback">Não foi possível criá-la no YouTube Music, então ‘%1$s’ foi salva neste dispositivo.</string>
     <string name="spotify_import_matching">Localizando músicas %1$d de %2$d</string>
-    <string name="spotify_import_none">Nenhuma dessas músicas foi encontrada no YouTube Music.</string>
-    <string name="spotify_import_title">Importar playlist do Spotify</string>
-    <string name="spotify_import_unmatched">%1$d músicas não foram encontradas no YouTube Music</string>
-    <string name="spotify_library_subtitle">Suas playlists do Spotify</string>
-    <string name="spotify_sign_in">Entrar com Spotify</string>
     <string name="spotify_use_spdc_token">Usar token sp_dc</string>
-    <string name="spotify_track_unavailable">Não foi possível encontrar essa música no YouTube Music</string>
     <string name="artist_signatures">Assinaturas de artistas</string>
     <string name="artist_signatures_subtitle">Mostra uma assinatura manuscrita quando o Apple Music não tem logotipo de título</string>
     <string name="artist_signatures_url">URL da API de assinaturas</string>
@@ -1407,9 +1380,7 @@
     <string name="onboarding_name_hint">Seu nome</string>
     <string name="onboarding_name_footer">Seus amigos veem isso no Ouvir juntos. Você pode mudar depois em Configurações.</string>
     <string name="onboarding_next">Avançar</string>
-    <string name="onboarding_connect_title">Conecte sua conta do YouTube</string>
     <string name="onboarding_connect_body">Leve sua biblioteca, playlists e mixes com você e comece uma sessão de Ouvir juntos com seus amigos.</string>
-    <string name="onboarding_sign_in_google">Entrar com o Google</string>
     <string name="onboarding_skip_sign_in">Pular login</string>
     <string name="onboarding_back">Voltar</string>
     <string name="wear_os_section">Fujitone para Wear OS</string>
@@ -1751,4 +1722,5 @@
     <string name="connect_footer">Funciona na mesma rede Wi-Fi ou Ethernet, no hotspot deste celular e por ancoragem USB. Um PC pareado se reconecta sozinho, mesmo após reiniciar ou mudar de endereço IP.</string>
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
+    <string name="export_downloads_subtitle">Pasta Música</string>
 </resources>

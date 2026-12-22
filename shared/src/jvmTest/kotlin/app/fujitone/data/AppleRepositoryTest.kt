@@ -196,6 +196,35 @@ class AppleRepositoryTest {
         assertEquals("Listener", account.name)
         assertEquals("", account.email)
         assertEquals("TR", account.storefront)
+        assertEquals(null, account.subscriptionActive)
+    }
+
+    @Test
+    fun accountPrefersAppleMusicProfileNameAndCarriesProfileFields(): Unit = runBlocking {
+        CoreBridgeRegistry.install(
+            FakeBridge(
+                replies = mapOf(
+                    "account" to """
+                        {"id":"acc","name":"listener@example.com","displayName":"Ada Lovelace",
+                         "avatarUrl":"https://is1-ssl.mzstatic.com/avatar/300x300.jpg","region":"tr",
+                         "subscriptionActive":true,"subscriptionState":"active"}
+                    """.trimIndent(),
+                ),
+            ),
+        )
+        val account = AppleRepository.account().getOrThrow()
+        assertEquals("Ada Lovelace", account.name)
+        assertEquals("https://is1-ssl.mzstatic.com/avatar/300x300.jpg", account.thumbnailUrl)
+        assertEquals("TR", account.storefront)
+        assertEquals(true, account.subscriptionActive)
+        assertEquals("active", account.subscriptionState)
+    }
+
+    @Test
+    fun accountFallsBackToAppleIdWithoutProfileName(): Unit {
+        assertEquals("listener@example.com", app.fujitone.data.model.accountDisplayName("", "listener@example.com"))
+        assertEquals("listener@example.com", app.fujitone.data.model.accountDisplayName("   ", " listener@example.com "))
+        assertEquals("Ada", app.fujitone.data.model.accountDisplayName(" Ada ", "listener@example.com"))
     }
 
     @Test

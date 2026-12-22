@@ -43,7 +43,6 @@
     <string name="on_device">روی دستگاه</string>
     <string name="playlists">لیست‌های پخش</string>
     <string name="new_playlist">لیست پخش جدید</string>
-    <string name="saved_to_youtube_music">در یوتیوب موزیک ذخیره شد</string>
     <string name="sign_in">ورود</string>
     <string name="sign_out">خروج</string>
     <string name="signed_in">وارد شده</string>
@@ -54,7 +53,7 @@
     <string name="lyrics_offset">تنظیم زمان متن آهنگ</string>
     <string name="automix_overview">نمای کلی اتومیکس</string>
     <string name="auto_liked">آهنگ‌های پسندیده</string>
-    <string name="auto_login_title">در گوشی خود وارد یوتیوب شوید</string>
+    <string name="auto_login_title">در گوشی خود وارد Apple Music شوید</string>
     <string name="auto_login_subtitle">برای ورود، بیت‌کورد را روی گوشی خود باز کنید</string>
     <string name="auto_empty_recents_title">آهنگ اخیری وجود ندارد</string>
     <string name="auto_empty_recents_subtitle">آهنگ‌هایی که پخش می‌کنید اینجا ظاهر می‌شوند</string>
@@ -96,7 +95,6 @@
     <string name="artists">هنرمندان</string>
     <string name="albums">آلبوم‌ها</string>
     <string name="no_album_metadata">هیچ‌یک از این قطعات مشخص نکرده‌اند مربوط به چه آلبومی هستند.</string>
-    <string name="search_empty">در میان میلیون‌ها آهنگ در یوتیوب موزیک جست‌وجو کنید.</string>
     <string name="recent_searches">جست‌وجوهای اخیر</string>
     <string name="clear">پاک کردن</string>
     <string name="search_hint">هنرمندان، آهنگ‌ها، متن آهنگ و بیشتر</string>
@@ -125,16 +123,12 @@
     <string name="testing">در حال آزمایش…</string>
     <string name="connected">متصل</string>
     <string name="account_integrations">حساب و یکپارچه‌سازی‌ها</string>
-    <string name="youtube_premium_audio">صدای یوتیوب پرمیوم</string>
     <string name="youtube_premium_audio_subtitle">حساب پرمیوم دارم: پخش اوپوس با کیفیت بالاتر (~۲۵۶ کیلوبیت بر ثانیه) به‌جای ۱۶۰ کیلوبیت معمولی</string>
     <string name="spotify">اسپاتیفای</string>
-    <string name="spotify_connect_subtitle">برای بارگذاری لیست‌های پخش خود وارد شوید. پخش از طریق یوتیوب موزیک انجام می‌شود.</string>
-    <string name="spotify_sign_in">ورود با اسپاتیفای</string>
     <string name="spotify_use_spdc_token">استفاده از توکن sp_dc</string>
     <string name="spotify_disconnect">قطع اتصال</string>
     <string name="spotify_empty_playlists">هیچ لیست پخشی در این حساب نیست</string>
     <string name="spotify_empty_tracks">این لیست پخش هیچ قطعه‌ای ندارد</string>
-    <string name="spotify_track_unavailable">این آهنگ در یوتیوب موزیک پیدا نشد</string>
     <string name="account_scrobbling">حساب و اسکرابل</string>
     <string name="rich_presence">وضعیت غنی (Rich Presence)</string>
     <string name="scrobbling">اسکرابل</string>
@@ -165,9 +159,7 @@
     <string name="open_releases_page">باز کردن صفحهٔ نسخه‌ها</string>
     <string name="whats_new">تغییرات جدید</string>
     <string name="log_copied">گزارش کپی شد · %1$d خط</string>
-    <string name="sign_in_youtube_music">ورود به یوتیوب موزیک</string>
     <string name="choose_a_channel">انتخاب یک کانال</string>
-    <string name="channel_session_unavailable">هنوز نشستی در این صفحه نیست — ابتدا یوتیوب موزیک را باز کنید</string>
     <string name="channel_switch_instructions">با تصویر نمایه جابه‌جا شوید، سپس روی «استفاده از این کانال» ضربه بزنید</string>
     <string name="use_this_channel">استفاده از این کانال</string>
     <string name="sign_in_discord">ورود به دیسکورد</string>
@@ -296,7 +288,7 @@
     <string name="square_video_thumbnails">تصاویر بندانگشتی مربعی ویدیو</string>
     <string name="square_video_thumbnails_subtitle">نمایش موزیک‌ویدیوها به‌صورت مربع در همه‌جا، از جمله در پخش‌کننده</string>
     <string name="prefer_music_only">جایگزینی موزیک‌ویدیوها با نسخهٔ صوتی</string>
-    <string name="prefer_music_only_subtitle">به‌جای ویدیو، نسخهٔ صوتی را پخش می‌کند. ابتدا افزونه‌های نصب‌شده بررسی می‌شوند و سپس نسخهٔ صوتی یوتیوب موزیک؛ قطعهٔ بعدی صف پیشاپیش آماده می‌شود.</string>
+    <string name="prefer_music_only_subtitle">به‌جای ویدیو، نسخهٔ صوتی را پخش می‌کند. ابتدا افزونه‌های نصب‌شده بررسی می‌شوند و سپس نسخهٔ صوتی Apple Music؛ قطعهٔ بعدی صف پیشاپیش آماده می‌شود.</string>
     <string name="smart_version_alignment">هم‌ترازی هوشمند صدا</string>
     <string name="smart_version_alignment_subtitle">تحلیل شکل‌موج صدا برای تطبیق دقیق همان لحظهٔ پخش</string>
     <string name="equalizer">اکولایزر</string>
@@ -475,7 +467,7 @@
     <string name="discord">دیسکورد</string>
     <string name="discord_account">حساب دیسکورد</string>
     <string name="discord_button_variables">{song_name}، {artist_name} و {album_name} با اطلاعات قطعهٔ فعلی جایگزین می‌شوند.</string>
-    <string name="discord_buttons_footer">{song_name}، {artist_name} و {album_name} با اطلاعات قطعه جایگزین می‌شوند. دکمهٔ اول آهنگ را در یوتیوب موزیک و دکمهٔ دوم این پروژه را باز می‌کند.</string>
+    <string name="discord_buttons_footer">{song_name}، {artist_name} و {album_name} با اطلاعات قطعه جایگزین می‌شوند. دکمهٔ اول آهنگ را باز می‌کند و دکمهٔ دوم این پروژه را.</string>
     <string name="discord_presence_footer">کارت با تغییر قطعه، موقعیت یا وضعیت پخش به‌روزرسانی می‌شود و با توقف پخش پاک می‌شود.</string>
     <string name="discord_show_audio_quality">نمایش کیفیت صدا</string>
     <string name="discord_show_audio_quality_subtitle">نمایش مشخصات های‌رز، بدون افت کیفیت و دالبی روی کارت وضعیت</string>
@@ -542,7 +534,7 @@
     <string name="wifi_only_download_refusal">دانلودها به وای‌فای محدود شده‌اند. برای استفاده از دادهٔ همراه، این گزینه را در تنظیمات خاموش کنید.</string>
     <string name="pinned_playlist_limit">حداکثر %1$d لیست پخش را می‌توان سنجاق کرد</string>
     <string name="downloaded_playlist">لیست پخش دانلودشده</string>
-    <string name="library_sign_in_description">برای مشاهدهٔ آهنگ‌های پسندیده، لیست‌های پخش و تاریخچهٔ یوتیوب موزیک وارد حساب گوگل خود شوید.</string>
+    <string name="library_sign_in_description">برای مشاهدهٔ آهنگ‌های پسندیده، لیست‌های پخش و تاریخچهٔ پخش وارد حساب Apple خود شوید.</string>
     <string name="downloads_progress">دانلودها · %1$d%%</string>
     <string name="downloads_finished">دانلودها · پایان یافت</string>
     <string name="downloading_progress">در حال دانلود · %1$d%%</string>
@@ -554,7 +546,6 @@
     <string name="saved_to_fujitone_folder">در Music/Fujitone ذخیره شد</string>
     <string name="nothing_downloading">چیزی در حال دانلود نیست</string>
     <string name="nothing_to_explore">در حال حاضر چیزی برای کاوش نیست</string>
-    <string name="no_youtube_music_results">نتیجه‌ای از یوتیوب موزیک یافت نشد</string>
     <string name="library_empty">هنوز چیزی در کتابخانهٔ شما نیست</string>
     <string name="history_sign_in_required">برای دیدن تاریخچهٔ شنیداری خود وارد شوید</string>
     <string name="history_empty">هنوز چیزی پخش نشده است</string>
@@ -562,7 +553,7 @@
     <string name="downloaded_playlist_empty">چیزی از این لیست پخش روی این دستگاه باقی نمانده است</string>
     <string name="no_local_audio_found">هیچ فایل صوتی روی این دستگاه پیدا نشد</string>
     <string name="no_internet_connection">اتصال اینترنت برقرار نیست</string>
-    <string name="youtube_request_rejected">یوتیوب موزیک درخواست را رد کرد. دوباره وارد شوید.</string>
+    <string name="youtube_request_rejected">Apple Music درخواست را رد کرد. دوباره وارد شوید.</string>
     <string name="something_went_wrong">مشکلی پیش آمد</string>
     <string name="unknown_artist">هنرمند ناشناس</string>
     <plurals name="downloads_failed_count">
@@ -631,7 +622,6 @@
         <item quantity="one">گزارش کپی شد · %1$d خط</item>
         <item quantity="other">گزارش کپی شد · %1$d خط</item>
     </plurals>
-    <string name="integrate_spotify_canvas">راه‌اندازی بوم اسپاتیفای</string>
     <string name="lastfm_login">ورود به لست‌اف‌ام</string>
     <string name="lastfm_login_description">برای فعال‌سازی اسکرابل با حساب لست‌اف‌ام خود وارد شوید.</string>
     <string name="lastfm_waiting_for_approval">در صفحهٔ لست‌اف‌ام به بیت‌کورد اجازه دهید، سپس به اینجا برگردید. این مرحله به‌طور خودکار تمام می‌شود.</string>
@@ -696,7 +686,7 @@
     <string name="save_name">ذخیرهٔ نام</string>
     <string name="save_order">ذخیره</string>
     <string name="saved_to_downloads">در دانلودها ذخیره شد</string>
-    <string name="saved_to_youtube_music_account">در حساب یوتیوب موزیک شما ذخیره شد</string>
+    <string name="saved_to_youtube_music_account">در حساب Apple Music شما ذخیره شد</string>
     <string name="scrobble_delay">تاخیر اسکرابل</string>
     <string name="scrobble_delay_subtitle">پس از چه مقدار از شروع آهنگ ثبت شود</string>
     <string name="scrobble_timing">زمان‌بندی اسکرابل</string>
@@ -719,7 +709,6 @@
     <string name="sleep_timer_fade_out">محو تدریجی صدا پیش از توقف</string>
     <string name="sleep_timer_fade_out_subtitle">در ۳۰ ثانیهٔ پایانی صدا را به‌تدریج کم می‌کند</string>
     <string name="sources_no_lossless">هیچ منبع فعالی نمی‌تواند صدای بدون افت کیفیت ارائه دهد. برای پخش فایل‌های بدون افت کیفیت بدون تبدیل، یک افزونه اضافه کنید.</string>
-    <string name="sources_order_footer">اگر منبعی قطعه‌ای را نداشته باشد یا در دسترس نباشد، بیت‌کورد منبع بعدی را امتحان می‌کند. منابع بالاتر از یوتیوب در صورت ارائهٔ نسخهٔ بهتر، می‌توانند جایگزین آن شوند.</string>
     <string name="sources_order_header">منابع، به این ترتیب بررسی می‌شوند</string>
     <string name="sources_quality_capped">این اتصال پایین‌تر از کیفیت بالا تنظیم شده است، بنابراین پخش‌های آنلاین برای تطابق با این محدودیت تبدیل می‌شوند. دانلودها تحت تاثیر قرار نمی‌گیرند.</string>
     <string name="jiosaavn_mismatch_warning">ممکن است با نسخهٔ اشتباه یک آهنگ تطبیق یابد. با مسئولیت خودتان فعال کنید.</string>
@@ -939,8 +928,6 @@
     <string name="swipe_plays_next">کشیدن آهنگ آن را بعدی پخش می‌کند</string>
     <string name="swipe_adds_to_queue">وقتی غیرفعال باشد، کشیدن آهنگ را به انتهای صف اضافه می‌کند</string>
     <string name="import_backup_warning">این کار تنظیمات و تاریخچهٔ شنیداری این دستگاه را با محتوای فایل جایگزین می‌کند. اگر می‌خواهید داده‌های فعلی را حفظ کنید، ابتدا از آن‌ها خروجی بگیرید.</string>
-    <string name="youtube_music_account">حساب یوتیوب موزیک</string>
-    <string name="tap_to_sign_in_google">برای ورود با گوگل ضربه بزنید</string>
     <string name="export_succeeded">تنظیمات و %1$s استخراج شدند</string>
     <string name="export_failed">استخراج ناموفق بود: %1$s</string>
     <string name="import_succeeded">%1$s از نسخهٔ %2$s وارد شد</string>
@@ -973,8 +960,6 @@
     <string name="current_profile">نمایهٔ فعلی</string>
     <string name="selected_account">حساب انتخاب‌شده</string>
     <string name="listen_as">شنیدن به‌عنوان</string>
-    <string name="default_youtube_profile">نمایهٔ پیش‌فرض یوتیوب موزیک</string>
-    <string name="account_profiles_help">یک حساب گوگل می‌تواند نمایهٔ شخصی و تجاری داشته باشد. هر کدام کتابخانه، پسندیده‌ها و تاریخچهٔ خود را دارد.</string>
     <string name="choose_profile">انتخاب یک نمایه</string>
     <string name="use_this_profile">استفاده از این نمایه</string>
     <string name="switch_profile_hint">با تصویر نمایه جابه‌جا شوید، سپس از این نمایه استفاده کنید.</string>
@@ -1175,7 +1160,6 @@
     <string name="shelf_chart">جدول</string>
     <string name="shelf_song_item">آهنگ</string>
     <string name="shelf_from_the_community">از طرف جامعهٔ کاربران</string>
-    <string name="shelf_youtube_charts">جدول‌های یوتیوب</string>
     <string name="shelf_trending">پرطرفدار</string>
     <string name="shelf_recents">اخیر</string>
     <string name="subscriptions">اشتراک‌ها</string>
@@ -1196,8 +1180,8 @@
     <string name="lossless_output_permission_denied_detail">برای باز کردن تنظیمات و دادن مجوز «دستگاه‌های نزدیک» ضربه بزنید — بدون آن نمی‌توانیم کدک بلوتوث شما را بخوانیم</string>
     <string name="lossless_output_permission_detail">به «دستگاه‌های نزدیک» اجازه دهید تا هدفون‌های LDAC، LHDC یا سامسونگ UHQ بتوانند افزونه‌های مخصوص بدون افت کیفیت را باز کنند</string>
     <string name="cached_songs">آهنگ‌های ذخیره‌شده در کش</string>
-    <string name="cached_songs_subtitle">آهنگ‌های یوتیوب و جیوساون در حافظهٔ نهان آهنگ</string>
-    <string name="cached_songs_empty">هنوز آهنگی در کش نیست. آهنگ‌هایی که از یوتیوب یا جیوساون پخش می‌کنید اینجا ظاهر می‌شوند.</string>
+    <string name="cached_songs_subtitle">آهنگ‌های منابع پخش شما در حافظهٔ نهان آهنگ</string>
+    <string name="cached_songs_empty">هنوز آهنگی در کش نیست. آهنگ‌هایی که پخش می‌کنید اینجا ظاهر می‌شوند.</string>
     <string name="cached_song_partial">ناقص</string>
     <string name="remove_from_cache">حذف از حافظهٔ نهان</string>
     <string name="remove_from_history">حذف از تاریخچه</string>
@@ -1205,26 +1189,16 @@
     <string name="cached_song_remove">حذف</string>
     <string name="removed_from_cache">از حافظهٔ نهان آهنگ حذف شد</string>
     <string name="show_cache_folder">نمایش پوشهٔ آهنگ‌های کش‌شده</string>
-    <string name="show_cache_folder_subtitle">پوشهٔ «آهنگ‌های ذخیره‌شده در کش» را همراه با آهنگ‌های یوتیوب و جیوساون به کتابخانه اضافه می‌کند</string>
+    <string name="show_cache_folder_subtitle">پوشهٔ «آهنگ‌های ذخیره‌شده در کش» را همراه با آهنگ‌های موجود در حافظهٔ نهان به کتابخانه اضافه می‌کند</string>
     <string name="song_cache_unlimited">نامحدود</string>
     <string name="song_cache_unlimited_subtitle">بدون محدودیت. فایل‌های صوتی کش‌شده می‌توانند تا پر شدن حافظهٔ شما رشد کنند.</string>
     <string name="clear_song_cache_title">حافظهٔ نهان آهنگ پاک شود؟</string>
     <string name="clear_song_cache_warning">همهٔ آهنگ‌های کش‌شده حذف و پوشهٔ آهنگ‌های کش‌شده خالی می‌شود. دفعهٔ بعد که پخششان کنید دوباره دریافت می‌شوند.</string>
-    <string name="import_spotify">وارد کردن از اسپاتیفای</string>
     <string name="import_spotify_subtitle">از طریق پیوند لیست پخش</string>
-    <string name="spotify_import_title">وارد کردن لیست پخش اسپاتیفای</string>
-    <string name="spotify_import_description">یک پیوند لیست پخش عمومی را جای‌گذاری کنید. آهنگ‌ها در یوتیوب موزیک تطبیق داده می‌شوند.</string>
-    <string name="spotify_import_description_local">یک پیوند لیست پخش عمومی را جای‌گذاری کنید. آهنگ‌ها در یوتیوب موزیک تطبیق داده شده و روی این دستگاه ذخیره می‌شوند.</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">این پیوند یک لیست پخش اسپاتیفای نیست.</string>
-    <string name="spotify_import_fetching">در حال خواندن لیست پخش اسپاتیفای…</string>
     <string name="spotify_import_matching">در حال تطبیق آهنگ %1$d از %2$d</string>
-    <string name="spotify_import_none">هیچ‌یک از آن آهنگ‌ها در یوتیوب موزیک پیدا نشد.</string>
     <string name="spotify_import_failed">وارد کردن لیست پخش ممکن نشد: %1$s</string>
     <string name="spotify_import_button">وارد کردن</string>
-    <string name="spotify_import_local_fallback">ایجاد آن در یوتیوب موزیک ممکن نشد، بنابراین «%1$s» به‌جای آن روی این دستگاه ذخیره شد.</string>
     <string name="spotify_import_done">«%1$s» وارد شد</string>
-    <string name="spotify_import_unmatched">%1$d آهنگ در یوتیوب موزیک پیدا نشد</string>
     <string name="local_playlist_subtitle">%1$d آهنگ · روی این دستگاه</string>
     <string name="folders">پوشه‌ها</string>
     <string name="folder">پوشه</string>
@@ -1233,15 +1207,12 @@
     <string name="offline_liked_empty">آهنگ‌هایی که روی این دستگاه می‌پسندید اینجا ظاهر می‌شوند</string>
     <string name="saved_on_this_device">ذخیره‌شده روی این دستگاه</string>
     <string name="spotify_import_empty_playlist">آهنگی در این لیست پخش نیست</string>
-    <string name="spotify_library_subtitle">لیست‌های پخش اسپاتیفای شما</string>
     <string name="onboarding_title">میلیون‌ها آهنگ، در بیت‌کورد گوش دهید</string>
     <string name="onboarding_name_prompt">شما را چه صدا بزنیم؟</string>
     <string name="onboarding_name_hint">نام شما</string>
     <string name="onboarding_name_footer">دوستانتان هنگام «گوش دادن هم‌زمان» این نام را می‌بینند. بعداً می‌توانید آن را در تنظیمات تغییر دهید.</string>
     <string name="onboarding_next">بعدی</string>
-    <string name="onboarding_connect_title">حساب یوتیوب خود را متصل کنید</string>
     <string name="onboarding_connect_body">کتابخانه، لیست‌های پخش و میکس‌هایتان را همراه خود بیاورید و با دوستانتان دورهمی گوش دادن هم‌زمان بسازید.</string>
-    <string name="onboarding_sign_in_google">ورود با گوگل</string>
     <string name="onboarding_skip_sign_in">رد کردن ورود</string>
     <string name="onboarding_back">بازگشت</string>
     <string name="song_info">اطلاعات آهنگ</string>
@@ -1466,7 +1437,7 @@
     <string name="auto_play_on_bluetooth_connection">پخش خودکار هنگام اتصال بلوتوث</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">هنگام اتصال هدفون یا بلندگوی بلوتوثی پخش را ادامه می‌دهد، مگر اینکه خودتان متوقفش کرده باشید</string>
     <string name="speed_dial">شمارهٔ سریع</string>
-    <string name="speed_dial_subtitle">بخش «دوباره گوش دهید» یوتیوب را به‌صورت شبکه‌ای در بالای خانه نشان می‌دهد</string>
+    <string name="speed_dial_subtitle">بخش «دوباره گوش دهید» را به‌صورت شبکه‌ای در بالای خانه نشان می‌دهد</string>
     <string name="hide_player_handle">پنهان کردن دستگیرهٔ پخش‌کننده</string>
     <string name="hide_player_handle_subtitle">خط کوتاه بالای پخش‌کنندهٔ اصلی را حذف می‌کند</string>
     <string name="karaoke_setting">کارائوکه</string>
@@ -1510,4 +1481,5 @@
     <string name="connect_footer">در همان شبکهٔ Wi-Fi یا اترنت، روی هات‌اسپات این گوشی و از طریق اشتراک اینترنت USB کار می‌کند. رایانهٔ جفت‌شده خودش دوباره وصل می‌شود، حتی پس از راه‌اندازی مجدد یا تغییر نشانی IP.</string>
     <string name="apple_music_account">Apple Music account</string>
     <string name="storefront">Storefront</string>
+    <string name="export_downloads_subtitle">پوشه موسیقی</string>
 </resources>

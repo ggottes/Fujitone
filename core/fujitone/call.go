@@ -1,6 +1,7 @@
 package fujitone
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 
@@ -15,7 +16,8 @@ import (
 // callers keep this off the main thread.
 //
 // Known methods: "home", "search", "searchSuggestions", "recent", "account",
-// "streamUrl", "page", "grouping", "radio", "library", "rate".
+// "streamUrl", "page", "grouping", "radio", "library", "rate", "deviceSlots",
+// "removeDeviceSlot".
 func (c *Core) Call(method, argsJSON string) *Result {
 	method = strings.TrimSpace(method)
 	raw := strings.TrimSpace(argsJSON)
@@ -120,6 +122,23 @@ func (c *Core) Call(method, argsJSON string) *Result {
 			return fail(err)
 		}
 		return c.rate(a.AccountID, a.TrackID, a.On)
+	case "deviceSlots":
+		var a struct {
+			AccountID string `json:"accountId"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.deviceSlots(a.AccountID)
+	case "removeDeviceSlot":
+		var a struct {
+			AccountID string `json:"accountId"`
+			GUID      string `json:"guid"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		return c.removeDeviceSlot(a.AccountID, a.GUID)
 	}
 	return fail(&Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "catalog method " + method})
 }
@@ -191,10 +210,14 @@ func (c *Core) recent(accountID string, limit int) *Result {
 }
 
 type catalogAccountJSON struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Region  string `json:"region"`
-	Default bool   `json:"default"`
+	ID                 string `json:"id"`
+	Name               string `json:"name"`
+	DisplayName        string `json:"displayName,omitempty"`
+	AvatarURL          string `json:"avatarUrl,omitempty"`
+	Region             string `json:"region"`
+	Default            bool   `json:"default"`
+	SubscriptionActive *bool  `json:"subscriptionActive,omitempty"`
+	SubscriptionState  string `json:"subscriptionState,omitempty"`
 }
 
 // catalogAccount reports the signed-in account the catalogue calls act as.
@@ -207,7 +230,17 @@ func (c *Core) catalogAccount(accountID string) *Result {
 	if err != nil {
 		return fail(err)
 	}
-	return ok(catalogAccountJSON{ID: info.ID, Name: info.Name, Region: info.Region, Default: info.Default})
+	profile := c.accountProfileFor(context.Background(), mgr, info.ID, info.ID)
+	return ok(catalogAccountJSON{
+		ID:                 info.ID,
+		Name:               info.Name,
+		DisplayName:        profile.Name,
+		AvatarURL:          profile.AvatarURL,
+		Region:             info.Region,
+		Default:            info.Default,
+		SubscriptionActive: profile.SubscriptionActive,
+		SubscriptionState:  profile.SubscriptionState,
+	})
 }
 
 // editorial returns a browse client together with the account's storefront and,

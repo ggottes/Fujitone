@@ -543,12 +543,21 @@ enum class ShelfLayout {
 
 /** The signed-in account, as the catalogue reports it (a Fujitone Apple Account). */
 data class Account(
+    /** Apple Music profile display name, or the Apple ID when Apple didn't return one. */
     val name: String,
     val email: String,
     val thumbnailUrl: String?,
     /** Apple Music storefront region code, e.g. "TR"; null when the core reported none. */
     val storefront: String? = null,
+    /** Apple Music subscription state from Apple; null when it could not be read. */
+    val subscriptionActive: Boolean? = null,
+    val subscriptionState: String? = null,
 )
+
+/** What an account goes by: the Apple Music profile name first, then the Apple ID. */
+fun accountDisplayName(profileName: String?, appleId: String?): String =
+    profileName?.trim()?.takeIf { it.isNotEmpty() }
+        ?: appleId?.trim().orEmpty()
 
 /**
  * One identity the signed-in session can act as: the Google account's own

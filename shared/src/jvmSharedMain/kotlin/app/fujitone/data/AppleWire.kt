@@ -120,8 +120,12 @@ internal data class AppleSuggestionsDto(
 internal data class AppleAccountDto(
     val id: String = "",
     val name: String = "",
+    val displayName: String = "",
+    val avatarUrl: String = "",
     val region: String = "",
     @SerialName("default") val isDefault: Boolean = false,
+    val subscriptionActive: Boolean? = null,
+    val subscriptionState: String? = null,
 )
 
 @Serializable

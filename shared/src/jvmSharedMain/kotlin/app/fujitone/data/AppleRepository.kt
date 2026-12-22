@@ -23,6 +23,7 @@ import app.fujitone.data.model.SongMenu
 import app.fujitone.data.model.UserPlaylist
 import app.fujitone.data.model.VersionTimeMap
 import app.fujitone.data.model.WatchTarget
+import app.fujitone.data.model.accountDisplayName
 import app.fujitone.data.model.artworkAt
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.KSerializer
@@ -257,10 +258,15 @@ object AppleRepository {
     suspend fun account(): Result<Account> = callResult("account", "{}") { raw ->
         val dto = AppleJson.decodeFromString(AppleAccountDto.serializer(), raw)
         Account(
-            name = dto.name,
+            // The Apple Music profile name is what the account goes by; the
+            // Apple ID it signed in with is only the fallback until Apple's
+            // profile answers.
+            name = accountDisplayName(dto.displayName, dto.name),
             email = "",
-            thumbnailUrl = null,
+            thumbnailUrl = dto.avatarUrl.trim().takeIf { it.isNotBlank() },
             storefront = dto.region.uppercase().takeIf { it.isNotBlank() },
+            subscriptionActive = dto.subscriptionActive,
+            subscriptionState = dto.subscriptionState?.trim()?.takeIf { it.isNotBlank() },
         )
     }
 
