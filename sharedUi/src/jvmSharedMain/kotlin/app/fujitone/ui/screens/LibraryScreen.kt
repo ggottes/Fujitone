@@ -126,7 +126,31 @@ fun LibraryScreen(
     deviceItems: List<ShelfItem>,
     /** The big "Library" heading; the desktop's pages carry none. */
     showTitle: Boolean = true,
+    /**
+     * Opens one of the Library's own pages (iOS 27 hub). When set, the root
+     * shows the section rows and never the old inline filter chips.
+     */
+    onOpenSection: ((LibrarySectionKind) -> Unit)? = null,
 ) {
+    if (onOpenSection != null) {
+        LibraryHub(
+            signedIn = signedIn,
+            listState = listState,
+            replay = replay,
+            onOpenSection = onOpenSection,
+            onSignIn = onSignIn,
+            onRetry = onRetry,
+            state = state,
+            refreshing = refreshing,
+            onRefresh = onRefresh,
+            pullState = pullState,
+            modifier = modifier,
+            contentPadding = contentPadding,
+            showTitle = showTitle,
+            links = links,
+        )
+        return
+    }
     val librarySort by AppUi.host.librarySort.collectAsStateWithLifecycle()
     val libraryViewType by AppUi.host.libraryViewType.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
@@ -485,7 +509,7 @@ private fun LibraryHeader(
 }
 
 @Composable
-private fun librarySortLabel(sort: LibrarySort): String = when (sort) {
+internal fun librarySortLabel(sort: LibrarySort): String = when (sort) {
     LibrarySort.DEFAULT -> stringResource(Res.string.library_recently_added)
     LibrarySort.TITLE_ASC -> stringResource(Res.string.sort_title_ascending)
     LibrarySort.TITLE_DESC -> stringResource(Res.string.sort_title_descending)
@@ -524,9 +548,154 @@ private fun LibraryChipRow(
     }
 }
 
+/**
+ * The Library root as a hub: the large title, Replay and one row per section.
+ * Every row opens its own page ([LibrarySectionScreen]); the root no longer
+ * dumps every grid inline.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibraryHub(
+    signedIn: Boolean,
+    listState: LazyListState,
+    replay: @Composable () -> Unit,
+    onOpenSection: (LibrarySectionKind) -> Unit,
+    onSignIn: () -> Unit,
+    onRetry: () -> Unit,
+    state: UiState<LibraryPage>,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    pullState: PullToRefreshState,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues,
+    showTitle: Boolean = true,
+    links: List<LibraryLink> = emptyList(),
+) {
+    val rows = listOf(
+        LibraryLink(
+            item = ShelfItem(
+                title = stringResource(Res.string.playlists),
+                subtitle = "",
+                thumbnailUrl = null,
+                videoId = null,
+                browseId = LibrarySectionKind.PLAYLISTS.kind,
+            ),
+            icon = FujitoneIcons.Library,
+        ),
+        LibraryLink(
+            item = ShelfItem(
+                title = stringResource(Res.string.albums),
+                subtitle = "",
+                thumbnailUrl = null,
+                videoId = null,
+                browseId = LibrarySectionKind.ALBUMS.kind,
+            ),
+            icon = FujitoneIcons.MusicNote,
+        ),
+        LibraryLink(
+            item = ShelfItem(
+                title = stringResource(Res.string.artists),
+                subtitle = "",
+                thumbnailUrl = null,
+                videoId = null,
+                browseId = LibrarySectionKind.ARTISTS.kind,
+            ),
+            icon = FujitoneIcons.Library,
+        ),
+        LibraryLink(
+            item = ShelfItem(
+                title = stringResource(Res.string.library_songs),
+                subtitle = "",
+                thumbnailUrl = null,
+                videoId = null,
+                browseId = LibrarySectionKind.SONGS.kind,
+            ),
+            icon = FujitoneIcons.MusicNote,
+        ),
+        LibraryLink(
+            item = ShelfItem(
+                title = stringResource(Res.string.library_downloads),
+                subtitle = "",
+                thumbnailUrl = null,
+                videoId = null,
+                browseId = LibrarySectionKind.DOWNLOADS.kind,
+            ),
+            icon = FujitoneIcons.Download,
+        ),
+        LibraryLink(
+            item = ShelfItem(
+                title = stringResource(Res.string.local_files),
+                subtitle = "",
+                thumbnailUrl = null,
+                videoId = null,
+                browseId = LibrarySectionKind.LOCAL_FILES.kind,
+            ),
+            icon = FujitoneIcons.Library,
+        ),
+    )
+    val kindByKey = LibrarySectionKind.entries.associateBy { it.kind }
+    PullToRefresh(
+        refreshing = refreshing,
+        onRefresh = onRefresh,
+        state = pullState,
+        modifier = modifier,
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = contentPadding,
+        ) {
+            if (showTitle) {
+                item(key = "library:hub:title") {
+                    Text(
+                        text = stringResource(Res.string.library),
+                        style = MaterialTheme.typography.displayLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(
+                            start = PAGE_GUTTER,
+                            end = PAGE_GUTTER,
+                            top = 8.dp,
+                            bottom = 2.dp,
+                        ),
+                    )
+                }
+            }
+            item(key = "replay") { replay() }
+            item(key = "library:hub:rows") {
+                LibraryLinkList(
+                    links = rows,
+                    onClick = { item ->
+                        kindByKey[item.browseId]?.let(onOpenSection)
+                    },
+                )
+            }
+            if (!signedIn) {
+                item(key = "library:signin") {
+                    MessageState(
+                        message = stringResource(Res.string.library_sign_in_description),
+                        actionLabel = stringResource(Res.string.sign_in),
+                        onAction = onSignIn,
+                    )
+                }
+            } else if (state is UiState.Error) {
+                item(key = "library:error") {
+                    MessageState(
+                        state.message,
+                        actionLabel = stringResource(Res.string.retry),
+                        onAction = onRetry,
+                    )
+                }
+            }
+            if (links.isEmpty() && !signedIn) {
+                // Nothing else to draw under the sign-in prompt.
+            }
+        }
+    }
+}
+
 /** The pill-shaped selection chip the Library's filters and toggles share. */
 @Composable
-private fun LibraryChip(
+internal fun LibraryChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -622,7 +791,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.libraryAllItems(
 
 /** A collection shelf drawn as either the 2-column card grid or the compact row list. */
 @Composable
-private fun LibraryItemsGrid(
+internal fun LibraryItemsGrid(
     items: List<ShelfItem>,
     pins: List<ShelfItem>,
     viewType: LibraryViewType,
@@ -750,7 +919,7 @@ data class LibraryLink(val item: ShelfItem, val icon: ImageVector, val logo: Dra
  * look alike because none of them has artwork.
  */
 @Composable
-private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Unit) {
+internal fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Unit) {
     Column(Modifier.padding(top = 4.dp, bottom = 22.dp)) {
         links.forEachIndexed { index, link ->
             Row(

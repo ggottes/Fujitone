@@ -240,4 +240,5 @@
     <string name="library_load_failed">Couldn\'t load your library.</string>
     <string name="search_top_result">トップヒット</string>
     <string name="search_discover">見つける</string>
+    <string name="local_files">Local Files</string>
 </resources>

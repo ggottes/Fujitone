@@ -360,8 +360,11 @@ import app.fujitone.ui.screens.HomeScreen
 import app.fujitone.ui.screens.NewScreen
 import app.fujitone.ui.screens.RadioScreen
 import app.fujitone.ui.screens.ShelfShowAllScreen
+import app.fujitone.ui.screens.LibraryDownloads
 import app.fujitone.ui.screens.LibraryGridPage
 import app.fujitone.ui.screens.LibraryScreen
+import app.fujitone.ui.screens.LibrarySectionKind
+import app.fujitone.ui.screens.LibrarySectionScreen
 import app.fujitone.ui.screens.SearchScreen
 import app.fujitone.data.settings.SongSort
 import app.fujitone.auth.SignedIn
@@ -1123,6 +1126,10 @@ private fun BitChordApp(
     // playlist's own page and its card both carry the id under the
     // `local:playlist:` prefix; a release still reachable by its real id (an
     // album's own page, a search hit) is looked up directly under that instead.
+    // Downloaded releases split for the Library's Downloads page (iOS 27):
+    // albums and playlists are separate sub-sections there.
+    val downloadedAlbums = libraryDeviceItems(downloadedReleases.filter { !it.playlist })
+    val downloadedPlaylists = libraryDeviceItems(downloadedReleases.filter { it.playlist })
     val downloadIdFor: (String?) -> String? = { id ->
         id?.let { Downloads.recordIdOf(it) ?: it }?.takeIf { it in savedCollections }
     }
@@ -3171,6 +3178,23 @@ private fun BitChordApp(
                                         contentPadding = listPadding,
                                     )
                                 }
+                            } else if (pageRoute is AppRoute.LibrarySection) {
+                                LibrarySectionScreen(
+                                    kind = pageRoute.kind,
+                                    signedIn = signedIn,
+                                    pins = viewModel.libraryPins.collectAsStateWithLifecycle().value,
+                                    downloads = LibraryDownloads(
+                                        albums = downloadedAlbums,
+                                        playlists = downloadedPlaylists + localPlaylistItems,
+                                    ),
+                                    links = libraryLinks(),
+                                    deviceItems = libraryDeviceItems(downloadedReleases),
+                                    contentPadding = listPadding,
+                                    onItemClick = onLibraryItemClick,
+                                    onItemLongPress = onBrowseLongPress,
+                                    onNewPlaylist = { creatingPlaylist = true },
+                                    onSignIn = {},
+                                )
                             } else if (pageRoute is AppRoute.ShelfShowAll) {
                                 LaunchedEffect(pageRoute.shelf.moreBrowseId) {
                                     viewModel.loadShelfShowAll(pageRoute.shelf)
@@ -3859,6 +3883,7 @@ private fun BitChordApp(
                                     contentPadding = listPadding,
                                     links = libraryLinks(),
                                     deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
+                                    onOpenSection = { kind -> navigator.push(AppRoute.LibrarySection(kind)) },
                                 )
                             }
                         }
@@ -3953,6 +3978,14 @@ private fun BitChordApp(
                             AppRoute.Discord -> "Discord"
                             AppRoute.History -> stringResource(R.string.history)
                             is AppRoute.LibraryShowAll -> route.shelf.title
+                            is AppRoute.LibrarySection -> when (route.kind) {
+                                LibrarySectionKind.PLAYLISTS -> stringResource(R.string.playlists)
+                                LibrarySectionKind.ALBUMS -> stringResource(R.string.albums)
+                                LibrarySectionKind.ARTISTS -> stringResource(R.string.artists)
+                                LibrarySectionKind.SONGS -> stringResource(R.string.songs)
+                                LibrarySectionKind.DOWNLOADS -> stringResource(R.string.downloads)
+                                LibrarySectionKind.LOCAL_FILES -> stringResource(R.string.local_music)
+                            }
                             is AppRoute.ShelfShowAll -> route.shelf.title
                             is AppRoute.ArtistShelf -> route.shelf.title
                             AppRoute.AccountScrobbling -> stringResource(R.string.account_scrobbling)

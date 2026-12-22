@@ -28,6 +28,54 @@ val LibraryFilter.isPaged: Boolean
         this == LibraryFilter.SONGS
 
 /**
+ * One section of the Library hub (iOS 27): each section opens its own page
+ * rather than filtering the root in place. Remote kinds map to the Apple
+ * library endpoint's `kind`; [DOWNLOADS] and [LOCAL_FILES] live on the device.
+ */
+enum class LibrarySectionKind(val kind: String) {
+    PLAYLISTS("playlists"),
+    ALBUMS("albums"),
+    ARTISTS("artists"),
+    SONGS("songs"),
+    DOWNLOADS("downloads"),
+    LOCAL_FILES("local"),
+}
+
+/** True for the sections whose items come from the paged Apple library API. */
+val LibrarySectionKind.isRemotePaged: Boolean
+    get() = this == LibrarySectionKind.PLAYLISTS ||
+        this == LibrarySectionKind.ALBUMS ||
+        this == LibrarySectionKind.ARTISTS ||
+        this == LibrarySectionKind.SONGS
+
+/** Whether the "Favorites Only" toggle applies to this section's listing. */
+val LibrarySectionKind.hasFavoritesFilter: Boolean
+    get() = this == LibrarySectionKind.ALBUMS || this == LibrarySectionKind.SONGS
+
+/**
+ * The device-side content split into the Downloads page's sub-sections.
+ * Albums and Playlists are the releases downloaded whole; songs and local
+ * files are the device folders behind [LibraryScreen]'s links.
+ */
+data class LibraryDownloads(
+    val albums: List<ShelfItem> = emptyList(),
+    val playlists: List<ShelfItem> = emptyList(),
+    val artists: List<ShelfItem> = emptyList(),
+    val songs: List<ShelfItem> = emptyList(),
+) {
+    val isEmpty: Boolean
+        get() = albums.isEmpty() && playlists.isEmpty() && artists.isEmpty() && songs.isEmpty()
+}
+
+/** Filters one Downloads sub-section by [term] using the same rule as [filterLibraryItems]. */
+fun filterDownloads(downloads: LibraryDownloads, term: String): LibraryDownloads = LibraryDownloads(
+    albums = filterLibraryItems(downloads.albums, term),
+    playlists = filterLibraryItems(downloads.playlists, term),
+    artists = filterLibraryItems(downloads.artists, term),
+    songs = filterLibraryItems(downloads.songs, term),
+)
+
+/**
  * The sort key the Go core parses for [sort]. Its `librarySortOf` understands
  * `name`/`-name`, `dateAdded`/`-dateAdded` and the local `artist`/`-artist`
  * orderings; anything else falls back to Recently Added.

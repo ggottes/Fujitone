@@ -3,6 +3,7 @@ package app.fujitone.ui.navigation
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateListOf
 import app.fujitone.data.model.HomeShelf
+import app.fujitone.ui.screens.LibrarySectionKind
 import app.fujitone.ui.screens.SettingsCategory
 import app.fujitone.ui.screens.SettingsChoiceKind
 
@@ -37,6 +38,9 @@ sealed interface AppRoute {
 
     /** A Library shelf's "Show all" — its own cards laid out again as a grid. */
     data class LibraryShowAll(val shelf: HomeShelf) : AppRoute
+
+    /** One Library hub section (Playlists, Albums, Downloads, Local Files…) as its own page. */
+    data class LibrarySection(val kind: LibrarySectionKind) : AppRoute
 
     /** Home/New/Radio shelf heading chevron: Apple's full page for that shelf. */
     data class ShelfShowAll(val shelf: HomeShelf) : AppRoute

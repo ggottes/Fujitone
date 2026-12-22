@@ -240,4 +240,5 @@
     <string name="library_load_failed">Couldn\'t load your library.</string>
     <string name="search_top_result">最佳匹配</string>
     <string name="search_discover">探索</string>
+    <string name="local_files">Local Files</string>
 </resources>

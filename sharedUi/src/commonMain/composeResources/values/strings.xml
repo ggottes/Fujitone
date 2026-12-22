@@ -336,4 +336,5 @@
     <string name="library_load_failed">Couldn\'t load your library.</string>
     <string name="search_top_result">Top Result</string>
     <string name="search_discover">Discover</string>
+    <string name="local_files">Local Files</string>
 </resources>

@@ -240,4 +240,5 @@
     <string name="library_load_failed">Couldn\'t load your library.</string>
     <string name="search_top_result">En İyi Sonuç</string>
     <string name="search_discover">Keşfet</string>
+    <string name="local_files">Yerel Dosyalar</string>
 </resources>

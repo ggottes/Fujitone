@@ -2,11 +2,16 @@ package app.fujitone
 
 import app.fujitone.data.model.ShelfItem
 import app.fujitone.data.settings.LibrarySort
+import app.fujitone.ui.screens.LibraryDownloads
 import app.fujitone.ui.screens.LibraryFilter
+import app.fujitone.ui.screens.LibrarySectionKind
 import app.fujitone.ui.screens.applyPin
+import app.fujitone.ui.screens.filterDownloads
 import app.fujitone.ui.screens.filterLibraryItems
+import app.fujitone.ui.screens.hasFavoritesFilter
 import app.fujitone.ui.screens.isItemPinned
 import app.fujitone.ui.screens.isPaged
+import app.fujitone.ui.screens.isRemotePaged
 import app.fujitone.ui.screens.libraryItemKey
 import app.fujitone.ui.screens.librarySortParam
 import app.fujitone.ui.screens.markPinned
@@ -110,6 +115,25 @@ class LibraryBrowserTest {
         val rows = listOf(item("Kind of Blue", subtitle = "Miles Davis"), item("Abbey Road", subtitle = "The Beatles"))
         assertEquals(listOf("Abbey Road"), filterLibraryItems(rows, "  beatles ").map { it.title })
         assertEquals(rows, filterLibraryItems(rows, "   "))
+    }
+
+    @Test
+    fun `downloads split into sub-sections and filter together`() {
+        val album = item("Album", libraryId = "l.1")
+        val playlist = item("Mix", libraryId = "l.2")
+        val song = item("Song", libraryId = "l.3")
+        val downloads = LibraryDownloads(albums = listOf(album), playlists = listOf(playlist), songs = listOf(song))
+        assertFalse(downloads.isEmpty)
+        assertTrue(LibraryDownloads().isEmpty)
+        val filtered = filterDownloads(downloads, "mix")
+        assertTrue(filtered.albums.isEmpty())
+        assertEquals(listOf("Mix"), filtered.playlists.map { it.title })
+        assertTrue(filtered.songs.isEmpty())
+        assertTrue(LibrarySectionKind.ALBUMS.isRemotePaged)
+        assertTrue(LibrarySectionKind.ALBUMS.hasFavoritesFilter)
+        assertFalse(LibrarySectionKind.PLAYLISTS.hasFavoritesFilter)
+        assertFalse(LibrarySectionKind.DOWNLOADS.isRemotePaged)
+        assertFalse(LibrarySectionKind.LOCAL_FILES.isRemotePaged)
     }
 
     @Test
