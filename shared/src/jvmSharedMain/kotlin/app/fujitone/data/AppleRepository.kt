@@ -93,13 +93,31 @@ object AppleRepository {
         page.sections.mapNotNull { it.toHomeShelf() }
     }
 
+    /** One "See All" page: its shelves and the cursor of the next slice, if any. */
+    data class ShelfPage(
+        val shelves: List<HomeShelf>,
+        val continuation: String?,
+    )
+
     /** A shelf's "See All": one of Apple's editorial rooms, recommendations or groupings. */
-    suspend fun shelfPage(browseId: String): Result<List<HomeShelf>> {
-        val kind = AppleIds.kindOf(browseId) ?: return Result.success(emptyList())
-        val id = AppleIds.idOf(browseId)
-        if (id.isBlank()) return Result.success(emptyList())
-        return applePage(kind, id).map { page -> page.sections.mapNotNull { it.toHomeShelf() } }
+    suspend fun shelfPage(browseId: String): Result<List<HomeShelf>> =
+        shelfPageState(browseId).map { it.shelves }
+
+    /** A shelf's "See All" page together with the cursor of its next slice. */
+    suspend fun shelfPageState(browseId: String): Result<ShelfPage> {
+        val target = AppleIds.targetOf(browseId) ?: return Result.success(ShelfPage(emptyList(), null))
+        if (target.blankPage()) return Result.success(ShelfPage(emptyList(), null))
+        return applePage(target).map { page -> page.toShelfPage(target) }
     }
+
+    /** The next slice of a "See All" page, from its [ShelfPage.continuation] token. */
+    suspend fun shelfMore(token: String): Result<ShelfPage> {
+        val cont = decodePageContinuation(token) ?: return Result.success(ShelfPage(emptyList(), null))
+        return pageMore(cont).map { dto -> dto.toShelfPage(cont.toTarget()) }
+    }
+
+    private fun AppleIds.PageTarget.blankPage(): Boolean =
+        id.isBlank() && path.isBlank() && next.isBlank() && kind != "charts"
 
     suspend fun homeRecentlyPlayed(): Result<HomeShelf?> {
         if (CoreBridgeRegistry.bridge?.signedIn() == false) return Result.success(null)
@@ -171,17 +189,16 @@ object AppleRepository {
     }
 
     suspend fun moodGenreShelves(browseId: String, params: String?): Result<List<HomeShelf>> {
-        val id = AppleIds.idOf(browseId)
-        val kind = AppleIds.kindOf(browseId) ?: return Result.success(emptyList())
-        if (kind == KIND_NEW_SHELF) {
+        val target = AppleIds.targetOf(browseId) ?: return Result.success(emptyList())
+        if (target.kind == KIND_NEW_SHELF) {
             return appleGrouping(GROUPING_NEW).map { page ->
                 val shelves = page.sections.mapNotNull { it.toHomeShelf() }
-                listOfNotNull(shelves.getOrNull(id.toIntOrNull() ?: -1))
+                listOfNotNull(shelves.getOrNull(target.id.toIntOrNull() ?: -1))
             }
         }
         // Any other Apple page (playlist, curator, room, grouping) opens as
         // its shelves.
-        return applePage(kind, id).map { page -> page.sections.mapNotNull { it.toHomeShelf() } }
+        return applePage(target).map { page -> page.sections.mapNotNull { it.toHomeShelf() } }
     }
 
     suspend fun moodGenreArtwork(browseId: String, params: String?): Result<String?> =
@@ -314,7 +331,28 @@ object AppleRepository {
         }
     }
 
-    suspend fun findArtistPageId(name: String): Result<String?> = Result.success(null)
+    /**
+     * The artist page for a credit with no id of its own: Apple's own search
+     * for that name, accepting only an answer that is that name (exactly
+     * first, then ignoring case). A near miss answers null rather than a
+     * stranger's page.
+     */
+    suspend fun findArtistPageId(name: String): Result<String?> {
+        val term = name.trim()
+        if (term.isEmpty()) return Result.success(null)
+        val args = AppleSearchArgs(term = term, types = listOf("artists"), limit = ARTIST_LOOKUP_LIMIT, offset = 0)
+        return callResult("search", encodeArgs(AppleSearchArgs.serializer(), args)) { raw ->
+            val dto = AppleJson.decodeFromString(AppleSearchDto.serializer(), raw)
+            val artists = dto.groups.flatMap { it.items }.filter { it.kind == "artist" }
+            val match = artists.firstOrNull { it.title == term }
+                ?: artists.firstOrNull { it.title.equals(term, ignoreCase = true) }
+            match?.let { item ->
+                item.catalogId.ifBlank { item.id }
+                    .takeIf { it.isNotBlank() }
+                    ?.let { AppleIds.encode("artist", it) }
+            }
+        }
+    }
 
     suspend fun trackLinks(videoId: String): Result<Song> = unsupported
 
@@ -356,12 +394,11 @@ object AppleRepository {
                 )
             }
         }
-        val kind = AppleIds.kindOf(browseId)
+        val target = AppleIds.targetOf(browseId)
             ?: return Result.success(emptyDetailPage(browseId, ""))
-        val id = AppleIds.idOf(browseId)
-        if (id.isBlank()) return Result.success(emptyDetailPage(browseId, kind))
+        if (target.blankPage()) return Result.success(emptyDetailPage(browseId, target.kind))
         val type = AppleIds.browseType(browseId) ?: BrowseType.OTHER
-        return applePage(kind, id).map { page -> page.toDetailPage(browseId, kind, type) }
+        return applePage(target).map { page -> page.toDetailPage(browseId, target.kind, type, target) }
     }
 
     private fun emptyDetailPage(browseId: String, kind: String) = DetailPage(
@@ -388,12 +425,18 @@ object AppleRepository {
                 )
             }
         }
-        val kind = AppleIds.kindOf(browseId) ?: return Result.success(SongPage(songs = emptyList(), continuation = null))
-        return applePage(kind, AppleIds.idOf(browseId)).map { it.toSongPage() }
+        val target = AppleIds.targetOf(browseId)
+            ?: return Result.success(SongPage(songs = emptyList(), continuation = null))
+        if (target.blankPage()) return Result.success(SongPage(songs = emptyList(), continuation = null))
+        return applePage(target).map { it.toSongPage(target) }
     }
 
-    suspend fun moreSongs(token: String): Result<SongPage> =
-        Result.success(SongPage(songs = emptyList(), continuation = null))
+    /** The next slice of a page's track list, from a [SongPage.continuation] token. */
+    suspend fun moreSongs(token: String): Result<SongPage> {
+        val cont = decodePageContinuation(token)
+            ?: return Result.success(SongPage(songs = emptyList(), continuation = null))
+        return pageMore(cont).map { dto -> dto.toSongPage(cont.toTarget()) }
+    }
 
     suspend fun playlistOwned(browseId: String): Result<Boolean?> = Result.success(null)
 
@@ -453,9 +496,9 @@ object AppleRepository {
     suspend fun deletePlaylist(playlistId: String): Result<Unit> = unsupported
 
     suspend fun artistPage(browseId: String): Result<ArtistPage> {
-        val id = AppleIds.idOf(browseId)
-        if (id.isBlank()) return unsupported
-        return applePage("artist", id).map { page ->
+        val target = AppleIds.targetOf(browseId) ?: return unsupported
+        if (target.kind != "artist" || target.id.isBlank()) return unsupported
+        return applePage(target).map { page ->
             val tracks = page.sections.firstOrNull { it.kind == "tracks" || it.kind == "list" }
             val songs = tracks?.items.orEmpty()
                 .filter { it.kind == "song" || it.kind == "video" }
@@ -474,7 +517,7 @@ object AppleRepository {
         }
     }
 
-    suspend fun artistLanding(browseId: String): Result<ArtistPage> = unsupported
+    suspend fun artistLanding(browseId: String): Result<ArtistPage> = artistPage(browseId)
 
     suspend fun watchQueue(target: WatchTarget): Result<List<Song>> = Result.success(emptyList())
 
@@ -529,12 +572,79 @@ object AppleRepository {
     private const val LIKED_TITLE = "Liked Music"
     private const val LIKED_SHELF = "Liked Songs"
 
-    private suspend fun applePage(kind: String, id: String): Result<ApplePageDto> {
-        val args = ApplePageArgs(kind = kind, id = id)
-        return callResult("page", encodeArgs(ApplePageArgs.serializer(), args)) { raw ->
+    private const val ARTIST_LOOKUP_LIMIT = 10
+
+    private fun AppleIds.PageTarget.toArgs(): ApplePageArgs = ApplePageArgs(
+        kind = kind,
+        id = id,
+        view = view,
+        resourceType = resourceType,
+        genreId = genreId,
+        path = path,
+        next = next,
+    )
+
+    /** The cursor token kept in `SongPage`/`DetailPage`/`ShelfPage`, or null when the page ended. */
+    private fun AppleIds.PageTarget.toToken(next: String): String? {
+        if (next.isBlank()) return null
+        return encodeArgs(
+            ApplePageContinuation.serializer(),
+            ApplePageContinuation(
+                kind = kind,
+                id = id,
+                view = view,
+                resourceType = resourceType,
+                genreId = genreId,
+                path = path,
+                next = next,
+            ),
+        )
+    }
+
+    private fun ApplePageContinuation.toTarget(): AppleIds.PageTarget = AppleIds.PageTarget(
+        kind = kind,
+        id = id,
+        view = view,
+        resourceType = resourceType,
+        genreId = genreId,
+        path = path,
+        next = next,
+    )
+
+    private fun decodePageContinuation(token: String): ApplePageContinuation? =
+        runCatching { AppleJson.decodeFromString(ApplePageContinuation.serializer(), token) }.getOrNull()
+
+    private suspend fun applePage(target: AppleIds.PageTarget): Result<ApplePageDto> =
+        callPage("page", target.toArgs())
+
+    private suspend fun pageMore(cont: ApplePageContinuation): Result<ApplePageDto> =
+        callPage("pageMore", cont.toTarget().toArgs())
+
+    private suspend fun callPage(method: String, args: ApplePageArgs): Result<ApplePageDto> =
+        callResult(method, encodeArgs(ApplePageArgs.serializer(), args)) { raw ->
             AppleJson.decodeFromString(ApplePageDto.serializer(), raw)
         }
+
+    /**
+     * Appends the next slice of a "See All" page to the shelves already on
+     * screen. A continuation carries later items of the same shelf, so they
+     * join its last shelf, skipping anything already listed.
+     */
+    fun mergeShelfPages(current: List<HomeShelf>, more: List<HomeShelf>): List<HomeShelf> {
+        val added = more.flatMap { it.items }
+        if (added.isEmpty()) return current
+        if (current.isEmpty()) return more
+        val known = current.flatMap { it.items }.mapTo(HashSet()) { shelfItemKey(it) }
+        val fresh = added.filter { known.add(shelfItemKey(it)) }
+        if (fresh.isEmpty()) return current
+        val last = current.last()
+        return current.dropLast(1) + last.copy(items = last.items + fresh)
     }
+
+    private fun shelfItemKey(item: ShelfItem): String =
+        item.videoId?.let { "v:$it" }
+            ?: item.browseId?.let { "b:$it" }
+            ?: "t:${item.title}|${item.subtitle}"
 
     private suspend fun appleGrouping(name: String): Result<ApplePageDto> {
         val args = AppleGroupingArgs(name = name)
@@ -543,9 +653,9 @@ object AppleRepository {
         }
     }
 
-    private fun ApplePageDto.toSongPage(): SongPage = SongPage(
+    private fun ApplePageDto.toSongPage(target: AppleIds.PageTarget? = null): SongPage = SongPage(
         songs = trackSongs(),
-        continuation = null,
+        continuation = target?.toToken(next),
         header = BrowseHeader(
             title = title,
             subtitle = subtitle,
@@ -555,13 +665,27 @@ object AppleRepository {
         sections = contentSections(),
     )
 
-    private fun ApplePageDto.toDetailPage(browseId: String, kind: String, type: BrowseType): DetailPage = DetailPage(
+    private fun ApplePageDto.toShelfPage(target: AppleIds.PageTarget): ShelfPage = ShelfPage(
+        // Continuation slices come back without their section title; the
+        // target's view (or kind) stands in so the slice is not dropped as an
+        // unnamed shelf before it can be appended.
+        shelves = sections.mapNotNull { it.toHomeShelf(fallbackTitle = target.view.ifBlank { target.kind }) },
+        continuation = target.toToken(next),
+    )
+
+    private fun ApplePageDto.toDetailPage(
+        browseId: String,
+        kind: String,
+        type: BrowseType,
+        target: AppleIds.PageTarget? = null,
+    ): DetailPage = DetailPage(
         browseId = browseId,
         title = title,
         subtitle = subtitle,
         thumbnailUrl = squareArtwork(imageUrl.ifBlank { wideUrl }),
         songs = UiState.Success(trackSongs()),
         type = type,
+        continuation = target?.toToken(next),
         sections = contentSections(),
         description = description.takeIf { it.isNotBlank() },
         kind = this.kind.ifBlank { kind },
@@ -669,10 +793,10 @@ object AppleRepository {
         )
     }
 
-    private fun AppleSectionDto.toHomeShelf(): HomeShelf? {
+    private fun AppleSectionDto.toHomeShelf(fallbackTitle: String = ""): HomeShelf? {
         val style = kind.lowercase()
         val items = items.mapNotNull { it.toShelfItem() }
-        val heading = title.ifBlank { kicker }
+        val heading = title.ifBlank { kicker }.ifBlank { fallbackTitle }
         if (items.isEmpty()) {
             // Apple's paragraph blocks carry their words in the subtitle and no cards.
             if (style == "text" && subtitle.isNotBlank()) {
@@ -694,10 +818,17 @@ object AppleRepository {
             else -> if (items.all { it.isVideo }) ShelfLayout.VIDEO else ShelfLayout.CARDS
         }
         val more = when {
-            moreKind.isNotBlank() && moreId.isNotBlank() -> AppleIds.encode(moreKind, moreId)
-            moreKind.isNotBlank() && moreGenreId.isNotBlank() -> AppleIds.encode(moreKind, moreGenreId)
-            moreKind.isNotBlank() && morePath.isNotBlank() -> AppleIds.encode(moreKind, morePath)
-            moreKind.isNotBlank() && moreView.isNotBlank() -> AppleIds.encode(moreKind, moreView)
+            moreKind.isNotBlank() && (
+                moreId.isNotBlank() || moreGenreId.isNotBlank() ||
+                    morePath.isNotBlank() || moreView.isNotBlank() || moreKind == "charts"
+                ) -> AppleIds.encodeTarget(
+                kind = moreKind,
+                id = moreId,
+                view = moreView,
+                resourceType = moreResourceType,
+                genreId = moreGenreId,
+                path = morePath,
+            )
             moreId.isNotBlank() -> AppleIds.encode("link", moreId)
             moreUrl.isNotBlank() && (moreUrl.startsWith("http://") || moreUrl.startsWith("https://")) ->
                 AppleIds.encode(AppleIds.URL_KIND, moreUrl)
@@ -774,10 +905,19 @@ object AppleRepository {
         }
         "link" -> {
             val web = url.trim()
-            val target = targetId.ifBlank { targetGenreId.ifBlank { targetPath.ifBlank { web } } }
             val link = when {
-                targetKind.isNotBlank() && target.isNotBlank() -> AppleIds.encode(targetKind, target)
-                targetKind.isNotBlank() -> AppleIds.encode(targetKind, id)
+                targetKind.isNotBlank() && (
+                    targetId.isNotBlank() || targetGenreId.isNotBlank() ||
+                        targetPath.isNotBlank() || targetView.isNotBlank() || targetKind == "charts"
+                    ) -> AppleIds.encodeTarget(
+                    kind = targetKind,
+                    id = targetId,
+                    view = targetView,
+                    resourceType = targetResourceType,
+                    genreId = targetGenreId,
+                    path = targetPath,
+                )
+                targetKind.isNotBlank() && id.isNotBlank() -> AppleIds.encode(targetKind, id)
                 web.startsWith("http://") || web.startsWith("https://") -> AppleIds.encode(AppleIds.URL_KIND, web)
                 id.isNotBlank() -> AppleIds.encode(AppleIds.LINK_KIND, id)
                 else -> null

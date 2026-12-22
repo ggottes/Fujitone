@@ -2,6 +2,7 @@ package fujitone
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
 	"github.com/SyngUp/amcore-hiro-go/ampapi"
@@ -93,22 +94,44 @@ func libraryItem(it library.Item) itemJSON {
 	}
 }
 
+// pageRequest is the argument set of the catalogue "page" and "pageMore"
+// endpoints: one page kind and id, the See All target's extra parts (view,
+// resource type, chart path, genre), the continuation cursor of the next
+// slice, and an optional chart limit.
+type pageRequest struct {
+	AccountID    string `json:"accountId"`
+	Kind         string `json:"kind"`
+	ID           string `json:"id"`
+	View         string `json:"view"`
+	ResourceType string `json:"resourceType"`
+	GenreID      string `json:"genreId"`
+	Path         string `json:"path"`
+	Next         string `json:"next"`
+	Limit        int    `json:"limit"`
+}
+
 // page returns the detail page of one Apple Music item: album, playlist,
-// artist, curator, room or grouping. The reply is a pageJSON.
-func (c *Core) page(accountID, kind, id string) *Result {
-	kind = strings.ToLower(strings.TrimSpace(kind))
-	id = strings.TrimSpace(id)
-	if id == "" {
+// artist, curator, room, grouping, charts, chart, record label, resource view
+// or artist view. The reply is a pageJSON.
+func (c *Core) page(a pageRequest) *Result {
+	a.Kind = strings.ToLower(strings.TrimSpace(a.Kind))
+	a.ID = strings.TrimSpace(a.ID)
+	a.View = strings.TrimSpace(a.View)
+	a.ResourceType = strings.TrimSpace(a.ResourceType)
+	a.GenreID = strings.TrimSpace(a.GenreID)
+	a.Path = strings.TrimSpace(a.Path)
+	a.Next = strings.TrimSpace(a.Next)
+	if a.ID == "" && a.Path == "" && a.Next == "" && a.Kind != "charts" {
 		return fail(&Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "empty page id"})
 	}
-	bc, sf, tok, err := c.editorial(accountID)
+	bc, sf, tok, err := c.editorial(a.AccountID)
 	if err != nil {
 		return fail(err)
 	}
-	if kind == "station" {
-		return c.stationPage(accountID, sf, id)
+	if a.Kind == "station" {
+		return c.stationPage(a.AccountID, sf, a.ID)
 	}
-	return c.pageWith(accountID, bc, sf, tok, kind, id)
+	return c.pageWithReq(a.AccountID, bc, sf, tok, a)
 }
 
 // pageBrowser is the slice of browse.Client the page endpoint calls, kept as
@@ -120,8 +143,14 @@ type pageBrowser interface {
 	Curator(ctx context.Context, storefront, curatorID string, opts browse.EditorialOptions) (*browse.Page, error)
 	MultiRoom(ctx context.Context, storefront, multiRoomID string, opts browse.EditorialOptions) (*browse.Page, error)
 	Room(ctx context.Context, storefront, roomID string, opts browse.EditorialOptions) (*browse.Page, error)
+	RoomNext(ctx context.Context, nextPath string, opts browse.EditorialOptions) (*browse.Page, error)
 	Grouping(ctx context.Context, storefront, nameOrID string, opts browse.EditorialOptions) (*browse.Page, error)
 	RecommendationSeeAll(ctx context.Context, mediaUserToken, recID string, opts browse.ListenNowOptions) (*browse.Page, error)
+	RecordLabel(ctx context.Context, storefront, id string, opts browse.DetailOptions) (*browse.Page, error)
+	ResourceView(ctx context.Context, storefront, resourceType, id, view, next string, opts browse.DetailOptions) (*browse.Page, error)
+	ArtistView(ctx context.Context, storefront, artistID, view, next string, opts browse.DetailOptions) (*browse.Page, error)
+	Charts(ctx context.Context, storefront string, opts browse.ChartsOptions) (*browse.Page, error)
+	ChartPage(ctx context.Context, path string, opts browse.ChartsOptions) (*browse.Page, error)
 }
 
 func kindPage(page pageJSON, kind string) pageJSON {
@@ -129,12 +158,48 @@ func kindPage(page pageJSON, kind string) pageJSON {
 	return page
 }
 
-// pageWith fetches one page kind through bc and shapes it as pageJSON. The
+// pageWith fetches one simple page kind (no See All extras, no cursor).
+func (c *Core) pageWith(accountID string, bc pageBrowser, sf, tok, kind, id string) *Result {
+	return c.pageWithReq(accountID, bc, sf, tok, pageRequest{Kind: kind, ID: id})
+}
+
+// pageWithReq is the cached doorway to fetchPage: a fresh cached page answers
+// without touching the network, and a failed refresh falls back to the last
+// page kept for the same request (stale-while-revalidate).
+func (c *Core) pageWithReq(accountID string, bc pageBrowser, sf, tok string, req pageRequest) *Result {
+	req.Kind = strings.ToLower(strings.TrimSpace(req.Kind))
+	req.ID = strings.TrimSpace(req.ID)
+	req.View = strings.TrimSpace(req.View)
+	req.ResourceType = strings.TrimSpace(req.ResourceType)
+	req.GenreID = strings.TrimSpace(req.GenreID)
+	req.Path = strings.TrimSpace(req.Path)
+	req.Next = strings.TrimSpace(req.Next)
+	key := pageCacheKey(accountID, sf, req.Kind, req.ID, req.View, req.ResourceType, req.GenreID, req.Path, req.Next)
+	cached, fresh, hit := c.pages.get(key)
+	if hit && fresh {
+		return ok(cached)
+	}
+	res := c.fetchPage(accountID, bc, sf, tok, req)
+	if res.OK {
+		var page pageJSON
+		if err := json.Unmarshal([]byte(res.Data), &page); err == nil {
+			c.pages.put(key, page)
+		}
+		return res
+	}
+	if hit {
+		return ok(cached)
+	}
+	return res
+}
+
+// fetchPage fetches one page kind through bc and shapes it as pageJSON. The
 // station kind needs the SDK's service client instead and is handled by
 // stationPage.
-func (c *Core) pageWith(accountID string, bc pageBrowser, sf, tok, kind, id string) *Result {
+func (c *Core) fetchPage(accountID string, bc pageBrowser, sf, tok string, req pageRequest) *Result {
 	ctx := accountCtx(accountID)
 	opts := browse.DetailOptions{MediaUserToken: tok}
+	kind, id := req.Kind, req.ID
 	switch kind {
 	case "album":
 		p, err := bc.RichAlbum(ctx, sf, id, opts)
@@ -169,7 +234,13 @@ func (c *Core) pageWith(accountID string, bc pageBrowser, sf, tok, kind, id stri
 		c.noteItemsHints(sf, p.TopSongs)
 		c.noteSectionsHints(sf, p.Sections)
 		page := kindPage(pageFromRich(p.Artist, p.Bio, p.TopSongs, p.Sections), kind)
-		if len(p.Albums) > 0 {
+		if strings.TrimSpace(page.Subtitle) == "" {
+			page.Subtitle = firstNonBlank(p.Artist.Subtitle, p.BornOrFormed, p.Origin)
+		}
+		// The canvas shelves already carry the artist's albums with their own
+		// See All target; only a page without any album shelf gets the
+		// synthetic one below.
+		if len(p.Albums) > 0 && !hasAlbumShelf(p.Sections) {
 			items := make([]itemJSON, 0, len(p.Albums))
 			for _, it := range p.Albums {
 				items = append(items, toItem(it))
@@ -177,6 +248,55 @@ func (c *Core) pageWith(accountID string, bc pageBrowser, sf, tok, kind, id stri
 			page.Sections = append(page.Sections, sectionJSON{Kind: "square", Title: "Albums", Items: items})
 		}
 		return ok(page)
+	case "label":
+		p, err := bc.RecordLabel(ctx, sf, id, opts)
+		if err != nil {
+			return fail(err)
+		}
+		c.noteSectionsHints(sf, p.Sections)
+		return ok(kindPage(toPage(p), kind))
+	case "view":
+		if req.Next == "" && (req.ResourceType == "" || req.View == "") {
+			return fail(&Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "view page needs a resource type and view"})
+		}
+		p, err := bc.ResourceView(ctx, sf, req.ResourceType, id, req.View, req.Next, opts)
+		if err != nil {
+			return fail(err)
+		}
+		c.noteSectionsHints(sf, p.Sections)
+		return ok(kindPage(toPage(p), kind))
+	case "artist-view":
+		if req.Next == "" && req.View == "" {
+			return fail(&Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "artist view page needs a view"})
+		}
+		p, err := bc.ArtistView(ctx, sf, id, req.View, req.Next, opts)
+		if err != nil {
+			return fail(err)
+		}
+		c.noteSectionsHints(sf, p.Sections)
+		return ok(kindPage(toPage(p), kind))
+	case "charts":
+		genre := firstNonBlank(req.GenreID, id)
+		if genre == "34" {
+			genre = ""
+		}
+		p, err := bc.Charts(ctx, sf, browse.ChartsOptions{Genre: genre, Limit: req.Limit, MediaUserToken: tok})
+		if err != nil {
+			return fail(err)
+		}
+		c.noteSectionsHints(sf, p.Sections)
+		return ok(kindPage(toPage(p), kind))
+	case "chart":
+		path := firstNonBlank(req.Next, req.Path, id)
+		if path == "" {
+			return fail(&Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "chart page needs a path"})
+		}
+		p, err := bc.ChartPage(ctx, path, browse.ChartsOptions{Genre: req.GenreID, Limit: req.Limit, MediaUserToken: tok})
+		if err != nil {
+			return fail(err)
+		}
+		c.noteSectionsHints(sf, p.Sections)
+		return ok(kindPage(toPage(p), kind))
 	case "curator":
 		p, err := bc.Curator(ctx, sf, id, browse.EditorialOptions{MediaUserToken: tok})
 		if err != nil {
@@ -192,6 +312,14 @@ func (c *Core) pageWith(accountID string, bc pageBrowser, sf, tok, kind, id stri
 		c.noteSectionsHints(sf, p.Sections)
 		return ok(kindPage(toPage(p), kind))
 	case "room":
+		if req.Next != "" {
+			p, err := bc.RoomNext(ctx, req.Next, browse.EditorialOptions{MediaUserToken: tok})
+			if err != nil {
+				return fail(err)
+			}
+			c.noteSectionsHints(sf, p.Sections)
+			return ok(kindPage(toPage(p), kind))
+		}
 		p, err := bc.Room(ctx, sf, id, browse.EditorialOptions{MediaUserToken: tok})
 		if err != nil {
 			return fail(err)
@@ -219,6 +347,18 @@ func (c *Core) pageWith(accountID string, bc pageBrowser, sf, tok, kind, id stri
 		return ok(kindPage(toPage(p), kind))
 	}
 	return fail(&Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "page kind " + kind})
+}
+
+// hasAlbumShelf reports whether the canvas shelves already list albums.
+func hasAlbumShelf(sections []browse.Section) bool {
+	for _, sec := range sections {
+		for _, it := range sec.Items {
+			if it.Kind == browse.ItemAlbum {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // stationPage serves an Apple Music radio station's page: its artwork and name

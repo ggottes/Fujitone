@@ -127,7 +127,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The page behind a shelf's "See All" chevron. */
     private val _shelfShowAll = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
     val shelfShowAll: StateFlow<UiState<List<HomeShelf>>> = _shelfShowAll.asStateFlow()
+    private val _shelfShowAllLoadingMore = MutableStateFlow(false)
+    val shelfShowAllLoadingMore: StateFlow<Boolean> = _shelfShowAllLoadingMore.asStateFlow()
     private var shelfShowAllKey: String? = null
+    private var shelfShowAllContinuation: String? = null
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -1770,15 +1773,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val key = shelf.moreBrowseId ?: return
         if (!force && key == shelfShowAllKey && _shelfShowAll.value is UiState.Success) return
         shelfShowAllKey = key
+        shelfShowAllContinuation = null
+        _shelfShowAllLoadingMore.value = false
         _shelfShowAll.value = UiState.Loading
         viewModelScope.launch {
-            val state = AppleRepository.shelfPage(key).fold(
-                onSuccess = { shelves ->
-                    if (shelves.isEmpty()) UiState.Error(text(R.string.nothing_to_explore)) else UiState.Success(shelves)
+            val state = AppleRepository.shelfPageState(key).fold(
+                onSuccess = { page ->
+                    if (shelfShowAllKey == key) shelfShowAllContinuation = page.continuation
+                    if (page.shelves.isEmpty()) UiState.Error(text(R.string.nothing_to_explore)) else UiState.Success(page.shelves)
                 },
                 onFailure = { UiState.Error(it.friendly()) },
             )
             if (shelfShowAllKey == key) _shelfShowAll.value = state
+        }
+    }
+
+    /** Appends the next slice of the open "See All" page when its end scrolls into view. */
+    fun loadMoreShelfShowAll() {
+        val token = shelfShowAllContinuation ?: return
+        val key = shelfShowAllKey ?: return
+        if (_shelfShowAllLoadingMore.value) return
+        val current = (_shelfShowAll.value as? UiState.Success)?.data ?: return
+        _shelfShowAllLoadingMore.value = true
+        viewModelScope.launch {
+            val next = AppleRepository.shelfMore(token)
+            if (shelfShowAllKey != key) return@launch
+            next.fold(
+                onSuccess = { page ->
+                    val merged = AppleRepository.mergeShelfPages(current, page.shelves)
+                    // A slice that adds nothing ends the walk rather than asking for it again.
+                    val progressed = merged.lastOrNull()?.items?.size != current.lastOrNull()?.items?.size
+                    shelfShowAllContinuation = if (progressed) page.continuation else null
+                    if (progressed) _shelfShowAll.value = UiState.Success(merged)
+                },
+                onFailure = {
+                    // Keep what is on screen; stop asking rather than spin on the end of the list.
+                    shelfShowAllContinuation = null
+                },
+            )
+            _shelfShowAllLoadingMore.value = false
         }
     }
 
@@ -2638,6 +2671,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             }
                             if (thumbnailUrl == null || isArtistPage) artwork = page.thumbnailUrl
                             description = page.description
+                            more = page.continuation
                             val tracks = (page.songs as? UiState.Success)?.data.orEmpty()
                             if (tracks.isEmpty() && page.sections.isEmpty()) {
                                 UiState.Error(text(R.string.no_tracks_here))

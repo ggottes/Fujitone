@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SyngUp/amcore-hiro-go/ampapi"
 	"github.com/SyngUp/amcore-hiro-go/ampapi/browse"
@@ -23,8 +24,19 @@ type fakePageBrowser struct {
 	room           *browse.Page
 	grouping       *browse.Page
 	recommendation *browse.Page
+	label          *browse.Page
+	view           *browse.Page
+	artistView     *browse.Page
+	charts         *browse.Page
+	chart          *browse.Page
+	roomNext       *browse.Page
 	err            error
 	calls          []string
+	lastView       string
+	lastArtistView string
+	lastChartsUse  string
+	lastChartPath  string
+	lastRoomNext   string
 }
 
 func (f *fakePageBrowser) record(name string) { f.calls = append(f.calls, name) }
@@ -76,6 +88,41 @@ func (f *fakePageBrowser) Grouping(context.Context, string, string, browse.Edito
 func (f *fakePageBrowser) RecommendationSeeAll(context.Context, string, string, browse.ListenNowOptions) (*browse.Page, error) {
 	f.record("recommendation")
 	return f.recommendation, f.err
+}
+
+func (f *fakePageBrowser) RecordLabel(context.Context, string, string, browse.DetailOptions) (*browse.Page, error) {
+	f.record("label")
+	return f.label, f.err
+}
+
+func (f *fakePageBrowser) ResourceView(_ context.Context, _ string, resourceType, _, view, next string, _ browse.DetailOptions) (*browse.Page, error) {
+	f.record("view")
+	f.lastView = resourceType + "|" + view + "|" + next
+	return f.view, f.err
+}
+
+func (f *fakePageBrowser) ArtistView(_ context.Context, _ string, _ string, view, next string, _ browse.DetailOptions) (*browse.Page, error) {
+	f.record("artist-view")
+	f.lastArtistView = view + "|" + next
+	return f.artistView, f.err
+}
+
+func (f *fakePageBrowser) Charts(_ context.Context, _ string, opts browse.ChartsOptions) (*browse.Page, error) {
+	f.record("charts")
+	f.lastChartsUse = opts.Genre
+	return f.charts, f.err
+}
+
+func (f *fakePageBrowser) ChartPage(_ context.Context, path string, _ browse.ChartsOptions) (*browse.Page, error) {
+	f.record("chart")
+	f.lastChartPath = path
+	return f.chart, f.err
+}
+
+func (f *fakePageBrowser) RoomNext(_ context.Context, nextPath string, _ browse.EditorialOptions) (*browse.Page, error) {
+	f.record("room-next")
+	f.lastRoomNext = nextPath
+	return f.roomNext, f.err
 }
 
 func decodePageResult(t *testing.T, res *Result) pageJSON {
@@ -289,5 +336,246 @@ func TestToItemCarriesTargetAndSectionsCarryMore(t *testing.T) {
 	})
 	if len(secs) != 1 || secs[0].Kind != "text" || secs[0].Subtitle != "Words" {
 		t.Fatalf("toSections = %+v", secs)
+	}
+}
+
+func TestPageWithCatalogKinds(t *testing.T) {
+	c := newTestCore(t)
+	grid := func(title string, next string) *browse.Page {
+		return &browse.Page{
+			Title: title,
+			Sections: []browse.Section{{
+				Title: title,
+				Style: browse.ShelfGrid,
+				Items: []browse.Item{{Kind: browse.ItemAlbum, ID: "2", Title: "Let It Be"}},
+				Next:  next,
+			}},
+			Next: next,
+		}
+	}
+	t.Run("label", func(t *testing.T) {
+		fake := &fakePageBrowser{label: &browse.Page{
+			Title:       "Blue Note",
+			Description: "Jazz label",
+			Sections: []browse.Section{{
+				Title: "Top Releases",
+				Style: browse.ShelfSquare,
+				Items: []browse.Item{{Kind: browse.ItemAlbum, ID: "7", Title: "Blue Train"}},
+				Next:  "/v1/catalog/us/record-labels/99/view/top-releases?offset=30",
+				MoreTarget: &browse.StoreTarget{
+					Kind:         browse.TargetResourceView,
+					ResourceType: "record-labels",
+					ID:           "99",
+					View:         "top-releases",
+				},
+			}},
+		}}
+		out := decodePageResult(t, c.pageWith("", fake, "us", "", "label", "99"))
+		if out.Kind != "label" || out.Title != "Blue Note" || out.Description != "Jazz label" {
+			t.Fatalf("label page = %+v", out)
+		}
+		if len(out.Sections) != 1 || out.Sections[0].Items[0].Title != "Blue Train" {
+			t.Fatalf("label sections = %+v", out.Sections)
+		}
+		sec := out.Sections[0]
+		if sec.MoreKind != "view" || sec.MoreResource != "record-labels" || sec.MoreID != "99" || sec.MoreView != "top-releases" {
+			t.Fatalf("label section more = %+v", sec)
+		}
+		if sec.Next == "" {
+			t.Fatalf("label section lost its next cursor: %+v", sec)
+		}
+		if len(fake.calls) != 1 || fake.calls[0] != "label" {
+			t.Fatalf("calls = %v", fake.calls)
+		}
+	})
+	t.Run("view", func(t *testing.T) {
+		fake := &fakePageBrowser{view: grid("Top Releases", "/next/view")}
+		out := decodePageResult(t, c.pageWithReq("", fake, "us", "", pageRequest{
+			Kind: "view", ID: "99", ResourceType: "record-labels", View: "top-releases",
+		}))
+		if out.Kind != "view" || out.Next != "/next/view" {
+			t.Fatalf("view page = %+v", out)
+		}
+		if fake.lastView != "record-labels|top-releases|" {
+			t.Fatalf("view args = %q", fake.lastView)
+		}
+	})
+	t.Run("artist-view", func(t *testing.T) {
+		fake := &fakePageBrowser{artistView: grid("Full Albums", "/next/artist")}
+		out := decodePageResult(t, c.pageWithReq("", fake, "us", "", pageRequest{
+			Kind: "artist-view", ID: "9", View: "full-albums",
+		}))
+		if out.Kind != "artist-view" || out.Next != "/next/artist" || out.Title != "Full Albums" {
+			t.Fatalf("artist-view page = %+v", out)
+		}
+		if fake.lastArtistView != "full-albums|" {
+			t.Fatalf("artist view args = %q", fake.lastArtistView)
+		}
+	})
+	t.Run("charts all music", func(t *testing.T) {
+		fake := &fakePageBrowser{charts: &browse.Page{
+			Title: "Charts",
+			Sections: []browse.Section{{
+				Title:      "Top Songs",
+				Style:      browse.ShelfTracks,
+				Items:      []browse.Item{{Kind: browse.ItemSong, ID: "s1", Title: "One"}},
+				MoreTarget: &browse.StoreTarget{Kind: browse.TargetChart, Path: "/v1/catalog/us/charts?chart=songs"},
+			}},
+		}}
+		out := decodePageResult(t, c.pageWith("", fake, "us", "", "charts", "34"))
+		if out.Kind != "charts" || out.Title != "Charts" || len(out.Sections) != 1 {
+			t.Fatalf("charts page = %+v", out)
+		}
+		if fake.lastChartsUse != "" {
+			t.Fatalf("genre 34 = %q, want all music", fake.lastChartsUse)
+		}
+		sec := out.Sections[0]
+		if sec.MoreKind != "chart" || sec.MorePath != "/v1/catalog/us/charts?chart=songs" {
+			t.Fatalf("chart more = %+v", sec)
+		}
+	})
+	t.Run("charts with genre", func(t *testing.T) {
+		fake := &fakePageBrowser{charts: &browse.Page{Title: "Charts"}}
+		decodePageResult(t, c.pageWithReq("", fake, "us", "", pageRequest{Kind: "charts", ID: "20", GenreID: "20"}))
+		if fake.lastChartsUse != "20" {
+			t.Fatalf("genre = %q, want 20", fake.lastChartsUse)
+		}
+	})
+	t.Run("chart", func(t *testing.T) {
+		fake := &fakePageBrowser{chart: grid("Top Songs", "/next/chart")}
+		out := decodePageResult(t, c.pageWithReq("", fake, "us", "", pageRequest{
+			Kind: "chart", Path: "/v1/catalog/us/charts?chart=songs",
+		}))
+		if out.Kind != "chart" || out.Next != "/next/chart" || out.Title != "Top Songs" {
+			t.Fatalf("chart page = %+v", out)
+		}
+		if fake.lastChartPath != "/v1/catalog/us/charts?chart=songs" {
+			t.Fatalf("chart path = %q", fake.lastChartPath)
+		}
+	})
+}
+
+func TestPageWithContinuationNext(t *testing.T) {
+	c := newTestCore(t)
+	nextPage := &browse.Page{
+		Sections: []browse.Section{{
+			Style: browse.ShelfGrid,
+			Items: []browse.Item{{Kind: browse.ItemAlbum, ID: "3", Title: "More"}},
+			Next:  "/next/2",
+		}},
+		Next: "/next/2",
+	}
+	t.Run("view next", func(t *testing.T) {
+		fake := &fakePageBrowser{view: nextPage}
+		out := decodePageResult(t, c.pageWithReq("", fake, "us", "", pageRequest{
+			Kind: "view", ID: "99", ResourceType: "record-labels", View: "top-releases", Next: "/next/1",
+		}))
+		if out.Next != "/next/2" || fake.lastView != "record-labels|top-releases|/next/1" {
+			t.Fatalf("view next = %+v args=%q", out, fake.lastView)
+		}
+	})
+	t.Run("artist-view next", func(t *testing.T) {
+		fake := &fakePageBrowser{artistView: nextPage}
+		out := decodePageResult(t, c.pageWithReq("", fake, "us", "", pageRequest{
+			Kind: "artist-view", ID: "9", View: "full-albums", Next: "/next/a1",
+		}))
+		if out.Next != "/next/2" || fake.lastArtistView != "full-albums|/next/a1" {
+			t.Fatalf("artist-view next = %+v args=%q", out, fake.lastArtistView)
+		}
+	})
+	t.Run("chart next", func(t *testing.T) {
+		fake := &fakePageBrowser{chart: nextPage}
+		out := decodePageResult(t, c.pageWithReq("", fake, "us", "", pageRequest{
+			Kind: "chart", Path: "/v1/catalog/us/charts?chart=songs", Next: "/next/c1",
+		}))
+		if out.Next != "/next/2" || fake.lastChartPath != "/next/c1" {
+			t.Fatalf("chart next = %+v args=%q", out, fake.lastChartPath)
+		}
+	})
+	t.Run("room next", func(t *testing.T) {
+		fake := &fakePageBrowser{roomNext: nextPage}
+		out := decodePageResult(t, c.pageWithReq("", fake, "us", "", pageRequest{
+			Kind: "room", ID: "r.1", Next: "/next/r1",
+		}))
+		if out.Next != "/next/2" || fake.lastRoomNext != "/next/r1" {
+			t.Fatalf("room next = %+v args=%q", out, fake.lastRoomNext)
+		}
+	})
+}
+
+func TestPageWithMissingViewArguments(t *testing.T) {
+	c := newTestCore(t)
+	cases := []pageRequest{
+		{Kind: "view", ID: "99"},
+		{Kind: "view", ID: "99", ResourceType: "record-labels"},
+		{Kind: "artist-view", ID: "9"},
+		{Kind: "chart"},
+	}
+	for _, req := range cases {
+		fake := &fakePageBrowser{view: samplePage(), artistView: samplePage(), chart: samplePage()}
+		res := c.pageWithReq("", fake, "us", "", req)
+		if res.OK || res.Error == nil {
+			t.Fatalf("%+v = ok=%v error=%+v, want failure", req, res.OK, res.Error)
+		}
+		if len(fake.calls) != 0 {
+			t.Fatalf("%+v called the client: %v", req, fake.calls)
+		}
+	}
+}
+
+func TestPageCacheServesFreshAndStale(t *testing.T) {
+	c := newTestCore(t)
+	fake := &fakePageBrowser{room: samplePage()}
+	first := c.pageWith("", fake, "us", "", "room", "r.1")
+	if !first.OK || len(fake.calls) != 1 {
+		t.Fatalf("first call = %+v calls=%v", first, fake.calls)
+	}
+	// A fresh entry answers without calling the client again.
+	second := c.pageWith("", fake, "us", "", "room", "r.1")
+	if !second.OK || second.Data != first.Data || len(fake.calls) != 1 {
+		t.Fatalf("fresh hit refetched: calls=%v", fake.calls)
+	}
+	// Expire the entry: the page is fetched again.
+	base := time.Now()
+	offset := 2 * c.pages.ttl
+	c.pages.now = func() time.Time { return base.Add(offset) }
+	third := c.pageWith("", fake, "us", "", "room", "r.1")
+	if !third.OK || len(fake.calls) != 2 {
+		t.Fatalf("stale entry was not refetched: calls=%v", fake.calls)
+	}
+	// Expire it again; a failed refresh keeps the last page instead of an error.
+	offset = 4 * c.pages.ttl
+	fake.err = errors.New("offline")
+	fourth := c.pageWith("", fake, "us", "", "room", "r.1")
+	if !fourth.OK || fourth.Data != first.Data || len(fake.calls) != 3 {
+		t.Fatalf("stale fallback = %+v calls=%v", fourth, fake.calls)
+	}
+	// Another storefront has an entry of its own.
+	other := c.pageWith("", &fakePageBrowser{room: samplePage()}, "tr", "", "room", "r.1")
+	if !other.OK {
+		t.Fatalf("other storefront = %+v", other)
+	}
+}
+
+func TestToItemParsesAppleWebLink(t *testing.T) {
+	cases := []struct {
+		url, kind, id string
+	}{
+		{"https://music.apple.com/us/album/abbey-road/1441164426", "album", "1441164426"},
+		{"https://music.apple.com/tr/artist/the-beatles/136975", "artist", "136975"},
+		{"https://music.apple.com/us/playlist/essentials/pl.u-abc123", "playlist", "pl.u-abc123"},
+		{"https://music.apple.com/us/charts", "charts", ""},
+	}
+	for _, tc := range cases {
+		item := toItem(browse.Item{Kind: browse.ItemLink, ID: "l", Title: "Apple", URL: tc.url})
+		if item.TargetKind != tc.kind || item.TargetID != tc.id {
+			t.Fatalf("%s = target %q/%q, want %q/%q", tc.url, item.TargetKind, item.TargetID, tc.kind, tc.id)
+		}
+	}
+	for _, raw := range []string{"https://example.test/album/x/1", "https://music.apple.com/us/song/x/1"} {
+		item := toItem(browse.Item{Kind: browse.ItemLink, ID: "l", Title: "Web", URL: raw})
+		if item.TargetKind != "" {
+			t.Fatalf("%s should stay a web link, got target %q", raw, item.TargetKind)
+		}
 	}
 }

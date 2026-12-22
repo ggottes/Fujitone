@@ -865,11 +865,19 @@ fun DetailScreen(
                     val displayItems = remember(shelf.items) {
                         if (canShowAll) shelf.items.take(ARTIST_ROW_MAX_ITEMS) else shelf.items
                     }
+                    // An Apple canvas shelf with a See All target (top songs,
+                    // full albums, similar artists…) opens its own full page;
+                    // a shelf without one keeps the in-memory list below.
+                    val artistShowAll: (() -> Unit)? = when {
+                        shelf.moreBrowseId != null && onShelfShowAll != null -> { { onShelfShowAll(shelf) } }
+                        canShowAll -> { { onActiveShelfChange(shelf) } }
+                        else -> null
+                    }
                     Column(Modifier.padding(top = 22.dp)) {
                         SectionHeading(
                             title = shelf.title,
                             palette = palette,
-                            onShowAll = if (canShowAll) { { onActiveShelfChange(shelf) } } else null,
+                            onShowAll = artistShowAll,
                             horizontalPadding = ARTIST_CONTENT_GUTTER,
                         )
                         val carouselState = rememberLazyListState()

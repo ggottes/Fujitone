@@ -92,6 +92,7 @@ func TestCallWithoutAccountReturnsTypedError(t *testing.T) {
 		"account":           `{}`,
 		"streamUrl":         `{"trackId":"1440857781","quality":"lossless"}`,
 		"page":              `{"kind":"album","id":"1440857781"}`,
+		"pageMore":          `{"kind":"album","id":"1440857781","next":"/next"}`,
 		"grouping":          `{"name":"music"}`,
 		"radio":             `{"seedId":"1440857781"}`,
 		"library":           `{}`,

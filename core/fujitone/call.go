@@ -16,8 +16,8 @@ import (
 // callers keep this off the main thread.
 //
 // Known methods: "home", "search", "searchSuggestions", "recent", "account",
-// "streamUrl", "page", "grouping", "radio", "library", "rate", "deviceSlots",
-// "removeDeviceSlot".
+// "streamUrl", "page", "pageMore", "grouping", "radio", "library", "rate",
+// "deviceSlots", "removeDeviceSlot".
 func (c *Core) Call(method, argsJSON string) *Result {
 	method = strings.TrimSpace(method)
 	raw := strings.TrimSpace(argsJSON)
@@ -75,16 +75,14 @@ func (c *Core) Call(method, argsJSON string) *Result {
 			return fail(err)
 		}
 		return c.streamURL(a.AccountID, a.TrackID, a.Quality)
-	case "page":
-		var a struct {
-			AccountID string `json:"accountId"`
-			Kind      string `json:"kind"`
-			ID        string `json:"id"`
-		}
+	case "page", "pageMore":
+		// "pageMore" is the same dispatch with the continuation cursor (Next)
+		// filled in; both share one cached entry per distinct request.
+		var a pageRequest
 		if err := decodeArgs(raw, &a); err != nil {
 			return fail(err)
 		}
-		return c.page(a.AccountID, a.Kind, a.ID)
+		return c.page(a)
 	case "grouping":
 		var a struct {
 			AccountID string `json:"accountId"`

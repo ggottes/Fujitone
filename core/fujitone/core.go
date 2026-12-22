@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/SyngUp/amcore-hiro-go"
 	"github.com/SyngUp/amcore-hiro-go/amsdk"
@@ -179,6 +180,9 @@ type Core struct {
 	// can reach; the Android player fetches streams over HTTP itself.
 	sessions map[string]*amsdk.Session
 	hints    *playback.HintStore
+	// pages caches shaped catalogue pages so going back to a page does not
+	// refetch it; see pagecache.go.
+	pages *pageCache
 
 	// profileMu guards the cached Apple Music profile and subscription
 	// fields of each account; see profile.go.
@@ -211,7 +215,11 @@ func New(stateDir string) (*Core, error) {
 			_ = os.WriteFile(marker, []byte("1"), 0o600)
 		}
 	}
-	return &Core{stateDir: filepath.Join(root, "accounts"), rootDir: root}, nil
+	return &Core{
+		stateDir: filepath.Join(root, "accounts"),
+		rootDir:  root,
+		pages:    newPageCache(64, 5*time.Minute),
+	}, nil
 }
 
 func (c *Core) ensureOpenLocked() error {

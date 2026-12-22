@@ -974,6 +974,7 @@ private fun BitChordApp(
     val newFeedState by viewModel.newFeed.collectAsStateWithLifecycle()
     val radioHubState by viewModel.radioHub.collectAsStateWithLifecycle()
     val shelfShowAllState by viewModel.shelfShowAll.collectAsStateWithLifecycle()
+    val shelfShowAllLoadingMore by viewModel.shelfShowAllLoadingMore.collectAsStateWithLifecycle()
     val libraryState by viewModel.library.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
@@ -3177,6 +3178,8 @@ private fun BitChordApp(
                                     onRetry = { viewModel.loadShelfShowAll(pageRoute.shelf, force = true) },
                                     currentSong = player.song,
                                     isPlaying = player.isPlaying,
+                                    onLoadMore = viewModel::loadMoreShelfShowAll,
+                                    loadingMore = shelfShowAllLoadingMore,
                                     contentPadding = listPadding,
                                 )
                             } else if (pageRoute == AppRoute.Replay) {

@@ -21,6 +21,7 @@ class AppleRepositoryTest {
     private class FakeBridge(
         private val signedIn: Boolean = true,
         private val replies: Map<String, String> = emptyMap(),
+        private val responder: ((String, String) -> String)? = null,
     ) : CoreBridge {
         val calls = mutableListOf<Pair<String, String>>()
 
@@ -28,7 +29,7 @@ class AppleRepositoryTest {
 
         override suspend fun call(method: String, argsJson: String): String {
             calls += method to argsJson
-            return replies[method] ?: error("unexpected call $method")
+            return responder?.invoke(method, argsJson) ?: replies[method] ?: error("unexpected call $method")
         }
     }
 
@@ -554,5 +555,338 @@ class AppleRepositoryTest {
         assertEquals("artist", page.kind)
         assertEquals(listOf("Hey Jude"), assertIs<UiState.Success<List<app.fujitone.data.model.Song>>>(page.songs).data.map { it.title })
         assertEquals(listOf("Albums"), page.sections.map { it.title })
+    }
+
+    @Test
+    fun appleIdsEncodeAndParsePageTargetsWithExtras(): Unit {
+        assertEquals("am:album:1", AppleIds.encodeTarget("album", id = "1"))
+        assertEquals("am:charts:20", AppleIds.encodeTarget("charts", genreId = "20"))
+        assertEquals("am:charts:34", AppleIds.encodeTarget("charts"))
+
+        val viewId = AppleIds.encodeTarget(
+            "view",
+            id = "99",
+            view = "top-releases",
+            resourceType = "record-labels",
+        )
+        val view = AppleIds.targetOf(viewId) ?: error("view target")
+        assertEquals("view", view.kind)
+        assertEquals("99", view.id)
+        assertEquals("top-releases", view.view)
+        assertEquals("record-labels", view.resourceType)
+        assertEquals("99", AppleIds.idOf(viewId))
+
+        val chartId = AppleIds.encodeTarget("chart", path = "/v1/catalog/us/charts?chart=songs&l=en")
+        val chart = AppleIds.targetOf(chartId) ?: error("chart target")
+        assertEquals("chart", chart.kind)
+        assertEquals("", chart.id)
+        assertEquals("/v1/catalog/us/charts?chart=songs&l=en", chart.path)
+        assertEquals("", AppleIds.idOf(chartId))
+
+        val artistView = AppleIds.targetOf(
+            AppleIds.encodeTarget("artist-view", id = "9", view = "full-albums", next = "/next?offset=20&l=en"),
+        ) ?: error("artist-view target")
+        assertEquals("artist-view", artistView.kind)
+        assertEquals("9", artistView.id)
+        assertEquals("full-albums", artistView.view)
+        assertEquals("/next?offset=20&l=en", artistView.next)
+
+        assertNull(AppleIds.targetOf("local:page"))
+        val web = AppleIds.encode(AppleIds.URL_KIND, "https://example.test/x?y=1")
+        assertEquals("https://example.test/x?y=1", AppleIds.idOf(web))
+        assertEquals(AppleIds.ShelfDestination.EXTERNAL_URL, AppleIds.shelfDestination(hasSong = false, browseId = web))
+        assertEquals(
+            AppleIds.ShelfDestination.EDITORIAL_PAGE,
+            AppleIds.shelfDestination(hasSong = false, browseId = artistView.let { AppleIds.encodeTarget("artist-view", id = "9", view = "full-albums") }),
+        )
+        assertEquals(
+            AppleIds.ShelfDestination.EDITORIAL_PAGE,
+            AppleIds.shelfDestination(hasSong = false, browseId = chartId),
+        )
+        assertEquals(
+            AppleIds.ShelfDestination.DETAIL,
+            AppleIds.shelfDestination(hasSong = false, browseId = "am:song:1"),
+        )
+        assertEquals(
+            AppleIds.ShelfDestination.NONE,
+            AppleIds.shelfDestination(hasSong = false, browseId = "am:link:l1"),
+        )
+    }
+
+    @Test
+    fun appleIdsMapEveryBrowseKindToAType(): Unit {
+        val expected = mapOf(
+            "album" to BrowseType.ALBUM,
+            "artist" to BrowseType.ARTIST,
+            "playlist" to BrowseType.PLAYLIST,
+            "artist-view" to BrowseType.OTHER,
+            "station" to BrowseType.OTHER,
+            "curator" to BrowseType.OTHER,
+            "folder" to BrowseType.OTHER,
+            "link" to BrowseType.OTHER,
+            "video" to BrowseType.OTHER,
+            "song" to BrowseType.OTHER,
+            "room" to BrowseType.OTHER,
+            "multiroom" to BrowseType.OTHER,
+            "grouping" to BrowseType.OTHER,
+            "recommendation" to BrowseType.OTHER,
+            "charts" to BrowseType.OTHER,
+            "chart" to BrowseType.OTHER,
+            "label" to BrowseType.OTHER,
+            "view" to BrowseType.OTHER,
+            "library-artist" to BrowseType.OTHER,
+            "library-folder" to BrowseType.OTHER,
+            AppleIds.URL_KIND to BrowseType.OTHER,
+        )
+        for ((kind, type) in expected) {
+            val browseId = if (kind == AppleIds.URL_KIND) "am:url:https://example.test/" else "am:$kind:1"
+            assertEquals(type, AppleIds.browseType(browseId), "browseType($browseId)")
+        }
+        assertNull(AppleIds.browseType("VLLM"))
+        assertNull(AppleIds.browseType("am:mystery:1"))
+    }
+
+    @Test
+    fun detailPageOpensLabelChartsChartViewAndArtistView(): Unit = runBlocking {
+        val bridge = FakeBridge(responder = { method, args ->
+            check(method == "page") { "unexpected call $method" }
+            when {
+                args.contains("\"kind\":\"label\"") -> """
+                    {"title":"Blue Note Records","description":"The label",
+                     "sections":[{"kind":"square","title":"Top Releases","items":[
+                       {"kind":"album","id":"7","title":"Blue Train"}
+                     ],"moreKind":"view","moreId":"99","moreResourceType":"record-labels","moreView":"top-releases"}]}
+                """.trimIndent()
+                args.contains("\"kind\":\"charts\"") -> """
+                    {"title":"Charts","sections":[
+                      {"kind":"tracks","title":"Top Songs","items":[
+                        {"kind":"song","id":"s1","title":"One"}
+                      ],"moreKind":"chart","morePath":"/v1/catalog/us/charts?chart=songs"},
+                      {"kind":"grid","title":"Top Albums","items":[
+                        {"kind":"album","id":"77","title":"Abbey Road"}
+                      ],"moreKind":"chart","morePath":"/v1/catalog/us/charts?chart=albums"}
+                    ]}
+                """.trimIndent()
+                args.contains("\"kind\":\"chart\"") -> """
+                    {"title":"Top Songs","next":"/next/chart","sections":[{"kind":"grid","title":"Top Songs","items":[
+                      {"kind":"song","id":"s2","title":"Two"}
+                    ]}]}
+                """.trimIndent()
+                args.contains("\"kind\":\"view\"") -> """
+                    {"title":"Top Releases","next":"/next/view","sections":[{"kind":"square","title":"Top Releases","items":[
+                      {"kind":"album","id":"8","title":"Moanin'"}
+                    ]}]}
+                """.trimIndent()
+                args.contains("\"kind\":\"artist-view\"") -> """
+                    {"title":"Full Albums","sections":[{"kind":"square","title":"Full Albums","items":[
+                      {"kind":"album","id":"9","title":"Help!"}
+                    ]}]}
+                """.trimIndent()
+                else -> error("unexpected args $args")
+            }
+        })
+        CoreBridgeRegistry.install(bridge)
+
+        val label = AppleRepository.detailPage("am:label:99").getOrThrow()
+        assertEquals("label", label.kind)
+        assertEquals("Blue Note Records", label.title)
+        assertEquals(1, label.sections.size)
+        assertEquals(
+            "am:view:99?resource=record-labels&view=top-releases",
+            label.sections.single().moreBrowseId,
+        )
+        assertTrue(bridge.calls.last().second.contains("\"kind\":\"label\""))
+        assertTrue(bridge.calls.last().second.contains("\"id\":\"99\""))
+
+        val charts = AppleRepository.detailPage("am:charts:20").getOrThrow()
+        assertEquals("charts", charts.kind)
+        assertEquals("Charts", charts.title)
+        assertEquals(
+            listOf("One"),
+            assertIs<UiState.Success<List<app.fujitone.data.model.Song>>>(charts.songs).data.map { it.title },
+        )
+        assertEquals("am:chart:?path=%2Fv1%2Fcatalog%2Fus%2Fcharts%3Fchart%3Dalbums", charts.sections.single().moreBrowseId)
+        val chartsArgs = bridge.calls.last().second
+        assertTrue(chartsArgs.contains("\"kind\":\"charts\""))
+        assertTrue(chartsArgs.contains("\"id\":\"20\""))
+
+        val chart = AppleRepository.detailPage(charts.sections.single().moreBrowseId!!).getOrThrow()
+        assertEquals("chart", chart.kind)
+        assertEquals("Top Songs", chart.title)
+        val chartArgs = bridge.calls.last().second
+        assertTrue(chartArgs.contains("\"kind\":\"chart\""))
+        assertTrue(chartArgs.contains("\"path\":\"/v1/catalog/us/charts?chart=albums\""))
+        assertTrue(chart.continuation != null)
+
+        val view = AppleRepository.detailPage(label.sections.single().moreBrowseId!!).getOrThrow()
+        assertEquals("view", view.kind)
+        val viewArgs = bridge.calls.last().second
+        assertTrue(viewArgs.contains("\"resourceType\":\"record-labels\""))
+        assertTrue(viewArgs.contains("\"view\":\"top-releases\""))
+        assertTrue(view.continuation != null)
+
+        val artistView = AppleRepository.detailPage(
+            AppleIds.encodeTarget("artist-view", id = "9", view = "full-albums"),
+        ).getOrThrow()
+        assertEquals("artist-view", artistView.kind)
+        assertEquals(listOf("Help!"), artistView.sections.single().items.map { it.title })
+        assertTrue(bridge.calls.last().second.contains("\"view\":\"full-albums\""))
+    }
+
+    @Test
+    fun moreSongsFollowsContinuationSlicesToTheEnd(): Unit = runBlocking {
+        val bridge = FakeBridge(responder = { method, args ->
+            when (method) {
+                "page" -> """
+                    {"title":"Long Mix","sections":[{"kind":"tracks","items":[
+                      {"kind":"song","id":"s1","title":"One"}
+                    ]}],"next":"/next/1"}
+                """.trimIndent()
+                "pageMore" -> when {
+                    args.contains("\"/next/1\"") -> """
+                        {"sections":[{"kind":"tracks","items":[
+                          {"kind":"song","id":"s2","title":"Two"}
+                        ]}],"next":"/next/2"}
+                    """.trimIndent()
+                    else -> """
+                        {"sections":[{"kind":"tracks","items":[
+                          {"kind":"song","id":"s3","title":"Three"}
+                        ]}]}
+                    """.trimIndent()
+                }
+                else -> error("unexpected call $method")
+            }
+        })
+        CoreBridgeRegistry.install(bridge)
+
+        val first = AppleRepository.browseSongs("am:playlist:pl.long").getOrThrow()
+        assertEquals(listOf("One"), first.songs.map { it.title })
+        val token = first.continuation ?: error("first slice lost its continuation")
+
+        val second = AppleRepository.moreSongs(token).getOrThrow()
+        assertEquals(listOf("Two"), second.songs.map { it.title })
+        assertEquals("pageMore", bridge.calls.last().first)
+        val secondArgs = bridge.calls.last().second
+        assertTrue(secondArgs.contains("\"kind\":\"playlist\""))
+        assertTrue(secondArgs.contains("\"id\":\"pl.long\""))
+        assertTrue(secondArgs.contains("\"next\":\"/next/1\""))
+
+        val third = AppleRepository.moreSongs(second.continuation!!).getOrThrow()
+        assertEquals(listOf("Three"), third.songs.map { it.title })
+        assertNull(third.continuation)
+
+        val callsBefore = bridge.calls.size
+        val garbage = AppleRepository.moreSongs("not-a-token").getOrThrow()
+        assertTrue(garbage.songs.isEmpty())
+        assertNull(garbage.continuation)
+        assertEquals(callsBefore, bridge.calls.size)
+    }
+
+    @Test
+    fun shelfPagesCarryContinuationAndMergeSlicesWithoutRepeats(): Unit = runBlocking {
+        val bridge = FakeBridge(responder = { method, args ->
+            when (method) {
+                "page" -> """
+                    {"title":"Top Songs","sections":[{"kind":"tracks","title":"Top Songs","items":[
+                      {"kind":"song","id":"s1","title":"One"}
+                    ]}],"next":"/next/chart"}
+                """.trimIndent()
+                "pageMore" -> """
+                    {"sections":[{"kind":"tracks","items":[
+                      {"kind":"song","id":"s2","title":"Two"},
+                      {"kind":"song","id":"s1","title":"One"}
+                    ]}]}
+                """.trimIndent()
+                else -> error("unexpected call $method")
+            }
+        })
+        CoreBridgeRegistry.install(bridge)
+
+        val chartTarget = AppleIds.encodeTarget("chart", path = "/v1/catalog/us/charts?chart=songs")
+        val first = AppleRepository.shelfPageState(chartTarget).getOrThrow()
+        assertEquals(listOf("Top Songs"), first.shelves.map { it.title })
+        val token = first.continuation ?: error("shelf page lost its continuation")
+
+        val more = AppleRepository.shelfMore(token).getOrThrow()
+        val merged = AppleRepository.mergeShelfPages(first.shelves, more.shelves)
+        assertEquals(listOf("s1", "s2"), merged.single().items.map { it.videoId })
+        assertNull(more.continuation)
+        val moreCall = bridge.calls.last()
+        assertEquals("pageMore", moreCall.first)
+        assertTrue(moreCall.second.contains("\"kind\":\"chart\""))
+        assertTrue(moreCall.second.contains("\"next\":\"/next/chart\""))
+
+        assertEquals(first.shelves, AppleRepository.mergeShelfPages(first.shelves, emptyList()))
+    }
+
+    @Test
+    fun findArtistPageIdMatchesExactNameFirstThenIgnoringCase(): Unit = runBlocking {
+        val bridge = FakeBridge(responder = { method, args ->
+            check(method == "search") { "unexpected call $method" }
+            when {
+                args.contains("\"term\":\"The Beatles\"") -> """
+                    {"term":"The Beatles","groups":[{"key":"artists","items":[
+                      {"kind":"artist","id":"111","catalogId":"111","title":"Beatles Tribute"},
+                      {"kind":"artist","id":"136975","catalogId":"136975","title":"The Beatles"}
+                    ]}]}
+                """.trimIndent()
+                args.contains("\"term\":\"the beatles\"") -> """
+                    {"term":"the beatles","groups":[{"key":"artists","items":[
+                      {"kind":"artist","id":"136975","title":"The Beatles"}
+                    ]}]}
+                """.trimIndent()
+                else -> """{"term":"nobody","groups":[{"key":"artists","items":[{"kind":"artist","id":"5","title":"Somebody Else"}]}]}"""
+            }
+        })
+        CoreBridgeRegistry.install(bridge)
+
+        assertEquals("am:artist:136975", AppleRepository.findArtistPageId("The Beatles").getOrThrow())
+        val args = bridge.calls.last().second
+        assertTrue(args.contains("\"types\":[\"artists\"]"))
+        assertEquals("am:artist:136975", AppleRepository.findArtistPageId("the beatles").getOrThrow())
+        assertNull(AppleRepository.findArtistPageId("Nobody At All").getOrThrow())
+        val before = bridge.calls.size
+        assertNull(AppleRepository.findArtistPageId("   ").getOrThrow())
+        assertEquals(before, bridge.calls.size)
+    }
+
+    @Test
+    fun artistPageAndLandingShareTheFullAppleArtistPage(): Unit = runBlocking {
+        val bridge = FakeBridge(
+            replies = mapOf(
+                "page" to """
+                    {"kind":"artist","title":"The Beatles","subtitle":"Rock band","description":"Liverpool quartet.",
+                     "sections":[
+                       {"kind":"tracks","title":"Top Songs","items":[{"kind":"song","id":"s1","title":"Hey Jude","artist":"The Beatles"}]},
+                       {"kind":"square","title":"Albums","items":[{"kind":"album","id":"2","title":"Let It Be"}],
+                        "moreKind":"artist-view","moreId":"136975","moreView":"full-albums"},
+                       {"kind":"square","title":"Similar Artists","items":[{"kind":"artist","id":"3","title":"The Rolling Stones"}],
+                        "moreKind":"artist-view","moreId":"136975","moreView":"similar-artists"}
+                     ]}
+                """.trimIndent(),
+            ),
+        )
+        CoreBridgeRegistry.install(bridge)
+
+        val page = AppleRepository.artistPage("am:artist:136975").getOrThrow()
+        assertEquals("The Beatles", page.name)
+        assertEquals("Liverpool quartet.", page.description)
+        assertEquals(listOf("Hey Jude"), page.songs.map { it.title })
+        assertEquals(listOf("Albums", "Similar Artists"), page.sections.map { it.title })
+        assertEquals(
+            "am:artist-view:136975?view=full-albums",
+            page.sections[0].moreBrowseId,
+        )
+        assertEquals(
+            "am:artist-view:136975?view=similar-artists",
+            page.sections[1].moreBrowseId,
+        )
+
+        val landing = AppleRepository.artistLanding("am:artist:136975").getOrThrow()
+        assertEquals(page.name, landing.name)
+        assertEquals(page.sections.map { it.title }, landing.sections.map { it.title })
+
+        assertTrue(AppleRepository.artistPage("am:album:1").isFailure)
+        assertTrue(AppleRepository.artistPage("am:artist:").isFailure)
     }
 }

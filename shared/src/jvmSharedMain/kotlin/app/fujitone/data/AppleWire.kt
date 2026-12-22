@@ -156,7 +156,28 @@ internal data class AppleLimitArgs(val limit: Int)
 internal data class AppleSearchContinuation(val term: String, val offset: Int)
 
 @Serializable
-internal data class ApplePageArgs(val kind: String, val id: String)
+internal data class ApplePageArgs(
+    val kind: String,
+    val id: String = "",
+    val view: String = "",
+    val resourceType: String = "",
+    val genreId: String = "",
+    val path: String = "",
+    val next: String = "",
+    val limit: Int = 0,
+)
+
+/** A page's continuation cursor, kept inside `SongPage`/`DetailPage` continuation tokens. */
+@Serializable
+internal data class ApplePageContinuation(
+    val kind: String,
+    val id: String = "",
+    val view: String = "",
+    val resourceType: String = "",
+    val genreId: String = "",
+    val path: String = "",
+    val next: String = "",
+)
 
 @Serializable
 internal data class AppleGroupingArgs(val name: String)

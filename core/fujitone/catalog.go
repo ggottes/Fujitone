@@ -1,6 +1,8 @@
 package fujitone
 
 import (
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/SyngUp/amcore-hiro-go/ampapi/browse"
@@ -115,13 +117,21 @@ func toItem(it browse.Item) itemJSON {
 		Traits:      it.AudioTraits,
 		URL:         it.URL,
 	}
-	if it.Target != nil {
-		out.TargetKind = string(it.Target.Kind)
-		out.TargetID = it.Target.ID
-		out.TargetGenreID = it.Target.GenreID
-		out.TargetResource = it.Target.ResourceType
-		out.TargetView = it.Target.View
-		out.TargetPath = it.Target.Path
+	target := it.Target
+	if target == nil && it.Kind == browse.ItemLink && it.URL != "" {
+		// Apple's link tiles sometimes carry only a music.apple.com web URL;
+		// read the page it names so the app opens it instead of a browser.
+		if tgt, ok := appleWebTarget(it.URL); ok {
+			target = &tgt
+		}
+	}
+	if target != nil {
+		out.TargetKind = string(target.Kind)
+		out.TargetID = target.ID
+		out.TargetGenreID = target.GenreID
+		out.TargetResource = target.ResourceType
+		out.TargetView = target.View
+		out.TargetPath = target.Path
 	}
 	if out.Title == "" {
 		out.Title = it.AlbumName
@@ -172,6 +182,41 @@ func toSections(sections []browse.Section) []sectionJSON {
 		out = append(out, sec)
 	}
 	return out
+}
+
+var (
+	appleAlbumURL    = regexp.MustCompile(`/(?:[a-z]{2}/)?album/(?:[^/]+/)?(\d+)/?$`)
+	appleArtistURL   = regexp.MustCompile(`/(?:[a-z]{2}/)?artist/(?:[^/]+/)?(\d+)/?$`)
+	applePlaylistURL = regexp.MustCompile(`/(?:[a-z]{2}/)?playlist/(?:[^/]+/)?(pl\.[A-Za-z0-9._-]+)/?$`)
+	appleChartsURL   = regexp.MustCompile(`/(?:[a-z]{2}/)?charts/?$`)
+)
+
+// appleWebTarget reads the page a music.apple.com link points at (an album,
+// artist, playlist or the charts page). Links with no such page stay plain
+// web links for the browser.
+func appleWebTarget(rawURL string) (browse.StoreTarget, bool) {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Host == "" {
+		return browse.StoreTarget{}, false
+	}
+	host := strings.ToLower(u.Host)
+	if host != "music.apple.com" && !strings.HasSuffix(host, ".music.apple.com") {
+		return browse.StoreTarget{}, false
+	}
+	path := u.Path
+	if m := applePlaylistURL.FindStringSubmatch(path); m != nil {
+		return browse.StoreTarget{Kind: browse.StoreTargetKind("playlist"), ID: m[1]}, true
+	}
+	if m := appleAlbumURL.FindStringSubmatch(path); m != nil {
+		return browse.StoreTarget{Kind: browse.StoreTargetKind("album"), ID: m[1]}, true
+	}
+	if m := appleArtistURL.FindStringSubmatch(path); m != nil {
+		return browse.StoreTarget{Kind: browse.StoreTargetKind("artist"), ID: m[1]}, true
+	}
+	if appleChartsURL.MatchString(path) {
+		return browse.StoreTarget{Kind: browse.TargetCharts}, true
+	}
+	return browse.StoreTarget{}, false
 }
 
 func toPage(p *browse.Page) pageJSON {

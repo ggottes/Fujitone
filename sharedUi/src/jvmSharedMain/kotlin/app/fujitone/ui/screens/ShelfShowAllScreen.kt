@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import app.fujitone.data.model.HomeShelf
@@ -14,6 +18,7 @@ import app.fujitone.data.model.UiState
 import app.fujitone.sharedui.resources.Res
 import app.fujitone.sharedui.resources.retry
 import app.fujitone.ui.components.MessageState
+import app.fujitone.ui.components.feedMoreSkeleton
 import app.fujitone.ui.components.feedSkeleton
 import org.jetbrains.compose.resources.stringResource
 
@@ -35,6 +40,9 @@ fun ShelfShowAllScreen(
     onShelfShowAll: ((HomeShelf) -> Unit)? = null,
     currentSong: Song? = null,
     isPlaying: Boolean = false,
+    /** Asks for the next slice of a paginated page once its end is on screen. */
+    onLoadMore: (() -> Unit)? = null,
+    loadingMore: Boolean = false,
 ) {
     LazyColumn(
         state = listState,
@@ -63,6 +71,21 @@ fun ShelfShowAllScreen(
                         )
                     }
                 }
+                if (loadingMore) feedMoreSkeleton()
+            }
+        }
+    }
+
+    if (onLoadMore != null && state is UiState.Success) {
+        val loadMore by rememberUpdatedState(onLoadMore)
+        // Same rule as Home: re-checked whenever a slice settles, so a page
+        // that keeps its tail on screen continues instead of dead-ending there.
+        LaunchedEffect(listState, loadingMore) {
+            snapshotFlow {
+                val layout = listState.layoutInfo
+                (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
+            }.collect { (lastVisible, total) ->
+                if (!loadingMore && total > 0 && lastVisible >= total - 2) loadMore()
             }
         }
     }
