@@ -68,8 +68,12 @@ object AppleStreamResolver {
             AudioQuality.LOSSLESS -> "lossless"
             AudioQuality.HIRES -> "hires"
         }
-        val atmos = (base == "lossless" || base == "hires") &&
-            AppSettings.dolbyAtmos.value && DeviceCodecs.playsDolbyAtmos
+        // Apple answers the "+headphones" Atmos ask with a binaural AAC
+        // rendition for Atmos songs, even when the catalogue lists an ALAC
+        // lossless version. A lossless request therefore always asks for the
+        // plain level so the song actually plays as ALAC.
+        val lossless = base == "lossless" || base == "hires"
+        val atmos = !lossless && DeviceCodecs.atmosWanted
         return if (atmos) "$base+headphones" else base
     }
 }

@@ -111,6 +111,8 @@ func (c *Core) page(accountID, kind, id string) *Result {
 		if err != nil {
 			return fail(err)
 		}
+		c.noteItemsHints(sf, p.Tracks)
+		c.noteSectionsHints(sf, p.Sections)
 		return ok(pageFromRich(p.Album, firstNonBlank(p.Notes, p.Tagline), p.Tracks, p.Sections))
 	case "playlist":
 		if strings.HasPrefix(id, "p.") {
@@ -120,6 +122,8 @@ func (c *Core) page(accountID, kind, id string) *Result {
 		if err != nil {
 			return fail(err)
 		}
+		c.noteItemsHints(sf, p.Tracks)
+		c.noteSectionsHints(sf, p.Sections)
 		sub := p.CuratorName
 		if sub == "" {
 			sub = p.Playlist.Subtitle
@@ -132,6 +136,8 @@ func (c *Core) page(accountID, kind, id string) *Result {
 		if err != nil {
 			return fail(err)
 		}
+		c.noteItemsHints(sf, p.TopSongs)
+		c.noteSectionsHints(sf, p.Sections)
 		page := pageFromRich(p.Artist, p.Bio, p.TopSongs, p.Sections)
 		if len(p.Albums) > 0 {
 			items := make([]itemJSON, 0, len(p.Albums))
@@ -146,18 +152,21 @@ func (c *Core) page(accountID, kind, id string) *Result {
 		if err != nil {
 			return fail(err)
 		}
+		c.noteSectionsHints(sf, p.Sections)
 		return ok(toPage(p))
 	case "room":
 		p, err := bc.Room(ctx, sf, id, browse.EditorialOptions{MediaUserToken: tok})
 		if err != nil {
 			return fail(err)
 		}
+		c.noteSectionsHints(sf, p.Sections)
 		return ok(toPage(p))
 	case "grouping":
 		p, err := bc.Grouping(ctx, sf, id, browse.EditorialOptions{MediaUserToken: tok})
 		if err != nil {
 			return fail(err)
 		}
+		c.noteSectionsHints(sf, p.Sections)
 		return ok(toPage(p))
 	case "station":
 		mgr, err := c.manager()
@@ -177,6 +186,7 @@ func (c *Core) page(accountID, kind, id string) *Result {
 			return fail(err)
 		}
 		songs, _ := data.NextSongs(ctx, id, 50)
+		c.noteSongsHints(accountID, songs)
 		page := pageJSON{Title: info.Name, Subtitle: info.Format, ImageURL: info.ArtworkURL, WideURL: info.ArtworkURL}
 		page.Sections = []sectionJSON{songsSection(songs)}
 		return ok(page)
@@ -229,6 +239,7 @@ func (c *Core) libraryPlaylistPage(accountID, id string) *Result {
 	if err != nil {
 		return fail(err)
 	}
+	c.noteSongsHints(accountID, songs)
 	page := pageJSON{Sections: []sectionJSON{songsSection(songs)}}
 	if pg, perr := data.Library().Items(ctx, library.KindPlaylists, library.ItemsOptions{Limit: 100}); perr == nil {
 		for _, it := range pg.Items {
@@ -259,6 +270,7 @@ func (c *Core) groupingPage(accountID, name string) *Result {
 	if err != nil {
 		return fail(err)
 	}
+	c.noteSectionsHints(sf, p.Sections)
 	return ok(toPage(p))
 }
 
@@ -283,6 +295,7 @@ func (c *Core) radioSongs(accountID, seedID string) *Result {
 	if err != nil {
 		return fail(err)
 	}
+	c.noteSongsHints(accountID, songs)
 	_ = stationID
 	for _, s := range songs {
 		out.Songs = append(out.Songs, toSong(s))
@@ -341,6 +354,7 @@ func (c *Core) libraryPage(accountID, kind string) *Result {
 			}
 		}
 		if songs, err := lib.Songs(ctx, library.ItemsOptions{Limit: 50}); err == nil {
+			c.noteSongsHints(accountID, songs)
 			for _, s := range songs {
 				out.Songs = append(out.Songs, toSong(s))
 			}

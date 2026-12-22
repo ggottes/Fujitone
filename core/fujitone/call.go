@@ -182,6 +182,7 @@ func (c *Core) recent(accountID string, limit int) *Result {
 	if err != nil {
 		return fail(err)
 	}
+	c.noteSongsHints(accountID, songs)
 	out := recentJSON{Songs: make([]songJSON, 0, len(songs))}
 	for _, s := range songs {
 		out.Songs = append(out.Songs, toSong(s))

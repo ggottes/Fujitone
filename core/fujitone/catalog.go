@@ -168,6 +168,7 @@ func (c *Core) Home(accountID string) *Result {
 	if err != nil {
 		return fail(err)
 	}
+	c.notePageHints(accountID, page)
 	return ok(toPage(page))
 }
 
@@ -217,6 +218,11 @@ func (c *Core) search(a searchArgs) *Result {
 	res, err := data.Catalog().Search(ctx, term, opts)
 	if err != nil {
 		return fail(err)
+	}
+	if sf := c.storefrontOf(a.AccountID); sf != "" {
+		for _, g := range res.Groups {
+			c.noteItemsHints(sf, g.Items)
+		}
 	}
 	out.Term = res.Term
 	out.Groups = make([]searchGroup, 0, len(res.Groups))

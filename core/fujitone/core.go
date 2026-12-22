@@ -193,6 +193,19 @@ func New(stateDir string) (*Core, error) {
 			return nil, &Error{Code: CodeUnknown, Message: "Could not prepare app storage.", Detail: err.Error()}
 		}
 	}
+	// The playback resolver persists negative "no rendition" answers for seven
+	// days. Builds before catalog hints reached the playback session could
+	// record a lossless song as having no ALAC or audio because the helper was
+	// asked without the catalog's enhancedHls master URL. Drop that state once
+	// so those stale misses do not keep forcing AAC after the hint fix.
+	playbackCache := filepath.Join(root, "cache", "playback")
+	if err := os.MkdirAll(playbackCache, 0o700); err == nil {
+		marker := filepath.Join(playbackCache, "catalog-hints-v1")
+		if _, statErr := os.Stat(marker); errors.Is(statErr, os.ErrNotExist) {
+			_ = os.Remove(filepath.Join(playbackCache, "playback.json"))
+			_ = os.WriteFile(marker, []byte("1"), 0o600)
+		}
+	}
 	return &Core{stateDir: filepath.Join(root, "accounts"), rootDir: root}, nil
 }
 
