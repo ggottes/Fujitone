@@ -24,7 +24,10 @@ func (c *Core) searchLanding(accountID string) *Result {
 	if err != nil {
 		return fail(err)
 	}
-	page, err := searchLandingFetch(accountCtx(accountID), bc, sf, browse.SearchOptions{MediaUserToken: tok})
+	page, err := searchLandingFetch(accountCtx(accountID), bc, sf, browse.SearchOptions{
+		MediaUserToken: tok,
+		Language:       c.languageForStorefront(sf),
+	})
 	if err != nil {
 		return fail(err)
 	}

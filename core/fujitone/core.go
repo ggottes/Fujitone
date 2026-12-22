@@ -189,6 +189,10 @@ type Core struct {
 	// fields of each account; see profile.go.
 	profileMu sync.Mutex
 	profiles  map[string]*profileEntry
+
+	// langMu guards the per-storefront catalogue language tags; see lang.go.
+	langMu    sync.Mutex
+	langCache map[string]string
 }
 
 // New creates the directory layout the SDK expects under stateDir. The paths

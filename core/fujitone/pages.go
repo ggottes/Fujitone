@@ -148,7 +148,8 @@ func (c *Core) pageWithReq(accountID string, bc pageBrowser, sf, tok string, req
 // stationPage.
 func (c *Core) fetchPage(accountID string, bc pageBrowser, sf, tok string, req pageRequest) *Result {
 	ctx := accountCtx(accountID)
-	opts := browse.DetailOptions{MediaUserToken: tok}
+	lang := c.languageForStorefront(sf)
+	opts := browse.DetailOptions{MediaUserToken: tok, Language: lang}
 	kind, id := req.Kind, req.ID
 	switch kind {
 	case "album":
@@ -235,7 +236,7 @@ func (c *Core) fetchPage(accountID string, bc pageBrowser, sf, tok string, req p
 		if genre == "34" {
 			genre = ""
 		}
-		p, err := bc.Charts(ctx, sf, browse.ChartsOptions{Genre: genre, Limit: req.Limit, MediaUserToken: tok})
+		p, err := bc.Charts(ctx, sf, browse.ChartsOptions{Genre: genre, Limit: req.Limit, MediaUserToken: tok, Language: lang})
 		if err != nil {
 			return fail(err)
 		}
@@ -246,7 +247,7 @@ func (c *Core) fetchPage(accountID string, bc pageBrowser, sf, tok string, req p
 		if path == "" {
 			return fail(&Error{Code: CodeUnknown, Message: "This page is not available.", Detail: "chart page needs a path"})
 		}
-		p, err := bc.ChartPage(ctx, path, browse.ChartsOptions{Genre: req.GenreID, Limit: req.Limit, MediaUserToken: tok})
+		p, err := bc.ChartPage(ctx, path, browse.ChartsOptions{Genre: req.GenreID, Limit: req.Limit, MediaUserToken: tok, Language: lang})
 		if err != nil {
 			return fail(err)
 		}

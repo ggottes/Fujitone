@@ -208,7 +208,10 @@ func (c *Core) searchSuggestions(accountID, term string) *Result {
 	if err != nil {
 		return fail(err)
 	}
-	list, err := bc.SearchSuggestions(accountCtx(accountID), sf, term, browse.SearchOptions{MediaUserToken: tok})
+	list, err := bc.SearchSuggestions(accountCtx(accountID), sf, term, browse.SearchOptions{
+		MediaUserToken: tok,
+		Language:       c.languageForStorefront(sf),
+	})
 	if err != nil {
 		return fail(err)
 	}

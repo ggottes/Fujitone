@@ -255,7 +255,7 @@ func (c *Core) Home(accountID string) *Result {
 	if err != nil {
 		return fail(err)
 	}
-	page, err := data.Home(ctx, browse.ListenNowOptions{})
+	page, err := data.Home(ctx, browse.ListenNowOptions{Language: c.catalogLanguage(accountID)})
 	if err != nil {
 		return fail(err)
 	}
@@ -311,7 +311,12 @@ func (c *Core) search(a searchArgs) *Result {
 		return fail(err)
 	}
 	ctx := accountCtx(a.AccountID)
-	opts := browse.SearchOptions{Types: a.Types, Limit: a.Limit, Offset: a.Offset}
+	opts := browse.SearchOptions{
+		Types:    a.Types,
+		Limit:    a.Limit,
+		Offset:   a.Offset,
+		Language: c.catalogLanguage(a.AccountID),
+	}
 	res, err := searchFetch(ctx, cl, term, opts)
 	if err != nil {
 		return fail(err)
