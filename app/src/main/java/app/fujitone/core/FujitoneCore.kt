@@ -438,6 +438,35 @@ class FujitoneCore private constructor(private val core: Core) {
 
     fun pcmClose(handle: Long): Boolean = core.pcmClose(handle)
 
+    /** Sets the PCM disk cache budget in bytes and evicts entries past it. */
+    fun pcmCacheConfigureBlocking(limitBytes: Long) {
+        resultOrThrowBlocking(core.pcmCacheConfigure(limitBytes))
+    }
+
+    /** Empties the PCM disk cache. */
+    fun pcmCacheClearBlocking() {
+        resultOrThrowBlocking(core.pcmCacheClear())
+    }
+
+    /**
+     * Resolves and downloads the exact stream the PCM engine would play into
+     * its disk cache. Blocking; call off the main thread. Returns true when the
+     * entry is cached (already or after this call).
+     */
+    fun pcmPrefetchBlocking(
+        accountId: String,
+        trackId: String,
+        quality: String,
+        policyJson: String,
+    ): Boolean =
+        resultOrThrowBlocking(core.pcmPrefetch(accountId, trackId, quality, policyJson))
+            .optBoolean("cached")
+
+    /** Stops an in-flight PCM prefetch; a completed entry stays cached. */
+    fun pcmCancelPrefetch() {
+        runCatching { core.pcmCancelPrefetch() }
+    }
+
     fun close() = core.close()
 
     private fun readableMessage(code: String, fallback: String): String = when (code) {

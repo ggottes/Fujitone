@@ -45,6 +45,43 @@ object QueueShuffle {
     /** Entry IDs in their pre-shuffle order. Empty while shuffle is off. */
     @Volatile private var original: List<String> = emptyList()
 
+    /**
+     * Persisted [original] so turning shuffle off after a process death still
+     * puts the queue back in the order it had before the shuffle. The queue
+     * itself is restored from LastPlayed in its shuffled order; without this
+     * list the toggle would have nothing to undo.
+     */
+    private val prefsLock = Any()
+    private var prefs: android.content.SharedPreferences? = null
+
+    fun init(context: android.content.Context) {
+        initPrefs(context.getSharedPreferences(SHUFFLE_PREFS, android.content.Context.MODE_PRIVATE))
+    }
+
+    internal fun initForTesting(testPrefs: android.content.SharedPreferences) {
+        initPrefs(testPrefs)
+    }
+
+    private fun initPrefs(testPrefs: android.content.SharedPreferences) {
+        synchronized(prefsLock) {
+            prefs = testPrefs
+            val stored = testPrefs.getString(KEY_ORIGINAL, null)
+            original = if (stored.isNullOrEmpty()) emptyList() else stored.split('\n')
+        }
+    }
+
+    private fun setOriginal(keys: List<String>) {
+        original = keys
+        synchronized(prefsLock) {
+            val p = prefs ?: return
+            if (keys.isEmpty()) {
+                p.edit().remove(KEY_ORIGINAL).apply()
+            } else {
+                p.edit().putString(KEY_ORIGINAL, keys.joinToString("\n")).apply()
+            }
+        }
+    }
+
     /** Provenance and metadata for a canonical album/playlist queue. */
     internal class CanonicalCtx(
         val items: List<MediaItem>,
@@ -174,7 +211,7 @@ object QueueShuffle {
      * one about to replace this one. [playSongs] builds that one shuffled.
      */
     fun enableForNextQueue() {
-        original = emptyList()
+        setOriginal(emptyList())
         clearCanonicalContext()
         _enabled.value = true
         AppSettings.setShuffleEnabled(true)
@@ -186,7 +223,7 @@ object QueueShuffle {
      * shuffle was left on from the last queue (#1148).
      */
     fun disableForNextQueue() {
-        original = emptyList()
+        setOriginal(emptyList())
         clearCanonicalContext()
         _enabled.value = false
         AppSettings.setShuffleEnabled(false)
@@ -198,7 +235,7 @@ object QueueShuffle {
      * arrived in is remembered, so turning shuffle off restores it.
      */
     fun startingOrder(songs: List<Song>, startIndex: Int): List<Song> {
-        original = songs.map { "${it.queueEntryId ?: it.videoId}_${it.queueTier.name}" }
+        setOriginal(songs.map { "${it.queueEntryId ?: it.videoId}_${it.queueTier.name}" })
         val contextSongs = songs.filter { it.queueTier == QueueTier.CONTEXT }
         if (contextSongs.isNotEmpty()) {
             setCanonicalContext(contextSongs.mapIndexed { idx, s ->
@@ -238,7 +275,7 @@ object QueueShuffle {
         val currentIndex = player.currentMediaItemIndex
         val imminent = isNextItemImminent(player)
         val from = if (imminent) currentIndex + 2 else currentIndex + 1
-        original = items.map { it.key() }
+        setOriginal(items.map { it.key() })
 
         if (currentIndex !in items.indices || from >= items.size) {
             _enabled.value = true
@@ -318,7 +355,7 @@ object QueueShuffle {
         val imminent = isNextItemImminent(player)
         val from = if (imminent) currentIndex + 2 else currentIndex + 1
         if (currentIndex !in items.indices || currentIndex + 1 >= items.size) {
-            original = emptyList()
+            setOriginal(emptyList())
             _enabled.value = false
             AppSettings.setShuffleEnabled(false)
             return
@@ -380,7 +417,7 @@ object QueueShuffle {
                 val order = sections(restored, upcoming)
                 reorder(player, from, order.toIntArray())
             }
-            original = emptyList()
+            setOriginal(emptyList())
             _enabled.value = false
             AppSettings.setShuffleEnabled(false)
             return
@@ -460,7 +497,7 @@ object QueueShuffle {
             }
         }
 
-        original = emptyList()
+        setOriginal(emptyList())
         _enabled.value = false
         AppSettings.setShuffleEnabled(false)
     }
@@ -553,6 +590,9 @@ object QueueShuffle {
 
     private fun Player.queueItems(): List<MediaItem> =
         List(mediaItemCount) { getMediaItemAt(it) }
+
+    private const val SHUFFLE_PREFS = "fujitone_queue_shuffle"
+    private const val KEY_ORIGINAL = "original"
 }
 
 /** Repeat-all cycle identity for a bounded CONTEXT materialization. */

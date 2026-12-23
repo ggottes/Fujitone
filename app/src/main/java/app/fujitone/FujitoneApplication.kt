@@ -141,6 +141,7 @@ class FujitoneApplication : Application(), SingletonImageLoader.Factory, Configu
         ListenTogether.init(this)
         SearchHistory.init(this)
         LastPlayed.init(this)
+        app.fujitone.playback.QueueShuffle.init(this)
         BoundedContextPersistence.init(this)
         app.fujitone.playback.PartyPersonalQueueStash.init(this)
         // Which tracks the listener has reverted to YouTube's own upload. Read

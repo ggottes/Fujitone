@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"math/bits"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -688,92 +689,42 @@ func (c *Core) PcmOpen(accountID, trackID, quality string) *Result {
 	return c.PcmOpenPolicy(accountID, trackID, quality, "")
 }
 
-// PcmOpenPolicy is PcmOpen under an explicit quality policy JSON document.
-func (c *Core) PcmOpenPolicy(accountID, trackID, quality, policyJSON string) *Result {
-	id := trimSpace(trackID)
-	if id == "" {
-		return fail(&Error{Code: CodeSongID, Message: "This song cannot be played."})
-	}
-	policy, renderHint, err := parseQualityPolicyWithRender(policyJSON)
-	if err != nil {
-		return fail(err)
-	}
-	cl, err := c.client()
-	if err != nil {
-		return fail(err)
-	}
-	session, err := c.playbackSession(accountID)
-	if err != nil {
-		return fail(err)
-	}
-	ctx := accountCtx(accountID)
-	q := trimSpace(quality)
-	st, err := c.resolvePlaybackPolicy(ctx, accountID, id, q, policy)
-	if err != nil {
-		return fail(err)
-	}
-	if st == nil || (trimSpace(st.URL) == "" && st.Open == nil) {
-		return fail(&Error{Code: CodePlayback, Message: "Could not resolve this song.", Detail: "empty stream"})
-	}
-	req := streamRequestPolicy(id, q, policy)
-	refresh := player.RefreshStream(session, req, st)
+func isFlacStream(container, codec string) bool {
+	c := strings.ToLower(strings.TrimSpace(container))
+	k := strings.ToLower(strings.TrimSpace(codec))
+	return c == "flac" || c == "audio/flac" || k == "flac"
+}
 
-	// The transfer outlives this call, so give it its own cancellable
-	// lifetime tied to the handle.
-	dlCtx, cancel := context.WithCancel(context.Background())
-
-	var (
-		dec        pcmDecoder
-		src        *pcmSource
-		renderedAs string
-	)
-	container := strings.ToLower(strings.TrimSpace(st.Type))
-	codec := strings.ToLower(strings.TrimSpace(st.Codec))
-	if container == "flac" || container == "audio/flac" || codec == "flac" {
-		src, err = startPcmSource(
-			dlCtx,
-			filepath.Join(c.rootDir, "cache", "pcm"),
-			st.URL,
-			st.Size,
-			st.Headers,
-			st.Open,
-			cl.HTTPClient(),
-			refresh,
-		)
+// openCachedPCM opens a verified cache file as a decoder. It takes ownership
+// of f on success and closes it on failure.
+func openCachedPCM(f *os.File, meta *pcmCacheMeta, renderHint pcmRender) (pcmDecoder, string, *pcmSource, error) {
+	st := meta.stream()
+	srcRender := sourceRenderedAs(meta.Codec, meta.Quality)
+	if isFlacStream(meta.Type, meta.Codec) {
+		src := openCachedPcmSource(f, meta.Size)
+		reader := &pcmSourceReader{src: src, ctx: context.Background()}
+		fl, err := newFlacPCM(reader)
 		if err != nil {
-			cancel()
-			return fail(err)
-		}
-		reader := &pcmSourceReader{src: src, ctx: dlCtx}
-		fl, ferr := newFlacPCM(reader)
-		if ferr != nil {
-			cancel()
 			src.close()
-			return fail(ferr)
+			return nil, "", nil, err
 		}
-		dec = fl
-	} else {
-		opts := player.DownloadOptions{
-			Open:   st.Open,
-			Client: cl.HTTPClient(),
-			Header: st.Headers,
-			Recovery: player.Recovery{
-				Refresh: refresh,
-			},
-		}
-		dl := player.StartDownload(dlCtx, st.URL, st.Size, nil, nil, opts)
-		var oerr error
-		dec, renderedAs, oerr = openMP4PCM(dl, st, renderHint, sourceRenderedAs(st.Codec, st.Quality))
-		if oerr != nil {
-			cancel()
-			dl.Close()
-			if cause := dl.Err(); cause != nil {
-				oerr = cause
-			}
-			return fail(oerr)
-		}
+		return fl, srcRender, src, nil
 	}
+	dl, err := player.CachedFile(f)
+	if err != nil {
+		_ = f.Close()
+		return nil, "", nil, err
+	}
+	dec, rendered, oerr := openMP4PCM(dl, st, renderHint, srcRender)
+	if oerr != nil {
+		dl.Close()
+		return nil, "", nil, oerr
+	}
+	return dec, rendered, nil, nil
+}
 
+// registerPCM builds the pcmInfo envelope and installs the handle.
+func (c *Core) registerPCM(id, q string, policy playback.QualityPolicy, st *playback.Stream, dec pcmDecoder, renderedAs string, cancel context.CancelFunc, src *pcmSource) *Result {
 	gainDb, lkfs := soundCheckFields(st)
 	info := pcmInfo{
 		ID:               id,
@@ -801,7 +752,9 @@ func (c *Core) PcmOpenPolicy(accountID, trackID, quality, policyJSON string) *Re
 		info.RequestedQuality = q
 	}
 	if info.SampleRate <= 0 {
-		cancel()
+		if cancel != nil {
+			cancel()
+		}
 		_ = dec.Close()
 		if src != nil {
 			src.close()
@@ -812,7 +765,9 @@ func (c *Core) PcmOpenPolicy(accountID, trackID, quality, policyJSON string) *Re
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
-		cancel()
+		if cancel != nil {
+			cancel()
+		}
 		_ = dec.Close()
 		if src != nil {
 			src.close()
@@ -829,6 +784,138 @@ func (c *Core) PcmOpenPolicy(accountID, trackID, quality, policyJSON string) *Re
 	c.pcm[info.Handle] = h
 	c.mu.Unlock()
 	return ok(info)
+}
+
+// PcmOpenPolicy is PcmOpen under an explicit quality policy JSON document.
+func (c *Core) PcmOpenPolicy(accountID, trackID, quality, policyJSON string) *Result {
+	id := trimSpace(trackID)
+	if id == "" {
+		return fail(&Error{Code: CodeSongID, Message: "This song cannot be played."})
+	}
+	policy, renderHint, err := parseQualityPolicyWithRender(policyJSON)
+	if err != nil {
+		return fail(err)
+	}
+	q := trimSpace(quality)
+	acctID, storefront, err := c.accountIdentity(accountID)
+	if err != nil {
+		return fail(err)
+	}
+	scope := pcmCacheScope{
+		AccountID:  acctID,
+		Storefront: storefront,
+		Quality:    q,
+		Render:     string(renderHint),
+		Policy:     policyScopeKey(policy, renderHint),
+		TrackID:    id,
+	}
+	key := scope.key()
+
+	// A complete cached copy serves offline and skips the resolver and the
+	// network entirely. Corrupt entries were already evicted by open.
+	if c.pcmCache != nil {
+		if f, meta, hit := c.pcmCache.open(key); hit {
+			dec, rendered, src, oerr := openCachedPCM(f, meta, renderHint)
+			if oerr == nil {
+				return c.registerPCM(id, q, policy, meta.stream(), dec, rendered, nil, src)
+			}
+		}
+	}
+
+	cl, err := c.client()
+	if err != nil {
+		return fail(err)
+	}
+	session, sid, sregion, err := c.playbackSessionInfo(accountID)
+	if err != nil {
+		return fail(err)
+	}
+	scope.AccountID = sid
+	scope.Storefront = sregion
+	key = scope.key()
+
+	ctx := accountCtx(accountID)
+	st, err := c.resolvePlaybackPolicy(ctx, accountID, id, q, policy)
+	if err != nil {
+		return fail(err)
+	}
+	if st == nil || (trimSpace(st.URL) == "" && st.Open == nil) {
+		return fail(&Error{Code: CodePlayback, Message: "Could not resolve this song.", Detail: "empty stream"})
+	}
+	req := streamRequestPolicy(id, q, policy)
+	refresh := player.RefreshStream(session, req, st)
+
+	// The transfer outlives this call, so give it its own cancellable
+	// lifetime tied to the handle.
+	dlCtx, cancel := context.WithCancel(context.Background())
+
+	var (
+		dec        pcmDecoder
+		src        *pcmSource
+		renderedAs string
+	)
+	var keep func(string, int64) (string, bool)
+	if c.pcmCache != nil && c.pcmCache.canKeep(st.Size) {
+		keep = c.pcmCache.keeper(key, newPcmCacheMeta(scope, st, renderHint))
+	}
+	if isFlacStream(st.Type, st.Codec) {
+		dir := filepath.Join(c.rootDir, "cache", "pcm")
+		if keep != nil {
+			dir = c.pcmCache.dir
+		}
+		src, err = startPcmSourceKeep(
+			dlCtx,
+			dir,
+			st.URL,
+			st.Size,
+			st.Headers,
+			st.Open,
+			cl.HTTPClient(),
+			refresh,
+			keep,
+		)
+		if err != nil {
+			cancel()
+			return fail(err)
+		}
+		reader := &pcmSourceReader{src: src, ctx: dlCtx}
+		fl, ferr := newFlacPCM(reader)
+		if ferr != nil {
+			cancel()
+			src.close()
+			return fail(ferr)
+		}
+		dec = fl
+	} else {
+		opts := player.DownloadOptions{
+			Open:   st.Open,
+			Client: cl.HTTPClient(),
+			Header: st.Headers,
+			Recovery: player.Recovery{
+				Refresh: refresh,
+			},
+		}
+		var part *os.File
+		var partKeep func(string, int64) (string, bool)
+		if keep != nil {
+			part = c.pcmCache.beginPart(st.Size)
+			if part != nil {
+				partKeep = keep
+			}
+		}
+		dl := player.StartDownload(dlCtx, st.URL, st.Size, part, partKeep, opts)
+		var oerr error
+		dec, renderedAs, oerr = openMP4PCM(dl, st, renderHint, sourceRenderedAs(st.Codec, st.Quality))
+		if oerr != nil {
+			cancel()
+			dl.Close()
+			if cause := dl.Err(); cause != nil {
+				oerr = cause
+			}
+			return fail(oerr)
+		}
+	}
+	return c.registerPCM(id, q, policy, st, dec, renderedAs, cancel, src)
 }
 
 func (c *Core) pcmHandle(id int) (*pcmHandle, error) {

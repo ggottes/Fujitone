@@ -215,6 +215,15 @@ type Core struct {
 	// actMu guards the opt-in play-activity reporters; see activity.go.
 	actMu    sync.Mutex
 	activity map[string]*activitySession
+
+	// pcmCache is the scoped disk cache for streams the PCM engine plays;
+	// see pcmcache.go.
+	pcmCache *pcmCache
+
+	// prefetchMu guards the cancellable prefetch in flight, if any.
+	prefetchMu     sync.Mutex
+	prefetchSeq    uint64
+	prefetchCancel context.CancelFunc
 }
 
 // New creates the directory layout the SDK expects under stateDir. The paths
@@ -246,6 +255,7 @@ func New(stateDir string) (*Core, error) {
 		stateDir: filepath.Join(root, "accounts"),
 		rootDir:  root,
 		pages:    newPageCache(64, 5*time.Minute),
+		pcmCache: newPcmCache(filepath.Join(root, "cache", "pcm"), pcmCacheLimitDefault),
 	}, nil
 }
 
@@ -274,6 +284,7 @@ func (c *Core) ensureOpenLocked() error {
 
 // Close releases the SDK and stops any in-flight provisioning wait.
 func (c *Core) Close() {
+	c.cancelPrefetch()
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()

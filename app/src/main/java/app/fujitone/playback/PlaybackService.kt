@@ -300,6 +300,9 @@ const val ACTION_QUEUE_REPLAY_HISTORY = "app.fujitone.action.QUEUE_REPLAY_HISTOR
 /** A full first page for an explicitly requested station. */
 private const val INITIAL_STATION_TRACKS = 24
 
+/** Grace period before Go's PCM cache starts downloading the next track. */
+private const val PCM_PREFETCH_DELAY_MS = 5_000L
+
 /**
  * How long a version switch will sit on a not-yet-downloaded opening before
  * it gives up on the head — [app.fujitone.playback.AudioCache.awaitAnalysisHead]
@@ -1008,10 +1011,16 @@ class PlaybackService : MediaLibraryService() {
     private val manualUpgradeThrottle = ManualUpgradeThrottle(MANUAL_UPGRADE_COOLDOWN_MS)
     /** The upcoming ids read-ahead was last asked to warm, so an unchanged queue isn't asked again. */
     private var preferredPrefetchRequest: List<String>? = null
+    /** The next PCM (Apple) track last handed to Go's disk cache for warm-up. */
+    private var pcmPrefetchRequest: String? = null
+    private var pcmPrefetchJob: Job? = null
     private var autoplaySeed: String? = null
 
     /** Index in the live queue represented by entry zero of the persisted window. */
     private var persistedQueueStart = 0
+
+    /** Last live-queue index covered by the persisted window; advancing past it re-windows. */
+    private var persistedQueueEnd = -1
 
     /**
      * What AutoPlay had queued when repeat-all was switched on, held so
@@ -1586,6 +1595,17 @@ class PlaybackService : MediaLibraryService() {
                     activeSessionPlayer?.onShuffleChanged(enabled)
                 }
         }
+        // Turning prefetch off stops any read-ahead already in flight; turning
+        // it back on while playing warms what is next straight away.
+        scope.launch {
+            AppSettings.prefetchEnabled.collectLatest { enabled ->
+                if (!enabled) {
+                    cancelPrefetch()
+                } else {
+                    player?.takeIf { it.isPlaying }?.let(::prefetchAround)
+                }
+            }
+        }
         // While the watch is the speaker this process serves its audio, and a
         // paused service drops out of the foreground after ten minutes — after
         // which Android may freeze the process mid-stream. Held up for the
@@ -1751,6 +1771,7 @@ class PlaybackService : MediaLibraryService() {
             PartyPersonalQueueStash.clear()
             if (stashed != null && stashed.songs.isNotEmpty()) {
                 persistedQueueStart = 0
+                persistedQueueEnd = stashed.songs.lastIndex
                 exoPlayer.setMediaItems(stashed.songs.map { it.toMediaItem() }, stashed.index, stashed.positionMs)
                 true
             } else {
@@ -5668,6 +5689,7 @@ class PlaybackService : MediaLibraryService() {
         if (ListenTogether.state.value.inParty) return
         if (player.mediaItemCount == 0) {
             persistedQueueStart = 0
+            persistedQueueEnd = -1
             LastPlayed.clear()
             BoundedContextPersistence.clear()
             return
@@ -5675,6 +5697,7 @@ class PlaybackService : MediaLibraryService() {
         val range = LastPlayed.window(player.mediaItemCount, player.currentMediaItemIndex)
         if (range.isEmpty()) return
         persistedQueueStart = range.first
+        persistedQueueEnd = range.last
         LastPlayed.saveQueue(
             songs = range.map { player.getMediaItemAt(it).toSong() },
             index = player.currentMediaItemIndex - range.first,
@@ -5688,12 +5711,14 @@ class PlaybackService : MediaLibraryService() {
         if (ListenTogether.state.value.inParty) return
         if (player.mediaItemCount == 0) {
             persistedQueueStart = 0
+            persistedQueueEnd = -1
             LastPlayed.clearImmediately()
             BoundedContextPersistence.clearImmediately()
             return
         }
         val range = LastPlayed.window(player.mediaItemCount, player.currentMediaItemIndex)
         persistedQueueStart = range.first
+        persistedQueueEnd = range.last
         LastPlayed.saveQueueImmediately(
             songs = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).toSong() },
             index = player.currentMediaItemIndex,
@@ -5742,12 +5767,21 @@ class PlaybackService : MediaLibraryService() {
         repeatAllStashSeed = null
         sessionSongHistory.clear()
         persistedQueueStart = 0
+        persistedQueueEnd = -1
         LastPlayed.clearImmediately()
     }
 
     /** Persist index and position without touching or serializing queue contents. */
     private fun savePlaybackState(player: ExoPlayer) {
         if (player.mediaItemCount == 0) return
+        val index = player.currentMediaItemIndex
+        // Advancing past the persisted window (50 tracks ahead of where the
+        // snapshot was taken) would clamp the saved index to its last song on
+        // the next launch. Re-window once, at the edge, instead.
+        if (!ListenTogether.state.value.inParty && (index < persistedQueueStart || index > persistedQueueEnd)) {
+            saveQueueSnapshot(player)
+            return
+        }
         if (boundedContextWindow != null && !ListenTogether.state.value.inParty) {
             BoundedContextPersistence.savePlaybackState(
                 currentEntryId = player.currentMediaItem?.queueEntryId,
@@ -5755,7 +5789,7 @@ class PlaybackService : MediaLibraryService() {
             )
         }
         LastPlayed.savePlaybackState(
-            index = player.currentMediaItemIndex - persistedQueueStart,
+            index = index - persistedQueueStart,
             positionMs = player.currentPosition,
         )
     }
@@ -5764,6 +5798,7 @@ class PlaybackService : MediaLibraryService() {
     private fun restoreLastQueue(player: ExoPlayer): Boolean {
         val last = LastPlayed.load() ?: return false
         persistedQueueStart = 0
+        persistedQueueEnd = last.songs.lastIndex
         player.setMediaItems(last.songs.map { it.toMediaItem() }, last.index, last.positionMs)
         return true
     }
@@ -5838,6 +5873,7 @@ class PlaybackService : MediaLibraryService() {
         )
         boundedEditState = BoundedQueueEdits.invalidateContext(boundedEditState)
         persistedQueueStart = 0
+        persistedQueueEnd = items.lastIndex
         exoPlayer.setMediaItems(items, projected.currentIndex, projected.positionMs)
         startBoundedContinuationLoading(contextToken)
         return true
@@ -5996,20 +6032,26 @@ class PlaybackService : MediaLibraryService() {
      * tracks is more than it does anything with, but it decides that, not this.
      */
     private fun prefetchAround(player: ExoPlayer) {
+        // The listener's "Prefetch upcoming tracks" switch owns both read-ahead
+        // chains. Off means nothing beyond the track already playing is
+        // resolved or downloaded ahead of time.
+        if (!AppSettings.prefetchEnabled.value) {
+            cancelPrefetch()
+            return
+        }
         val nextIndex = player.nextMediaItemIndex
-        val upcomingItems = if (nextIndex != C.INDEX_UNSET) {
+        val upcomingAll = if (nextIndex != C.INDEX_UNSET) {
             val end = (nextIndex + AudioCache.QUEUE_DEPTH - 1).coerceAtMost(player.mediaItemCount - 1)
-            // A video about to be converted plays under another id, so every
-            // byte warmed for it now would be wasted. PCM tracks decode
-            // inside Go and never write to AudioCache either; prefetching
-            // them here would download the whole track a second time through
-            // the old loopback bridge.
             (nextIndex..end).map(player::getMediaItemAt)
-                .filterNot(MusicOnlyPlayback::wants)
-                .filterNot(::isPcmPlaybackItem)
         } else {
             emptyList()
         }
+        // PCM tracks decode inside Go and never write to AudioCache; they are
+        // warmed into Go's own scoped disk cache instead. Filtering them out
+        // here keeps the old loopback chain from downloading them a second time.
+        val upcomingItems = upcomingAll
+            .filterNot(MusicOnlyPlayback::wants)
+            .filterNot(::isPcmPlaybackItem)
         val upcomingSongs = upcomingItems.map { it.toSong() }
         // So whatever read-ahead writes for these can be named in the Cached
         // songs folder; its own requests carry nothing but an id.
@@ -6019,6 +6061,7 @@ class PlaybackService : MediaLibraryService() {
         // even when the read-ahead request hasn't changed: prepare is cached
         // and single-flight, so repeating it costs a map lookup.
         upcomingItems.take(2).forEach { warmAppleStream(it.mediaId, it) }
+        warmPcmUpcoming(upcomingAll)
         if (request == preferredPrefetchRequest) return
         preferredPrefetchRequest = request
 
@@ -6029,6 +6072,51 @@ class PlaybackService : MediaLibraryService() {
         }
 
         warm(upcomingSongs)
+    }
+
+    /**
+     * Hands the next PCM (Apple) track in the queue to Go's disk cache. The
+     * prefetch resolves and downloads the exact stream [PcmEngine] would open,
+     * so the transition starts from disk and the track stays playable offline.
+     * Only one prefetch runs at a time; a changed queue cancels the previous.
+     */
+    private fun warmPcmUpcoming(upcoming: List<MediaItem>) {
+        val target = upcoming.firstNotNullOfOrNull { item ->
+            item.localConfiguration?.uri?.let(PcmEligibility::askFor)
+        } ?: run {
+            cancelPcmPrefetch()
+            pcmPrefetchRequest = null
+            return
+        }
+        val key = "${target.trackId}|${target.quality}|${target.policy.toJson()}"
+        if (key == pcmPrefetchRequest) return
+        cancelPcmPrefetch()
+        pcmPrefetchRequest = key
+        val core = FujitoneCore.get(this)
+        pcmPrefetchJob = scope.launch(TrackLog.about(target.trackId)) {
+            // Let the playing track have the bandwidth first.
+            delay(PCM_PREFETCH_DELAY_MS)
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    core.pcmPrefetchBlocking("", target.trackId, target.quality, target.policy.toJson())
+                }
+            }.onFailure { e ->
+                if (pcmPrefetchRequest == key) pcmPrefetchRequest = null
+                if (e !is CancellationException) {
+                    TrackLog.d(
+                        "FujitoneStream",
+                        "pcm prefetch for ${target.trackId} failed: ${e.message}",
+                        about = target.trackId,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun cancelPcmPrefetch() {
+        pcmPrefetchJob?.cancel()
+        pcmPrefetchJob = null
+        runCatching { FujitoneCore.get(this).pcmCancelPrefetch() }
     }
 
     /** Whether [item] is a finite Apple track the Go PCM engine plays. */
@@ -6179,6 +6267,8 @@ class PlaybackService : MediaLibraryService() {
     /** Stops both rendition selection and byte read-ahead, and makes resume retry. */
     private fun cancelPrefetch() {
         preferredPrefetchRequest = null
+        pcmPrefetchRequest = null
+        cancelPcmPrefetch()
         AudioCache.cancel()
     }
 

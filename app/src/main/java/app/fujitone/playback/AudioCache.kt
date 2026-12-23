@@ -252,9 +252,14 @@ object AudioCache {
         // moves by mutating this evictor rather than reopening the cache —
         // see [DynamicLruCacheEvictor].
         scope.launch {
+            // The Go PCM engine's disk cache shares this same byte budget so
+            // one Settings control governs both caches.
+            val core = runCatching { app.fujitone.core.FujitoneCore.get(appContext) }.getOrNull()
+            runCatching { core?.pcmCacheConfigureBlocking(AppSettings.audioCacheLimitBytes.value) }
             AppSettings.audioCacheLimitBytes.collect { maxBytes ->
                 evictor.maxBytes = maxBytes
                 evictor.applyNow(cache)
+                runCatching { core?.pcmCacheConfigureBlocking(maxBytes) }
             }
         }
     }
@@ -295,6 +300,9 @@ object AudioCache {
         renditionKeys.clear()
         scope.launch {
             cache.keys.toList().forEach { runCatching { cache.removeResource(it) } }
+            // A clear from Settings means everything cached, including the
+            // Apple PCM engine's own streams.
+            runCatching { app.fujitone.core.FujitoneCore.get(appContext).pcmCacheClearBlocking() }
             _contentsChanged.value++
             withContext(Dispatchers.Main) { onComplete() }
         }

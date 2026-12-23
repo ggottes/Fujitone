@@ -43,6 +43,11 @@ type pcmSource struct {
 	open    playback.OpenStream
 	client  *http.Client
 	refresh func(context.Context) (*playback.Stream, error)
+	// keep runs once the whole stream has landed, after the file is closed
+	// and before s.done is set. Returning kept=true moves ownership of the
+	// file to the callback (s.path is cleared); false leaves the part for
+	// close to remove.
+	keep func(part string, n int64) (string, bool)
 
 	wg sync.WaitGroup
 }
@@ -56,6 +61,20 @@ func startPcmSource(
 	open playback.OpenStream,
 	client *http.Client,
 	refresh func(context.Context) (*playback.Stream, error),
+) (*pcmSource, error) {
+	return startPcmSourceKeep(parent, dir, url, size, headers, open, client, refresh, nil)
+}
+
+func startPcmSourceKeep(
+	parent context.Context,
+	dir string,
+	url string,
+	size int64,
+	headers http.Header,
+	open playback.OpenStream,
+	client *http.Client,
+	refresh func(context.Context) (*playback.Stream, error),
+	keep func(part string, n int64) (string, bool),
 ) (*pcmSource, error) {
 	if parent == nil {
 		parent = context.Background()
@@ -81,6 +100,7 @@ func startPcmSource(
 		open:    open,
 		client:  client,
 		refresh: refresh,
+		keep:    keep,
 	}
 	s.cond = sync.NewCond(&s.mu)
 	s.wg.Add(1)
@@ -153,12 +173,103 @@ func (s *pcmSource) run(ctx context.Context) {
 		}
 	}
 	s.mu.Lock()
+	s.err = playback.RedactURLs(err)
+	s.mu.Unlock()
+	if err == nil && s.keep != nil {
+		s.hand()
+	}
+	s.mu.Lock()
 	s.done = true
-	if s.err == nil {
-		s.err = playback.RedactURLs(err)
+	if s.err != nil {
+		s.err = playback.RedactURLs(s.err)
 	}
 	s.cond.Broadcast()
 	s.mu.Unlock()
+}
+
+// hand closes the part, offers it to keep, and reopens wherever it landed.
+// Mirrors player.Download.hand; Windows will not rename an open file, so no
+// reader may hold the old handle while keep runs (readAt holds s.mu).
+func (s *pcmSource) hand() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.keep == nil || s.path == "" {
+		return
+	}
+	part := s.path
+	// Windows refuses to rename a file that is still open, so the part must
+	// be closed before keep runs.
+	_ = s.file.Close()
+	path, kept := s.keep(part, s.n)
+	if path == "" {
+		path, kept = part, false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		f, err = os.Open(part)
+		if err != nil {
+			s.file = nil
+			if s.err == nil {
+				s.err = err
+			}
+			return
+		}
+		kept = false
+		path = part
+	}
+	s.file = f
+	if kept {
+		s.path = ""
+	} else {
+		s.path = path
+	}
+}
+
+// openCachedPcmSource wraps an already-complete cache file as a finished
+// source. No goroutine runs and close never removes the cache file.
+func openCachedPcmSource(f *os.File, size int64) *pcmSource {
+	s := &pcmSource{
+		file:   f,
+		n:      size,
+		size:   size,
+		done:   true,
+		cancel: func() {},
+	}
+	s.cond = sync.NewCond(&s.mu)
+	return s
+}
+
+// wait blocks until the transfer finishes or ctx is cancelled.
+func (s *pcmSource) wait(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.done && s.err == nil && ctx.Err() == nil {
+		stop := context.AfterFunc(ctx, func() {
+			s.mu.Lock()
+			s.cond.Broadcast()
+			s.mu.Unlock()
+		})
+		for !s.done && s.err == nil && ctx.Err() == nil {
+			s.cond.Wait()
+		}
+		stop()
+	}
+	if s.err != nil {
+		return s.err
+	}
+	if s.closed {
+		return context.Canceled
+	}
+	if !s.done {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return context.Canceled
+	}
+	return nil
 }
 
 func rangeTotal(value string, offset, length int64) (int64, error) {
@@ -403,10 +514,10 @@ func (s *pcmSource) readAt(p []byte, off int64, ctx context.Context) (int, error
 		}
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	avail := s.n - off
 	errDone := s.err
 	done := s.done
-	s.mu.Unlock()
 	if avail <= 0 {
 		if done && errDone != nil {
 			return 0, errDone
@@ -415,6 +526,12 @@ func (s *pcmSource) readAt(p []byte, off int64, ctx context.Context) (int, error
 			return 0, io.EOF
 		}
 		return 0, context.Canceled
+	}
+	if s.file == nil {
+		if errDone != nil {
+			return 0, errDone
+		}
+		return 0, io.EOF
 	}
 	n := int(min(int64(len(p)), avail))
 	got, rerr := s.file.ReadAt(p[:n], off)
@@ -445,8 +562,16 @@ func (s *pcmSource) close() {
 	s.cond.Broadcast()
 	s.mu.Unlock()
 	s.wg.Wait()
-	_ = s.file.Close()
-	_ = os.Remove(s.path)
+	s.mu.Lock()
+	file := s.file
+	path := s.path
+	s.mu.Unlock()
+	if file != nil {
+		_ = file.Close()
+	}
+	if path != "" {
+		_ = os.Remove(path)
+	}
 }
 
 // pcmSourceReader is the io.ReadSeeker go-flac/pcm consumes. Its position is
