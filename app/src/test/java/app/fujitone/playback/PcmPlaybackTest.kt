@@ -42,6 +42,8 @@ class PcmPlaybackTest {
         private val channels: Int = CHANNELS,
         private val reportedFrames: Long = totalFrames,
         private val durationMs: Long = 0L,
+        private val soundCheckGainDb: Double = 0.0,
+        private val renderedAs: String = "",
     ) : PcmEngine {
         private val lock = Object()
         private var position = 0L
@@ -76,6 +78,8 @@ class PcmPlaybackTest {
                 durationMs = durationMs,
                 frames = reportedFrames,
                 sampleFormat = "f32le-interleaved",
+                soundCheckGainDb = soundCheckGainDb,
+                renderedAs = renderedAs,
             )
         }
 
@@ -137,6 +141,8 @@ class PcmPlaybackTest {
         channels: Int = CHANNELS,
         frames: Long = FRAMES,
         durationMs: Long = 0L,
+        channelMask: Int = 0,
+        renderedAs: String = "",
     ) = PcmInfo(
         handle = 1L,
         id = "1",
@@ -151,6 +157,8 @@ class PcmPlaybackTest {
         durationMs = durationMs,
         frames = frames,
         sampleFormat = "f32le-interleaved",
+        renderedAs = renderedAs,
+        channelMask = channelMask,
     )
 
     private fun session(engine: FakePcmEngine) =
@@ -193,6 +201,68 @@ class PcmPlaybackTest {
         assertEquals(32, littleShort(h, 34))
         assertEquals("data", String(h, 36, 4, Charsets.US_ASCII))
         assertEquals(8000, littleInt(h, 40))
+    }
+
+    @Test
+    fun layoutBuildsExtensibleHeaderForMultichannel() {
+        val layout = PcmWavLayout(info(channels = 6, frames = 1000))
+        assertTrue(layout.extensible)
+        assertEquals(68, layout.headerSize)
+        assertEquals(0x60f, layout.channelMask)
+        assertEquals(24, layout.bytesPerFrame)
+        assertEquals(1000L * 24, layout.dataBytes)
+        assertEquals(68L + 24_000L, layout.totalBytes)
+
+        val h = layout.header
+        assertEquals("RIFF", String(h, 0, 4, Charsets.US_ASCII))
+        assertEquals(layout.totalBytes.toInt() - 8, littleInt(h, 4))
+        assertEquals("fmt ", String(h, 12, 4, Charsets.US_ASCII))
+        assertEquals(40, littleInt(h, 16))
+        assertEquals(0xFFFE, littleShort(h, 20))
+        assertEquals(6, littleShort(h, 22))
+        assertEquals(48_000, littleInt(h, 24))
+        assertEquals(48_000 * 24, littleInt(h, 28))
+        assertEquals(24, littleShort(h, 32))
+        assertEquals(32, littleShort(h, 34))
+        assertEquals(22, littleShort(h, 36))
+        assertEquals(32, littleShort(h, 38))
+        assertEquals(0x60f, littleInt(h, 40))
+        assertEquals(3, littleInt(h, 44))
+        assertEquals("data", String(h, 60, 4, Charsets.US_ASCII))
+        assertEquals(24_000, littleInt(h, 64))
+    }
+
+    @Test
+    fun layoutUsesValidEngineChannelMaskAndFallsBackOtherwise() {
+        val fromEngine = PcmWavLayout(info(channels = 8, channelMask = 0x63f))
+        assertEquals(0x63f, fromEngine.channelMask)
+        val wrongCount = PcmWavLayout(info(channels = 6, channelMask = 0x3))
+        assertEquals(0x60f, wrongCount.channelMask)
+        val stereo = PcmWavLayout(info(channels = 2, channelMask = 0x60f))
+        assertTrue(!stereo.extensible)
+        assertEquals(0x3, stereo.channelMask)
+        assertEquals(44, stereo.headerSize)
+    }
+
+    @Test
+    fun dataSourceServesExtensibleHeaderAndMultichannelFrames() {
+        val engine = FakePcmEngine(totalFrames = 10, channels = 6)
+        val s = session(engine)
+        val source = PcmWavDataSource(s, uri = null, trackId = "1")
+        val length = source.openAt(0L, C.LENGTH_UNSET.toLong())
+        assertEquals(68L + 10 * 24L, length)
+        val header = ByteArray(68)
+        var read = 0
+        while (read < header.size) {
+            val n = source.read(header, read, header.size - read)
+            assertTrue(n > 0)
+            read += n
+        }
+        assertEquals("data", String(header, 60, 4, Charsets.US_ASCII))
+        val payload = readAll(source, chunk = 13)
+        assertEquals(10 * 24, payload.size)
+        source.close()
+        s.close()
     }
 
     @Test
@@ -465,6 +535,31 @@ class PcmPlaybackTest {
         assertEquals(-1, littleInt(bytes, 40))
         source.close()
         s.close()
+    }
+
+    @Test
+    fun openingPcmDataSourceFeedsSoundCheckGainAndRenderFacts() {
+        AppleStreamResolver.resetForTest()
+        try {
+            val engine = FakePcmEngine(
+                soundCheckGainDb = -2.5,
+                renderedAs = "binaural",
+            )
+            val s = session(engine)
+            val source = PcmWavDataSource(s, uri = null, trackId = "pcm-check")
+            source.openAt(0L, C.LENGTH_UNSET.toLong())
+            val declared = app.fujitone.data.NerdStats.declaredFormat("pcm-check")
+            assertEquals("binaural", declared?.renderedAs)
+            assertEquals(-250, AppleStreamResolver.soundCheckGainMb("pcm-check"))
+            assertEquals(
+                -250,
+                AppleStreamResolver.soundCheckGainMb("pcm-check"),
+            )
+            source.close()
+            s.close()
+        } finally {
+            AppleStreamResolver.resetForTest()
+        }
     }
 
     @Test

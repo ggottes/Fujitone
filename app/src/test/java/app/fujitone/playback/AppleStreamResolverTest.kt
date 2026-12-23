@@ -99,6 +99,90 @@ class AppleStreamResolverTest {
     }
 
     @Test
+    fun qualityAsksForAtmosOnLosslessAndHiresToo() {
+        val settings = app.fujitone.data.settings.AppSettings
+        val savedMode = settings.atmosMode.value
+        val savedForced = app.fujitone.data.DeviceCodecs.forced
+        try {
+            app.fujitone.data.DeviceCodecs.forced = true
+            settings.atmosMode.value = app.fujitone.data.settings.AtmosMode.HEADPHONES
+            assertEquals("lossless+headphones", AppleStreamResolver.quality())
+
+            settings.audioQualityWifi.value = app.fujitone.data.settings.AudioQuality.HIRES
+            settings.audioQualityCellular.value = app.fujitone.data.settings.AudioQuality.HIRES
+            assertEquals("hires+headphones", AppleStreamResolver.quality())
+
+            settings.atmosMode.value = app.fujitone.data.settings.AtmosMode.SPEAKERS
+            assertEquals("hires+speakers", AppleStreamResolver.quality())
+
+            settings.atmosMode.value = app.fujitone.data.settings.AtmosMode.OFF
+            assertEquals("hires", AppleStreamResolver.quality())
+        } finally {
+            settings.atmosMode.value = savedMode
+            settings.audioQualityWifi.value = app.fujitone.data.settings.AudioQuality.LOSSLESS
+            settings.audioQualityCellular.value = app.fujitone.data.settings.AudioQuality.LOSSLESS
+            app.fujitone.data.DeviceCodecs.forced = savedForced
+        }
+    }
+
+    @Test
+    fun pcmRenderHintFollowsAtmosModeAndRoute() {
+        assertEquals("", AppleStreamResolver.pcmRenderFor(app.fujitone.data.settings.AtmosMode.OFF, app.fujitone.playback.AudioRouting.Kind.WIRED, false))
+        assertEquals("binaural", AppleStreamResolver.pcmRenderFor(app.fujitone.data.settings.AtmosMode.HEADPHONES, app.fujitone.playback.AudioRouting.Kind.WIRED, false))
+        assertEquals("downmix", AppleStreamResolver.pcmRenderFor(app.fujitone.data.settings.AtmosMode.SPEAKERS, app.fujitone.playback.AudioRouting.Kind.BLUETOOTH, false))
+        assertEquals(
+            "multichannel",
+            AppleStreamResolver.pcmRenderFor(app.fujitone.data.settings.AtmosMode.DOLBY_ATMOS, app.fujitone.playback.AudioRouting.Kind.HDMI, true),
+        )
+        assertEquals(
+            "binaural",
+            AppleStreamResolver.pcmRenderFor(app.fujitone.data.settings.AtmosMode.DOLBY_ATMOS, app.fujitone.playback.AudioRouting.Kind.WIRED, false),
+        )
+        assertEquals(
+            "downmix",
+            AppleStreamResolver.pcmRenderFor(app.fujitone.data.settings.AtmosMode.DOLBY_ATMOS, app.fujitone.playback.AudioRouting.Kind.PHONE, false),
+        )
+        assertEquals(
+            "binaural",
+            AppleStreamResolver.policyForQuality("lossless+headphones").render,
+        )
+        assertEquals(
+            "downmix",
+            AppleStreamResolver.policyForQuality("hires+speakers").render,
+        )
+    }
+
+    @Test
+    fun recordPcmSourceCarriesRenderModeAndSoundCheckGain() {
+        AppleStreamResolver.recordPcmSource(
+            "track-pcm",
+            app.fujitone.core.PcmInfo(
+                handle = 1L,
+                id = "track-pcm",
+                codec = "ec3",
+                container = "mp4",
+                requestedQuality = "lossless+headphones",
+                quality = "atmos-binaural",
+                fallbackReason = "",
+                sampleRate = 48_000,
+                channels = 2,
+                sourceBitDepth = 16,
+                durationMs = 1000L,
+                frames = 48_000L,
+                sampleFormat = "f32le-interleaved",
+                sourceBitRate = 256_000,
+                soundCheckGainDb = -3.0,
+                renderedAs = "binaural",
+            ),
+        )
+        val declared = app.fujitone.data.NerdStats.declaredFormat("track-pcm")
+        assertEquals("binaural", declared?.renderedAs)
+        assertTrue(declared?.isDolbyAtmos == true)
+        assertEquals("audio/eac3-joc", app.fujitone.data.NerdStats.displayMimeType("audio/raw", declared))
+        assertEquals(-300, AppleStreamResolver.soundCheckGainMb("track-pcm"))
+    }
+
+    @Test
     fun targetIsCachedPerTrackAndQuality() {
         val first = target("111", "high")
         val second = target("111", "high")

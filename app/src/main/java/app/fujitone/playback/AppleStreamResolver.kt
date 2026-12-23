@@ -12,6 +12,7 @@ import app.fujitone.data.StreamTarget
 import app.fujitone.data.TrackLog
 import app.fujitone.data.model.Song
 import app.fujitone.data.settings.AppSettings
+import app.fujitone.data.settings.AtmosMode
 import app.fujitone.data.settings.AudioQuality
 import app.fujitone.data.settings.QualityPolicyMode
 import kotlinx.coroutines.CancellationException
@@ -234,6 +235,9 @@ object AppleStreamResolver {
             sampleRate = target.sampleRate,
             sourceBitDepth = target.bitDepth,
             soundCheckGainDb = target.soundCheckGainDb,
+            renderedAs = target.renderedAs.ifBlank {
+                NerdStats.sourceRenderedAs(target.codec, target.quality)
+            },
         )
     }
 
@@ -250,6 +254,9 @@ object AppleStreamResolver {
             sampleRate = info.sampleRate,
             sourceBitDepth = info.sourceBitDepth,
             soundCheckGainDb = info.soundCheckGainDb,
+            renderedAs = info.renderedAs.ifBlank {
+                NerdStats.sourceRenderedAs(info.codec, info.quality)
+            },
         )
     }
 
@@ -260,6 +267,7 @@ object AppleStreamResolver {
         sampleRate: Int,
         sourceBitDepth: Int,
         soundCheckGainDb: Double,
+        renderedAs: String = "",
     ) {
         val normalized = codec.trim().lowercase().ifEmpty { null }
         val format = StreamFormat(
@@ -267,6 +275,7 @@ object AppleStreamResolver {
             kbps = sourceBitRate.takeIf { it > 0 }?.let { (it + 500) / 1000 },
             sampleRateHz = sampleRate.takeIf { it > 0 },
             bitDepth = sourceBitDepth.takeIf { it > 0 },
+            renderedAs = renderedAs.trim().lowercase(),
         )
         NerdStats.onSourceStream(trackId, format, "Apple Music")
         NerdStats.recordSource(trackId, "Apple Music")
@@ -350,16 +359,30 @@ object AppleStreamResolver {
         mode: QualityPolicyMode = AppSettings.qualityPolicyMode.value,
     ): AppleQualityPolicy {
         val policyMode = mode.appleMode()
+        val render = renderHint()
         return when (quality) {
-            AudioQuality.LOSSLESS -> AppleQualityPolicy(mode = policyMode, maxSampleRate = 48_000, maxBitDepth = 24)
-            AudioQuality.HIRES -> AppleQualityPolicy(mode = policyMode, maxSampleRate = 192_000, maxBitDepth = 24)
-            else -> AppleQualityPolicy(mode = policyMode)
+            AudioQuality.LOSSLESS -> AppleQualityPolicy(
+                mode = policyMode,
+                maxSampleRate = 48_000,
+                maxBitDepth = 24,
+                render = render,
+            )
+            AudioQuality.HIRES -> AppleQualityPolicy(
+                mode = policyMode,
+                maxSampleRate = 192_000,
+                maxBitDepth = 24,
+                render = render,
+            )
+            else -> AppleQualityPolicy(mode = policyMode, render = render)
         }
     }
 
     /**
      * The same policy for an Apple quality string carried by a playback URI
      * (`lossless`, `lossless+headphones`, `hires`, `atmos-binaural`, ...).
+     * The render hint follows the Atmos ask in the URI when it names one, so a
+     * queued `lossless+speakers` or `atmos-ec3` row renders as it was asked
+     * even if the global mode has moved since.
      */
     fun policyForQuality(
         quality: String,
@@ -367,12 +390,59 @@ object AppleStreamResolver {
     ): AppleQualityPolicy {
         val base = quality.substringBefore('+').substringBefore('-').trim().lowercase()
         val policyMode = mode.appleMode()
+        val render = renderHint(atmosModeOf(quality))
         return when {
             base == "lossless" || base == "lossless-fallback" ->
-                AppleQualityPolicy(mode = policyMode, maxSampleRate = 48_000, maxBitDepth = 24)
+                AppleQualityPolicy(
+                    mode = policyMode,
+                    maxSampleRate = 48_000,
+                    maxBitDepth = 24,
+                    render = render,
+                )
             base == "hires" || base == "hi-res" ->
-                AppleQualityPolicy(mode = policyMode, maxSampleRate = 192_000, maxBitDepth = 24)
-            else -> AppleQualityPolicy(mode = policyMode)
+                AppleQualityPolicy(
+                    mode = policyMode,
+                    maxSampleRate = 192_000,
+                    maxBitDepth = 24,
+                    render = render,
+                )
+            else -> AppleQualityPolicy(mode = policyMode, render = render)
+        }
+    }
+
+    /** The Atmos mode named by a quality string, or the current setting when it names none. */
+    private fun atmosModeOf(quality: String): AtmosMode {
+        val q = quality.trim().lowercase()
+        return when {
+            q.contains("headphones") || q.contains("binaural") -> AtmosMode.HEADPHONES
+            q.contains("speakers") || q.contains("downmix") -> AtmosMode.SPEAKERS
+            q.contains("ec3") || q.contains("ec-3") || q.contains("surround") || q.contains("native") ->
+                AtmosMode.DOLBY_ATMOS
+            else -> AppSettings.atmosMode.value
+        }
+    }
+
+    /** The PCM render hint for the current route and Atmos setting. */
+    internal fun renderHint(mode: AtmosMode = AppSettings.atmosMode.value): String =
+        pcmRenderFor(mode, AudioOutputStatus.current.value.routeKind, DeviceCodecs.surroundOutputSupported)
+
+    /**
+     * The Go PCM engine's render request for [mode] on a route of [routeKind].
+     * Pure so it can be tested without an audio stack; [multichannelOutput]
+     * says whether the route takes more than two channels.
+     */
+    internal fun pcmRenderFor(
+        mode: AtmosMode,
+        routeKind: AudioRouting.Kind,
+        multichannelOutput: Boolean,
+    ): String = when (mode) {
+        AtmosMode.OFF -> ""
+        AtmosMode.HEADPHONES -> "binaural"
+        AtmosMode.SPEAKERS -> "downmix"
+        AtmosMode.DOLBY_ATMOS -> when {
+            multichannelOutput -> "multichannel"
+            routeKind == AudioRouting.Kind.WIRED || routeKind == AudioRouting.Kind.BLUETOOTH -> "binaural"
+            else -> "downmix"
         }
     }
 
@@ -392,13 +462,12 @@ object AppleStreamResolver {
             AudioQuality.LOSSLESS -> "lossless"
             AudioQuality.HIRES -> "hires"
         }
-        // Apple answers the "+headphones" Atmos ask with a binaural AAC
-        // rendition for Atmos songs, even when the catalogue lists an ALAC
-        // lossless version. A lossless request therefore always asks for the
-        // plain level so the song actually plays as ALAC.
-        val lossless = base == "lossless" || base == "hires"
-        val atmos = !lossless && DeviceCodecs.atmosWanted
-        if (!atmos) return base
+        // Atmos stays requested on every rung, Lossless and Hi-Res included:
+        // the Go resolver offers the Atmos rendition first for a track that has
+        // one and falls back to ALAC at the chosen ceiling for a track that
+        // does not (`lossless+headphones`, `hires+speakers`, `lossless+ec3`).
+        // With Atmos mode Off the plain level is asked for and plays as ALAC.
+        if (!DeviceCodecs.atmosWanted) return base
         val suffix = AppSettings.atmosMode.value.ask
         return if (suffix.isEmpty()) base else "$base+$suffix"
     }

@@ -311,6 +311,11 @@ data class AppleQualityPolicy(
     val maxSampleRate: Int = 0,
     val maxBitDepth: Int = 0,
     val maxBitRate: Int = 0,
+    /**
+     * PCM engine render hint for an E-AC-3/JOC stream: `binaural`, `downmix`
+     * or `multichannel`. Empty leaves the engine's own default in place.
+     */
+    val render: String = "",
 ) {
     fun toJson(): String = ApplePolicyJson.encodeToString(serializer(), this)
 }
@@ -455,6 +460,7 @@ internal data class AppleStreamUrlDto(
     val policyMode: String = "",
     val soundCheckGainDb: Double = 0.0,
     val loudnessLkfs: Double = 0.0,
+    val renderedAs: String = "",
 )
 
 /** A playable stream: the URL the phone's player opens and the format facts beside it. */
@@ -478,4 +484,6 @@ data class StreamTarget(
     val soundCheckGainDb: Double = 0.0,
     /** The track's measured loudness in LKFS; 0 when unknown. */
     val loudnessLkfs: Double = 0.0,
+    /** Playback mode the source already applied: `binaural` or `downmix`. */
+    val renderedAs: String = "",
 )

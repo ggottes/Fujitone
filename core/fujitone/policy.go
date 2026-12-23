@@ -12,11 +12,43 @@ import (
 // qualityPolicyJSON is the bridge shape of playback.QualityPolicy. Kotlin
 // builds it from the active quality policy (Wi-Fi/cellular ask, data-saver
 // limits, device decode limits) and Go passes it straight to the resolver.
+// Render is an optional PCM-engine hint for how an EC-3/JOC stream should be
+// rendered: "binaural", "downmix", "multichannel" or "" (engine default).
 type qualityPolicyJSON struct {
 	Mode          string `json:"mode,omitempty"`
 	MaxSampleRate int    `json:"maxSampleRate,omitempty"`
 	MaxBitDepth   int    `json:"maxBitDepth,omitempty"`
 	MaxBitRate    int    `json:"maxBitRate,omitempty"`
+	Render        string `json:"render,omitempty"`
+}
+
+// pcmRender is the PCM engine's rendering request for EC-3/JOC streams.
+type pcmRender string
+
+const (
+	pcmRenderDefault      pcmRender = ""
+	pcmRenderBinaural     pcmRender = "binaural"
+	pcmRenderDownmix      pcmRender = "downmix"
+	pcmRenderMultichannel pcmRender = "multichannel"
+)
+
+func normalizePcmRender(raw string) (pcmRender, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "default", "auto":
+		return pcmRenderDefault, nil
+	case "binaural":
+		return pcmRenderBinaural, nil
+	case "downmix", "stereo":
+		return pcmRenderDownmix, nil
+	case "multichannel", "surround":
+		return pcmRenderMultichannel, nil
+	default:
+		return "", &Error{
+			Code:    CodeQuality,
+			Message: "The quality setting is not supported.",
+			Detail:  "invalid render mode " + raw,
+		}
+	}
 }
 
 func (p qualityPolicyJSON) toPlayback() (playback.QualityPolicy, error) {
@@ -61,19 +93,32 @@ func policyToJSON(p playback.QualityPolicy) qualityPolicyJSON {
 }
 
 func parseQualityPolicy(raw string) (playback.QualityPolicy, error) {
+	p, _, err := parseQualityPolicyWithRender(raw)
+	return p, err
+}
+
+func parseQualityPolicyWithRender(raw string) (playback.QualityPolicy, pcmRender, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || raw == "null" || raw == "{}" {
-		return playback.QualityPolicy{}, nil
+		return playback.QualityPolicy{}, pcmRenderDefault, nil
 	}
 	var p qualityPolicyJSON
 	if err := json.Unmarshal([]byte(raw), &p); err != nil {
-		return playback.QualityPolicy{}, &Error{
+		return playback.QualityPolicy{}, "", &Error{
 			Code:    CodeQuality,
 			Message: "The quality setting is not supported.",
 			Detail:  "quality policy: " + err.Error(),
 		}
 	}
-	return p.toPlayback()
+	policy, err := p.toPlayback()
+	if err != nil {
+		return playback.QualityPolicy{}, "", err
+	}
+	render, err := normalizePcmRender(p.Render)
+	if err != nil {
+		return playback.QualityPolicy{}, "", err
+	}
+	return policy, render, nil
 }
 
 // errQualityCode reports whether the resolver rejected the ask or the policy

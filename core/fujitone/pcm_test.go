@@ -2,6 +2,8 @@ package fujitone
 
 import (
 	"context"
+	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/SyngUp/amcore-hiro-go/playback"
+	"github.com/SyngUp/amcore-hiro-go/player"
 )
 
 func TestParseQualityPolicy(t *testing.T) {
@@ -44,6 +47,228 @@ func TestParseQualityPolicy(t *testing.T) {
 		if got.Mode != tc.mode || got.MaxSampleRate != tc.maxRate {
 			t.Fatalf("parseQualityPolicy(%q) = %+v, want mode=%q maxRate=%d", tc.raw, got, tc.mode, tc.maxRate)
 		}
+	}
+}
+
+func TestParseQualityPolicyRender(t *testing.T) {
+	cases := []struct {
+		raw     string
+		want    pcmRender
+		maxRate int
+		wantErr bool
+	}{
+		{"", pcmRenderDefault, 0, false},
+		{`{"render":"binaural"}`, pcmRenderBinaural, 0, false},
+		{`{"render":"downmix"}`, pcmRenderDownmix, 0, false},
+		{`{"render":"stereo"}`, pcmRenderDownmix, 0, false},
+		{`{"render":"multichannel","maxSampleRate":48000}`, pcmRenderMultichannel, 48000, false},
+		{`{"render":"surround"}`, pcmRenderMultichannel, 0, false},
+		{`{"render":"auto"}`, pcmRenderDefault, 0, false},
+		{`{"render":"nonsense"}`, "", 0, true},
+	}
+	for _, tc := range cases {
+		policy, render, err := parseQualityPolicyWithRender(tc.raw)
+		if tc.wantErr {
+			var fe *Error
+			if err == nil || !asError(err, &fe) || fe.Code != CodeQuality {
+				t.Fatalf("parseQualityPolicyWithRender(%q) error = %v, want code %q", tc.raw, err, CodeQuality)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("parseQualityPolicyWithRender(%q): %v", tc.raw, err)
+		}
+		if render != tc.want || policy.MaxSampleRate != tc.maxRate {
+			t.Fatalf("parseQualityPolicyWithRender(%q) = render %q rate %d, want %q %d", tc.raw, render, policy.MaxSampleRate, tc.want, tc.maxRate)
+		}
+	}
+}
+
+func TestSourceRenderedAs(t *testing.T) {
+	cases := []struct {
+		codec, quality, want string
+	}{
+		{"aac-binaural", "atmos-headphones", renderedBinaural},
+		{"aac", "atmos-binaural", renderedBinaural},
+		{"aac", "headphones", renderedBinaural},
+		{"aac-downmix", "atmos-speakers", renderedDownmix},
+		{"aac", "atmos-downmix", renderedDownmix},
+		{"aac", "speakers", renderedDownmix},
+		{"alac", "lossless", ""},
+		{"ec3", "atmos-ec3", ""},
+	}
+	for _, tc := range cases {
+		if got := sourceRenderedAs(tc.codec, tc.quality); got != tc.want {
+			t.Fatalf("sourceRenderedAs(%q, %q) = %q, want %q", tc.codec, tc.quality, got, tc.want)
+		}
+	}
+	st := &playback.Stream{Codec: "aac-binaural", Quality: "atmos-headphones", Type: "m4a"}
+	if out := toStreamJSONPolicy(st, "1", "catalog", "atmos-headphones", playback.QualityPolicy{}); out.RenderedAs != renderedBinaural {
+		t.Fatalf("streamJSON RenderedAs = %q, want binaural", out.RenderedAs)
+	}
+}
+
+type stubPCM struct {
+	rate, ch int
+	mask     uint32
+	length   int64
+	data     []float32
+	pos      int
+	chunk    int
+	seeked   int64
+	closed   bool
+}
+
+func (s *stubPCM) SampleRate() int                { return s.rate }
+func (s *stubPCM) Channels() int                  { return s.ch }
+func (s *stubPCM) ChannelMask() uint32            { return s.mask }
+func (s *stubPCM) Len() int64                     { return s.length }
+func (s *stubPCM) Close() error                   { s.closed = true; return nil }
+func (s *stubPCM) setReadContext(context.Context) {}
+
+func (s *stubPCM) SetPosition(frame int64) error {
+	s.seeked = frame
+	s.pos = min(len(s.data), int(frame)*s.ch)
+	return nil
+}
+
+func (s *stubPCM) Read(dst []float32) (int, error) {
+	if s.pos >= len(s.data) {
+		return 0, io.EOF
+	}
+	n := min(len(dst), len(s.data)-s.pos)
+	if s.chunk > 0 {
+		n = min(n, s.chunk)
+	}
+	copy(dst, s.data[s.pos:s.pos+n])
+	s.pos += n
+	if s.pos >= len(s.data) {
+		return n, io.EOF
+	}
+	return n, nil
+}
+
+func TestFoldPCM(t *testing.T) {
+	ch := 6
+	src := &stubPCM{
+		rate: 48000, ch: ch, mask: 0x60f, length: 2, chunk: 4,
+		data: []float32{
+			1, 2, 3, 4, 5, 6,
+			0.5, 0.25, 0, 0, 0, 0,
+		},
+	}
+	fold := newFoldPCM(src, src.mask)
+	if fold.Channels() != 2 || fold.ChannelMask() != 0x3 || fold.SampleRate() != 48000 || fold.Len() != 2 {
+		t.Fatalf("fold format: ch=%d mask=%#x rate=%d len=%d", fold.Channels(), fold.ChannelMask(), fold.SampleRate(), fold.Len())
+	}
+	all := readAllFrames(t, fold)
+	if len(all) != 4 {
+		t.Fatalf("folded samples = %d (%v), want 4", len(all), all)
+	}
+	const half = float32(math.Sqrt2 / 2)
+	want := []float32{
+		1 + half*3 + half*5,
+		2 + half*3 + half*6,
+		0.5, 0.25,
+	}
+	for i := range want {
+		if math.Abs(float64(all[i]-want[i])) > 1e-6 {
+			t.Fatalf("folded[%d] = %v, want %v", i, all[i], want[i])
+		}
+	}
+	if err := fold.SetPosition(1); err != nil {
+		t.Fatalf("SetPosition: %v", err)
+	}
+	if src.seeked != 1 {
+		t.Fatalf("underlying SetPosition = %d, want 1", src.seeked)
+	}
+	if err := fold.Close(); err != nil || !src.closed {
+		t.Fatalf("Close: err=%v closed=%v", err, src.closed)
+	}
+}
+
+func TestPcmMaskFallsBackByChannelCount(t *testing.T) {
+	if got := pcmMask(0, 6); got != 0x60f {
+		t.Fatalf("pcmMask(0, 6) = %#x, want 0x60f", got)
+	}
+	if got := pcmMask(0x60f, 6); got != 0x60f {
+		t.Fatalf("valid mask changed: %#x", got)
+	}
+	if got := pcmMask(0x3, 6); got != 0x60f {
+		t.Fatalf("mismatched mask kept: %#x", got)
+	}
+	if got := pcmMask(0, 2); got != 0x3 {
+		t.Fatalf("pcmMask(0, 2) = %#x, want 3", got)
+	}
+}
+
+func TestOpenMP4PCMEC3RenderModes(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "tones_48k_5p1_384k.eac3.mp4"))
+	if err != nil {
+		t.Fatalf("testdata: %v", err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", intToString(int64(len(raw))))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(raw)
+	}))
+	t.Cleanup(srv.Close)
+	st := &playback.Stream{
+		Type: "m4a", Codec: "ec3", Quality: "atmos-ec3", Atmos: true,
+		SampleRate: 48000, BitRate: 384000, RequestedQuality: "atmos-ec3",
+	}
+	cases := []struct {
+		name     string
+		render   pcmRender
+		wantMode string
+		wantCh   int
+		wantMask uint32
+	}{
+		{"default-binaural-fallback", pcmRenderDefault, renderedDownmix, 2, 0x3},
+		{"binaural-fallback", pcmRenderBinaural, renderedDownmix, 2, 0x3},
+		{"downmix", pcmRenderDownmix, renderedDownmix, 2, 0x3},
+		{"multichannel", pcmRenderMultichannel, renderedMultichannel, 6, 0x60f},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			dl := player.StartDownload(ctx, srv.URL, int64(len(raw)), nil, nil, player.DownloadOptions{Client: srv.Client()})
+			dec, mode, err := openMP4PCM(dl, st, tc.render, "")
+			if err != nil {
+				cancel()
+				dl.Close()
+				t.Fatalf("openMP4PCM: %v", err)
+			}
+			defer dec.Close()
+			if mode != tc.wantMode {
+				t.Fatalf("renderedAs = %q, want %q", mode, tc.wantMode)
+			}
+			if dec.SampleRate() != 48000 {
+				t.Fatalf("sample rate = %d", dec.SampleRate())
+			}
+			if dec.Channels() != tc.wantCh {
+				t.Fatalf("channels = %d, want %d", dec.Channels(), tc.wantCh)
+			}
+			if got := pcmMask(dec.ChannelMask(), dec.Channels()); got != tc.wantMask {
+				t.Fatalf("mask = %#x, want %#x", got, tc.wantMask)
+			}
+			all := readAllFrames(t, dec)
+			if len(all) < tc.wantCh*1024 {
+				t.Fatalf("decoded %d floats, want several frames", len(all))
+			}
+			peak := float32(0)
+			for _, v := range all {
+				if v > peak {
+					peak = v
+				} else if -v > peak {
+					peak = -v
+				}
+			}
+			if peak == 0 {
+				t.Fatal("decoded only silence")
+			}
+		})
 	}
 }
 

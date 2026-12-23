@@ -60,6 +60,11 @@ object NerdStats {
         val pcmDataRateKbps: Int? = null,
         /** The queue item this describes; see [publish]. */
         val mediaId: String? = null,
+        /**
+         * Real playback mode of an Atmos rendition: `binaural`, `downmix` or
+         * `multichannel`. Empty/null for plain stereo streams.
+         */
+        val renderedAs: String? = null,
     ) {
         /**
          * Whether what arrived is measurably worse than what was promised.
@@ -104,9 +109,9 @@ object NerdStats {
         val isLossless: Boolean
             get() = isLosslessMime(mimeType)
 
-        /** Dolby Atmos, carried as E-AC-3 JOC or AC-4; deliberately distinct from lossless. */
+        /** Dolby Atmos, carried as E-AC-3 JOC/AC-4 or already rendered by Apple; distinct from lossless. */
         val isDolbyAtmos: Boolean
-            get() = isDolbyAtmosMime(mimeType)
+            get() = isDolbyAtmosMime(mimeType) || !renderedAs.isNullOrBlank()
 
         /**
          * Whether this is better than CD quality — the line Tidal, Qobuz and
@@ -190,8 +195,34 @@ object NerdStats {
         mimeType != null &&
             (
                 mimeType.endsWith("eac3-joc") || mimeType.endsWith("eac3") ||
-                    mimeType.endsWith("ac4")
+                    mimeType.endsWith("ec3") || mimeType.endsWith("ac4") ||
+                    mimeType.endsWith("atmos-binaural") || mimeType.endsWith("atmos-downmix")
             )
+
+    /**
+     * The playback mode the source already applied (`binaural`/`downmix`) from
+     * its codec and resolved quality, matching the Go core's naming. Used for
+     * the non-PCM path (resolution facts, downloads, cached records).
+     */
+    fun sourceRenderedAs(codec: String?, quality: String?): String {
+        val c = codec?.trim()?.lowercase().orEmpty()
+        val q = quality?.trim()?.lowercase().orEmpty()
+        return when {
+            c == "aac-binaural" || q.contains("atmos-binaural") ||
+                q == "atmos-headphones" || q == "headphones" -> "binaural"
+            c == "aac-downmix" || q.contains("atmos-downmix") ||
+                q == "atmos-speakers" || q == "speakers" -> "downmix"
+            else -> ""
+        }
+    }
+
+    /** Human label for a playback mode reported as `renderedAs`. */
+    fun renderedLabel(renderedAs: String?): String? = when (renderedAs?.trim()?.lowercase()) {
+        "binaural" -> "Binaural"
+        "downmix" -> "Downmix"
+        "multichannel" -> "Multichannel"
+        else -> null
+    }
 
     fun isRawPcm(mimeType: String?): Boolean =
         mimeType != null && (mimeType == "audio/raw" || mimeType.endsWith("wav", ignoreCase = true) || mimeType == "audio/x-wav")
@@ -207,7 +238,7 @@ object NerdStats {
         return when (c) {
             "alac" -> "audio/alac"
             "flac" -> "audio/flac"
-            "aac", "mp4a", "mp4a-latm" -> "audio/mp4a-latm"
+            "aac", "mp4a", "mp4a-latm", "aac-binaural", "aac-downmix" -> "audio/mp4a-latm"
             "ec3", "ec-3", "eac3", "eac3-joc", "ec3-joc", "atmos-ec3", "dolby-atmos", "ec-3-joc" -> "audio/eac3-joc"
             "ac3", "ac-3" -> "audio/ac3"
             "opus" -> "audio/opus"

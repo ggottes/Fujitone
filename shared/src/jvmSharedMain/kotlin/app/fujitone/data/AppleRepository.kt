@@ -420,6 +420,7 @@ object AppleRepository {
                 policyMode = dto.policyMode,
                 soundCheckGainDb = dto.soundCheckGainDb,
                 loudnessLkfs = dto.loudnessLkfs,
+                renderedAs = dto.renderedAs,
             )
         }
     }

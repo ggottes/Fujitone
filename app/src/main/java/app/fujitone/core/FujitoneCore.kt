@@ -177,6 +177,10 @@ data class PcmInfo(
     val policyMode: String = "",
     val soundCheckGainDb: Double = 0.0,
     val loudnessLkfs: Double = 0.0,
+    /** Real playback mode produced by the PCM engine: binaural/downmix/multichannel. */
+    val renderedAs: String = "",
+    /** WAVEFORMATEXTENSIBLE speaker mask for multichannel output; 0 when unspecified. */
+    val channelMask: Int = 0,
 )
 
 /**
@@ -408,6 +412,8 @@ class FujitoneCore private constructor(private val core: Core) {
         policyMode = o.optString("policyMode"),
         soundCheckGainDb = o.optDouble("soundCheckGainDb", 0.0),
         loudnessLkfs = o.optDouble("loudnessLkfs", 0.0),
+        renderedAs = o.optString("renderedAs"),
+        channelMask = o.optInt("channelMask", 0),
     )
 
     /**

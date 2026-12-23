@@ -1437,12 +1437,18 @@ class PlaybackService : MediaLibraryService() {
                 ?.let { "${it / 1000}kbps" } ?: "bitrate n/a"
             val depth = measured.bitDepth?.let { "${it}-bit" } ?: "?-bit"
             val channels = measured.channels?.let { "${it}ch" } ?: "?ch"
+            val declared = NerdStats.declaredFormat(audioFormatFor)
+            val renderedMode = NerdStats.renderedLabel(declared?.renderedAs)
+            val modeSuffix = if (renderedMode != null) " renderedAs=$renderedMode" else ""
             TrackLog.i(
                 "DECODE",
-                "$audioFormatFor <- ${format.sampleMimeType} $khz $kbps $depth $channels",
+                "$audioFormatFor <- ${format.sampleMimeType} $khz $kbps $depth $channels$modeSuffix",
                 about = audioFormatFor,
             )
-            activeTrackIsDolbyAtmos = NerdStats.isDolbyAtmosMime(format.sampleMimeType)
+            activeTrackIsDolbyAtmos =
+                NerdStats.isDolbyAtmosMime(format.sampleMimeType) ||
+                    declared?.isDolbyAtmos == true ||
+                    NerdStats.isDolbyAtmosMime(NerdStats.displayMimeType(format.sampleMimeType, declared))
             applySpatialAudioEnabled()
             publishNerdStats()
             currentAudioInputFormat = format
@@ -5619,6 +5625,7 @@ class PlaybackService : MediaLibraryService() {
                 "audio/x-dff" -> "DFF"
                 else -> null
             },
+            renderedAs = declared?.renderedAs?.takeIf { it.isNotBlank() },
             mediaId = mediaId,
         ), expectedGeneration = generation)
     }

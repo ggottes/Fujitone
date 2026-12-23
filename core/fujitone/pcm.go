@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"math/bits"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -15,7 +16,33 @@ import (
 
 	"github.com/SyngUp/amcore-hiro-go/playback"
 	"github.com/SyngUp/amcore-hiro-go/player"
+	"github.com/SyngUp/amcore-hiro-go/player/spatial"
 )
+
+// Playback mode names reported as renderedAs: what the listener actually
+// gets after the source (Apple's binaural/downmix AAC, or the Go EC-3/JOC
+// renderer) is done with it.
+const (
+	renderedBinaural     = "binaural"
+	renderedDownmix      = "downmix"
+	renderedMultichannel = "multichannel"
+)
+
+// sourceRenderedAs names the render Apple already applied to a stream before
+// the PCM engine decodes it. Plain stereo/lossless renditions return "".
+func sourceRenderedAs(codec, quality string) string {
+	c := strings.ToLower(strings.TrimSpace(codec))
+	q := strings.ToLower(strings.TrimSpace(quality))
+	switch {
+	case c == "aac-binaural" || strings.Contains(q, "atmos-binaural") ||
+		q == "atmos-headphones" || q == "headphones":
+		return renderedBinaural
+	case c == "aac-downmix" || strings.Contains(q, "atmos-downmix") ||
+		q == "atmos-speakers" || q == "speakers":
+		return renderedDownmix
+	}
+	return ""
+}
 
 // streamJSON describes a resolved stream without leaking the signed URL to
 // the UI. The URL stays inside Go and is used only for the transfer.
@@ -44,6 +71,9 @@ type streamJSON struct {
 	// ISO BMFF loudness metadata when Apple supplies it.
 	SoundCheckGainDb float64 `json:"soundCheckGainDb,omitempty"`
 	LoudnessLkfs     float64 `json:"loudnessLkfs,omitempty"`
+	// RenderedAs is the playback mode the source already applied
+	// ("binaural"/"downmix") when Apple delivered an Atmos render.
+	RenderedAs string `json:"renderedAs,omitempty"`
 }
 
 func soundCheckFields(st *playback.Stream) (gainDb, lkfs float64) {
@@ -77,6 +107,7 @@ func toStreamJSONPolicy(st *playback.Stream, id string, kind string, quality str
 		PolicyMode:       string(policy.Mode),
 		SoundCheckGainDb: gainDb,
 		LoudnessLkfs:     lkfs,
+		RenderedAs:       sourceRenderedAs(st.Codec, st.Quality),
 	}
 	if out.RequestedQuality == "" {
 		out.RequestedQuality = quality
@@ -106,6 +137,7 @@ type streamURLJSON struct {
 	PolicyMode       string            `json:"policyMode,omitempty"`
 	SoundCheckGainDb float64           `json:"soundCheckGainDb,omitempty"`
 	LoudnessLkfs     float64           `json:"loudnessLkfs,omitempty"`
+	RenderedAs       string            `json:"renderedAs,omitempty"`
 }
 
 // streamURL resolves trackID and returns a playable URL plus format facts for
@@ -170,6 +202,7 @@ func (c *Core) streamURLPolicy(accountID, trackID, quality string, policy playba
 		PolicyMode:       base.PolicyMode,
 		SoundCheckGainDb: base.SoundCheckGainDb,
 		LoudnessLkfs:     base.LoudnessLkfs,
+		RenderedAs:       base.RenderedAs,
 	})
 }
 
@@ -245,6 +278,8 @@ type pcmInfo struct {
 	PolicyMode       string  `json:"policyMode,omitempty"`
 	SoundCheckGainDb float64 `json:"soundCheckGainDb,omitempty"`
 	LoudnessLkfs     float64 `json:"loudnessLkfs,omitempty"`
+	RenderedAs       string  `json:"renderedAs,omitempty"`
+	ChannelMask      uint32  `json:"channelMask,omitempty"`
 }
 
 // pcmDecoder is the format-independent face of the two decoders: the player's
@@ -252,6 +287,7 @@ type pcmInfo struct {
 type pcmDecoder interface {
 	SampleRate() int
 	Channels() int
+	ChannelMask() uint32
 	Len() int64
 	Read(dst []float32) (int, error)
 	SetPosition(frame int64) error
@@ -264,6 +300,7 @@ type mp4PCM struct {
 }
 
 func (m mp4PCM) setReadContext(ctx context.Context) { m.DecodedStream.SetReadContext(ctx) }
+func (m mp4PCM) ChannelMask() uint32                { return m.DecodedStream.ChannelMask() }
 
 type flacPCM struct {
 	dec      *flacpcm.Decoder
@@ -289,8 +326,9 @@ func newFlacPCM(r *pcmSourceReader) (*flacPCM, error) {
 	return &flacPCM{dec: dec, info: info, seekable: r.src.knownSize(), reader: r}, nil
 }
 
-func (f *flacPCM) SampleRate() int { return f.info.SampleRate }
-func (f *flacPCM) Channels() int   { return f.info.Channels }
+func (f *flacPCM) SampleRate() int     { return f.info.SampleRate }
+func (f *flacPCM) Channels() int       { return f.info.Channels }
+func (f *flacPCM) ChannelMask() uint32 { return 0 }
 
 func (f *flacPCM) Len() int64 {
 	if f.info.TotalSamples == 0 {
@@ -363,6 +401,253 @@ func (f *flacPCM) Read(dst []float32) (int, error) {
 
 func (f *flacPCM) Close() error { return nil }
 
+// defaultChannelMask is the WAVEFORMATEXTENSIBLE layout assumed for a
+// multichannel stream whose decoder does not report speaker positions. The
+// order matches what the player's EC-3 decoder produces (SMPTE 5.1/7.1).
+func defaultChannelMask(channels int) uint32 {
+	switch channels {
+	case 1:
+		return 0x4 // FC
+	case 2:
+		return 0x3 // FL FR
+	case 3:
+		return 0x7 // FL FR FC
+	case 4:
+		return 0x33 // FL FR BL BR
+	case 5:
+		return 0x37 // FL FR FC BL BR
+	case 6:
+		return 0x60f // FL FR FC LFE SL SR
+	case 7:
+		return 0x70f // FL FR FC LFE BC SL SR
+	case 8:
+		return 0x63f // FL FR FC LFE BL BR SL SR
+	}
+	return 0
+}
+
+// pcmMask keeps a decoder mask only when it describes exactly the channels
+// that are present; otherwise it falls back to the default layout.
+func pcmMask(mask uint32, channels int) uint32 {
+	if mask != 0 && mask>>18 == 0 && bits.OnesCount32(mask) == channels {
+		return mask
+	}
+	return defaultChannelMask(channels)
+}
+
+// foldWeights returns per-channel left/right gain pairs for a Lo/Ro stereo
+// fold of an interleaved stream in WAVEFORMATEXTENSIBLE order. LFE is left
+// out, the centre and surrounds go to both sides at -3 dB.
+func foldWeights(channels int, mask uint32) (wl, wr []float32) {
+	if mask == 0 || bits.OnesCount32(mask) != channels {
+		mask = defaultChannelMask(channels)
+	}
+	const half = float32(math.Sqrt2 / 2)
+	wl = make([]float32, 0, channels)
+	wr = make([]float32, 0, channels)
+	for bit := uint(0); bit < 18 && len(wl) < channels; bit++ {
+		if mask&(1<<bit) == 0 {
+			continue
+		}
+		var l, r float32
+		switch bit {
+		case 0: // FL
+			l = 1
+		case 1: // FR
+			r = 1
+		case 2, 8, 11, 16, 17: // FC, BC, TC, TFC, TBC
+			l, r = half, half
+		case 3: // LFE
+			l, r = 0, 0
+		case 4, 6, 9, 12, 14: // BL, FLC, SL, TFL, TBL
+			l = half
+		case 5, 7, 10, 13, 15: // BR, FRC, SR, TFR, TBR
+			r = half
+		default:
+			l, r = half, half
+		}
+		wl = append(wl, l)
+		wr = append(wr, r)
+	}
+	for len(wl) < channels {
+		wl = append(wl, half)
+		wr = append(wr, half)
+	}
+	return wl, wr
+}
+
+// foldPCM folds a multichannel decoder down to interleaved stereo.
+type foldPCM struct {
+	src  pcmDecoder
+	inCh int
+	wl   []float32
+	wr   []float32
+	buf  []float32
+	rem  []float32
+}
+
+func newFoldPCM(src pcmDecoder, mask uint32) *foldPCM {
+	inCh := src.Channels()
+	wl, wr := foldWeights(inCh, mask)
+	return &foldPCM{src: src, inCh: inCh, wl: wl, wr: wr}
+}
+
+func (f *foldPCM) SampleRate() int                    { return f.src.SampleRate() }
+func (f *foldPCM) Channels() int                      { return 2 }
+func (f *foldPCM) ChannelMask() uint32                { return 0x3 }
+func (f *foldPCM) Len() int64                         { return f.src.Len() }
+func (f *foldPCM) Close() error                       { return f.src.Close() }
+func (f *foldPCM) setReadContext(ctx context.Context) { f.src.setReadContext(ctx) }
+
+func (f *foldPCM) SetPosition(frame int64) error {
+	f.rem = f.rem[:0]
+	return f.src.SetPosition(frame)
+}
+
+func (f *foldPCM) Read(dst []float32) (int, error) {
+	framesWanted := len(dst) / 2
+	if framesWanted <= 0 || f.inCh <= 0 {
+		return 0, nil
+	}
+	need := framesWanted * f.inCh
+	if cap(f.buf) < need {
+		f.buf = make([]float32, need)
+	}
+	buf := f.buf[:need]
+	filled := 0
+	if len(f.rem) > 0 {
+		filled = copy(buf, f.rem)
+		f.rem = f.rem[:0]
+	}
+	var readErr error
+	for filled < need {
+		n, err := f.src.Read(buf[filled:])
+		filled += n
+		if err != nil {
+			readErr = err
+			break
+		}
+		if n == 0 || filled >= f.inCh {
+			break
+		}
+	}
+	frames := filled / f.inCh
+	if left := filled - frames*f.inCh; left > 0 {
+		f.rem = append(f.rem[:0], buf[frames*f.inCh:filled]...)
+	}
+	if frames == 0 {
+		return 0, readErr
+	}
+	out := 0
+	for i := 0; i < frames; i++ {
+		base := i * f.inCh
+		var l, r float32
+		for c := 0; c < f.inCh; c++ {
+			s := buf[base+c]
+			l += s * f.wl[c]
+			r += s * f.wr[c]
+		}
+		dst[out] = l
+		dst[out+1] = r
+		out += 2
+	}
+	return out, readErr
+}
+
+// isEC3Codec reports whether a resolved Apple stream is E-AC-3 (Atmos JOC or
+// plain 5.1/7.1), which the Go engine can render itself.
+func isEC3Codec(codec string) bool {
+	switch strings.ToLower(strings.TrimSpace(codec)) {
+	case "ec3", "eac3", "ec-3", "ec3-joc", "eac3-joc", "ec-3-joc", "atmos-ec3", "dolby-atmos":
+		return true
+	}
+	return false
+}
+
+func ec3Stream(st *playback.Stream) bool {
+	if st == nil {
+		return false
+	}
+	if isEC3Codec(st.Codec) {
+		return true
+	}
+	q := strings.ToLower(strings.TrimSpace(st.Quality))
+	return strings.Contains(q, "atmos-ec3") || strings.Contains(q, "atmos-headphones") ||
+		strings.Contains(q, "atmos-speakers")
+}
+
+func foldIfNeeded(dec pcmDecoder) pcmDecoder {
+	if dec.Channels() > 2 {
+		return newFoldPCM(dec, dec.ChannelMask())
+	}
+	return dec
+}
+
+// openMP4PCM opens a downloaded MP4 stream and applies the requested render.
+// It returns the decoder plus the playback mode actually produced:
+// Apple's own binaural/downmix AAC is passed through untouched, while an
+// EC-3/JOC stream is rendered by the Go engine (spatial binaural, spatial
+// 5.1 folded to stereo, or discrete multichannel up to 8 channels). Spatial
+// rendering needs JOC metadata and 48 kHz; when it is unavailable the plain
+// E-AC-3 decoder is used and a stereo fold still yields an honest downmix.
+func openMP4PCM(dl *player.Download, st *playback.Stream, render pcmRender, srcRender string) (pcmDecoder, string, error) {
+	if srcRender != "" {
+		ms, err := player.OpenMP4Stream(dl)
+		if err != nil {
+			return nil, "", err
+		}
+		return mp4PCM{DecodedStream: ms}, srcRender, nil
+	}
+	if !ec3Stream(st) {
+		ms, err := player.OpenMP4Stream(dl)
+		if err != nil {
+			return nil, "", err
+		}
+		return mp4PCM{DecodedStream: ms}, "", nil
+	}
+	want := render
+	if want == pcmRenderDefault {
+		want = pcmRenderBinaural
+	}
+	switch want {
+	case pcmRenderBinaural:
+		if ms, err := player.OpenSpatialMP4StreamWithOptions(dl, spatial.Binaural, spatial.BinauralOptions{}); err == nil {
+			return mp4PCM{DecodedStream: ms}, renderedBinaural, nil
+		}
+		ms, err := player.OpenMP4Stream(dl)
+		if err != nil {
+			return nil, "", err
+		}
+		return foldIfNeeded(mp4PCM{DecodedStream: ms}), renderedDownmix, nil
+	case pcmRenderMultichannel:
+		if ms, err := player.OpenSpatialMP4StreamWithOptions(dl, spatial.Surround71, spatial.BinauralOptions{}); err == nil {
+			dec := mp4PCM{DecodedStream: ms}
+			if dec.Channels() > 2 && dec.Channels() <= 8 {
+				return dec, renderedMultichannel, nil
+			}
+			return foldIfNeeded(dec), renderedDownmix, nil
+		}
+		ms, err := player.OpenMP4Stream(dl)
+		if err != nil {
+			return nil, "", err
+		}
+		dec := mp4PCM{DecodedStream: ms}
+		if dec.Channels() > 2 && dec.Channels() <= 8 {
+			return dec, renderedMultichannel, nil
+		}
+		return foldIfNeeded(dec), renderedDownmix, nil
+	default: // pcmRenderDownmix
+		if ms, err := player.OpenSpatialMP4StreamWithOptions(dl, spatial.Surround51, spatial.BinauralOptions{}); err == nil {
+			return foldIfNeeded(mp4PCM{DecodedStream: ms}), renderedDownmix, nil
+		}
+		ms, err := player.OpenMP4Stream(dl)
+		if err != nil {
+			return nil, "", err
+		}
+		return foldIfNeeded(mp4PCM{DecodedStream: ms}), renderedDownmix, nil
+	}
+}
+
 type pcmHandle struct {
 	// mu serializes decoder operations (Read, SetPosition, Close). Reads can
 	// block on the network; a seek cancels the in-flight read through
@@ -409,7 +694,7 @@ func (c *Core) PcmOpenPolicy(accountID, trackID, quality, policyJSON string) *Re
 	if id == "" {
 		return fail(&Error{Code: CodeSongID, Message: "This song cannot be played."})
 	}
-	policy, err := parseQualityPolicy(policyJSON)
+	policy, renderHint, err := parseQualityPolicyWithRender(policyJSON)
 	if err != nil {
 		return fail(err)
 	}
@@ -438,8 +723,9 @@ func (c *Core) PcmOpenPolicy(accountID, trackID, quality, policyJSON string) *Re
 	dlCtx, cancel := context.WithCancel(context.Background())
 
 	var (
-		dec pcmDecoder
-		src *pcmSource
+		dec        pcmDecoder
+		src        *pcmSource
+		renderedAs string
 	)
 	container := strings.ToLower(strings.TrimSpace(st.Type))
 	codec := strings.ToLower(strings.TrimSpace(st.Codec))
@@ -476,7 +762,8 @@ func (c *Core) PcmOpenPolicy(accountID, trackID, quality, policyJSON string) *Re
 			},
 		}
 		dl := player.StartDownload(dlCtx, st.URL, st.Size, nil, nil, opts)
-		ms, oerr := player.OpenMP4Stream(dl)
+		var oerr error
+		dec, renderedAs, oerr = openMP4PCM(dl, st, renderHint, sourceRenderedAs(st.Codec, st.Quality))
 		if oerr != nil {
 			cancel()
 			dl.Close()
@@ -485,7 +772,6 @@ func (c *Core) PcmOpenPolicy(accountID, trackID, quality, policyJSON string) *Re
 			}
 			return fail(oerr)
 		}
-		dec = mp4PCM{DecodedStream: ms}
 	}
 
 	gainDb, lkfs := soundCheckFields(st)
@@ -508,6 +794,8 @@ func (c *Core) PcmOpenPolicy(accountID, trackID, quality, policyJSON string) *Re
 		PolicyMode:       string(policy.Mode),
 		SoundCheckGainDb: gainDb,
 		LoudnessLkfs:     lkfs,
+		RenderedAs:       renderedAs,
+		ChannelMask:      pcmMask(dec.ChannelMask(), dec.Channels()),
 	}
 	if info.RequestedQuality == "" {
 		info.RequestedQuality = q

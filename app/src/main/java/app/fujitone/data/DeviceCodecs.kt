@@ -1,110 +1,122 @@
 package app.fujitone.data
 
+import android.content.Context
 import android.media.MediaCodecList
+import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import app.fujitone.data.settings.AppSettings
 import app.fujitone.data.settings.AtmosMode
+import app.fujitone.playback.AudioOutputStatus
+import app.fujitone.playback.AudioRouting
 import app.fujitone.playback.audio.bitperfect.BitPerfectOutput
 import java.util.Locale
 
 /**
- * What this particular phone can actually decode, asked once and remembered.
+ * What this particular phone can actually do with **Dolby Atmos**.
  *
- * One question so far, and it is the one the rest of the app is otherwise free
- * to ignore all the way to silence: **Dolby Atmos**. E-AC-3 is licensed, so its
- * decoder ships with the *vendor* image rather than with Android —
- * `c2.dolby.eac3.decoder` is present on the Samsung this was traced on and
- * absent on plenty of devices that look identical from up here. Nothing else in
- * the app ever asked, so an Atmos rendition was handed to the player on every
- * device alike.
+ * ## Where the audio is actually decoded
  *
- * Asked here, before the URL is returned, rather than left to the player,
- * because of how badly the player fails at it. A format no renderer supports is
- * not reliably an *error*: `DefaultTrackSelector` declines to select a track
- * whose support is `FORMAT_UNSUPPORTED_SUBTYPE`, the period then ends with no
- * renderer enabled, and the queue moves on — a song that skipped itself
- * instantly, with no exception for
- * [PlaybackService.recoverFrom][app.fujitone.playback.PlaybackService] to
- * recover from and nothing on screen to explain it. The other half of the time
- * it is a decoder-init failure, which recovers, but only by spending the
- * attempt budget and landing on YouTube. Both are worse than never offering the
- * rendition.
+ * Finite Apple tracks play through the Go PCM engine, whose E-AC-3/JOC decoder
+ * and render pipeline are compiled into `fujitone-core` and therefore exist on
+ * every device. That is the primary capability now: [softwareDecoder] and
+ * [renderPipeline] are constants of the build, not of the vendor image. The
+ * engine renders a JOC stream to binaural stereo for headphones, to a stereo
+ * Lo/Ro downmix, or to discrete multichannel output (up to 8 channels) when the
+ * route can take it, with a plain E-AC-3 fallback when spatial metadata or the
+ * sample rate is not usable.
  *
- * ### Getting the answer right
+ * ## Hardware decode and passthrough
  *
- * The verdict has to be the *renderer's* verdict, because the renderer is who
- * acts on it, and a hand-rolled second opinion that disagrees is worse than no
- * opinion at all — a false yes is the silent skip above, and a false no quietly
- * drops a capable flagship to YouTube for every Atmos track it will ever play.
- * So [MediaCodecUtil] is asked first: it is precisely what `MediaCodecSelector`
- * hands `MediaCodecAudioRenderer`, including Media3's per-device workarounds
- * and its blocklists for decoders that are advertised and don't work.
+ * The old route handed `audio/eac3-joc` straight to MediaCodec, which is
+ * licensed and ships with the *vendor* image rather than with Android. That
+ * answer is still useful as diagnostics ([hardwareDecoder]): a vendor decoder
+ * is what Android's own renderer would find, and [passthroughSupported] asks
+ * the current audio route whether it can receive the bitstream over HDMI/USB
+ * to a receiver. Passthrough is route-dependent (it changes the moment
+ * headphones are plugged in), so it is queried live and never cached.
  *
- * Both mime types are asked for. A decoder that declares plain `audio/eac3` can
- * carry a JOC stream — the height objects are dropped and what comes out is the
- * 5.1 core downmixed, which is a lesser render but not a failure — and Media3
- * will fall back to one for exactly that reason. Asking for only the JOC mime
- * would refuse Atmos on every device that ships the ordinary E-AC-3 decoder.
+ * [playsDolbyAtmos] is the single verdict every caller reads: true when the
+ * software decoder and render pipeline are present (always in this build) or
+ * when the current route supports passthrough. The [forced] seam lets a test
+ * or a diagnostic stand in for a device without support.
  *
- * [MediaCodecList] is then a backstop rather than the primary answer, for the
- * case where the Media3 query throws (`DecoderQueryException` is a real
- * outcome on a device whose codec list is malformed). `REGULAR_CODECS`
- * deliberately, not `ALL_CODECS`: the extra entries in the full list exist only
- * for specific configurations, and counting them is how you end up saying yes
- * to a decoder the renderer will not be given.
+ * ## Explaining a refusal
  *
- * ### What this does not cover
- *
- * Passthrough. A phone with no decoder at all can still send E-AC-3 to a
- * receiver that has one, over HDMI or a capable USB interface, and Media3 will
- * do that when `AudioCapabilities` says the *current route* supports the
- * encoding. That answer changes when headphones are plugged in, so it cannot be
- * cached, and it is false on a phone's own speaker and over Bluetooth — which
- * is where this app is listened to. The cost of leaving it out is that someone
- * running a phone into an AVR sees the toggle greyed out; the cost of putting
- * it in is a capability that flickers with the audio route. Left out knowingly.
+ * When [playsDolbyAtmos] is false, [unavailableReason] says which leg is
+ * missing rather than leaving the greyed-out option unexplained. Streaming
+ * also refuses Atmos for reasons that are not codec related: bit-perfect output
+ * is stereo-only and bypasses the mixer, and the listener may have switched
+ * Atmos off. [atmosRefusal] names those for the log.
  */
 object DeviceCodecs {
 
     private const val TAG = "Fujitone"
 
-    /**
-     * E-AC-3 JOC, and the plain E-AC-3 core it degrades to. Either decoder is
-     * enough to say yes — see the note on fallback above. Spelt out rather
-     * than taken from Media3's `MimeTypes`, so that everything outside
-     * [media3Decoders] stays clear of the unstable API surface.
-     */
+    /** E-AC-3 JOC, and the plain E-AC-3 core it degrades to. */
     private val DOLBY_MIMES = listOf("audio/eac3-joc", "audio/eac3")
 
     @Volatile
     private var probed: Boolean? = null
 
     /**
-     * Test seam, and the field override of last resort. The decision that
-     * depends on this lives in [ModuleSource.unplayable] and is tested
-     * directly; this exists so a caller can stand in for a device without a
-     * decoder.
+     * Test seam, and the field override of last resort. `true`/`false` replaces
+     * the capability verdict so a caller can stand in for a device without
+     * support.
      */
     @Volatile
     internal var forced: Boolean? = null
 
-    /**
-     * Whether an E-AC-3 (JOC) stream would find a decoder on this device.
-     *
-     * Answered once per process and cached: the codec list cannot change while
-     * the app is running, and the query is not free — a `MediaCodecList` walk
-     * costs tens of milliseconds, on a path that is otherwise holding up audio.
-     */
-    val playsDolbyAtmos: Boolean
-        get() = forced ?: probed ?: probe().also { probed = it }
+    /** The Go PCM engine's E-AC-3/JOC decoder is part of this build. */
+    val softwareDecoder: Boolean = true
+
+    /** The Go PCM engine can render EC-3 to binaural, downmix or multichannel. */
+    val renderPipeline: Boolean = true
 
     /**
-     * Whether sources should be asked for Dolby Atmos at all: this phone can
-     * decode it, the listener has it on, and no bit-perfect output is ready
-     * to take the music. Bit-perfect output carries stereo PCM only and
-     * bypasses the mixer where Atmos is rendered, so an Atmos track would
-     * only fall back to normal output; the stereo lossless version plays
+     * Whether a vendor E-AC-3 decoder exists on this device, by the same
+     * Media3 query the renderer would use, with the platform codec list as a
+     * fallback. Answered once per process.
+     */
+    val hardwareDecoder: Boolean
+        get() = probed ?: probe().also { probed = it }
+
+    /**
+     * Whether the *current* output route accepts an E-AC-3 JOC bitstream for
+     * passthrough (HDMI or a capable USB interface). Queried live because the
+     * answer changes with the route. False when there is no Android context
+     * (unit tests) or the query fails.
+     */
+    val passthroughSupported: Boolean
+        get() {
+            val context = AppSettings.appContext ?: return false
+            return runCatching { probePassthrough(context) }
+                .onFailure { TrackLog.w(TAG, "Dolby Atmos passthrough probe failed — ${it.message}") }
+                .getOrDefault(false)
+        }
+
+    /**
+     * Whether this device can play Dolby Atmos (E-AC-3/JOC) at all: the Go
+     * decoder + render pipeline, or bitstream passthrough on the active route.
+     */
+    val playsDolbyAtmos: Boolean
+        get() = forced ?: ((softwareDecoder && renderPipeline) || passthroughSupported)
+
+    /** Why [playsDolbyAtmos] is false, or null when Atmos is available. */
+    fun unavailableReason(): String? {
+        if (playsDolbyAtmos) return null
+        if (!softwareDecoder) return "the E-AC-3 decoder is not in this build"
+        if (!renderPipeline) return "the PCM render pipeline is not in this build"
+        if (!passthroughSupported) return "no E-AC-3 decoder and no passthrough-capable output route"
+        return "Dolby Atmos support is disabled on this device"
+    }
+
+    /**
+     * Whether sources should be asked for Dolby Atmos at all: the device can
+     * play it, the listener has it on, and no bit-perfect output is ready to
+     * take the music. Bit-perfect output carries stereo PCM only and bypasses
+     * the mixer where Atmos is rendered, so the stereo lossless version plays
      * bit-perfect instead.
      */
     val atmosWanted: Boolean
@@ -112,8 +124,8 @@ object DeviceCodecs {
 
     /**
      * Whether the chosen [AtmosMode] can be honoured by this phone at all.
-     * Binaural and downmix are stereo AAC, which every device plays; the native
-     * E-AC-3/JOC mode needs the Dolby decoder [playsDolbyAtmos] probes for.
+     * Binaural and downmix are stereo AAC renders handled anywhere; the native
+     * E-AC-3/JOC mode needs [playsDolbyAtmos].
      */
     private val atmosModeAllowed: Boolean
         get() {
@@ -126,19 +138,54 @@ object DeviceCodecs {
         BitPerfectOutput.ready.value -> "which bit-perfect output cannot carry"
         AppSettings.atmosMode.value == AtmosMode.OFF -> "which is switched off in Settings"
         AppSettings.atmosMode.value == AtmosMode.DOLBY_ATMOS && !playsDolbyAtmos ->
-            "which this device has no decoder for"
+            "which this device cannot play: ${unavailableReason() ?: "unknown reason"}"
         else -> "which is switched off in Settings"
     }
 
     /**
-     * Yes on anything that cannot be established.
-     *
-     * A probe that fails outright is exotic and an unsupported device is not,
-     * but the cost of the two mistakes is not symmetric: guessing "no" on a
-     * capable flagship silently drops it from the tier it is paying for and
-     * greys out the switch that would restore it, while guessing "yes" only
-     * restores the behaviour that shipped before any of this existed. So the
-     * uncertain case keeps the old behaviour.
+     * Whether the active output route can take more than two channels, so a
+     * multichannel PCM render would be heard as discrete channels rather than
+     * folded by the mixer. Cached per route snapshot; re-probed when the route
+     * changes. False without an Android context.
+     */
+    val surroundOutputSupported: Boolean
+        get() {
+            val context = AppSettings.appContext ?: return false
+            val snapshot = AudioOutputStatus.current.value
+            val key = "${snapshot.routeKind}:${snapshot.activeDeviceId}:${snapshot.deviceName}:${snapshot.isUsb}"
+            surroundCache?.let { if (it.first == key) return it.second }
+            val supported = runCatching {
+                AudioCapabilities.getCapabilities(context).maxChannelCount > 2
+            }.getOrElse { false }
+            surroundCache = key to supported
+            return supported
+        }
+
+    /** True when the route is headphone-shaped (wired or Bluetooth). */
+    val headphonesRoute: Boolean
+        get() {
+            val kind = AudioOutputStatus.current.value.routeKind
+            return kind == AudioRouting.Kind.WIRED || kind == AudioRouting.Kind.BLUETOOTH
+        }
+
+    @Volatile
+    private var surroundCache: Pair<String, Boolean>? = null
+
+    @UnstableApi
+    private fun probePassthrough(context: Context): Boolean {
+        val format = Format.Builder()
+            .setSampleMimeType("audio/eac3-joc")
+            .setChannelCount(6)
+            .setSampleRate(48_000)
+            .build()
+        return AudioCapabilities.getCapabilities(context).isPassthroughPlaybackSupported(format)
+            .also { TrackLog.d(TAG, "Dolby Atmos passthrough on this route: $it") }
+    }
+
+    /**
+     * Yes on anything that cannot be established, as the hardware probe did
+     * before: the cost of guessing "no" on a capable device is losing a tier it
+     * pays for, while guessing "yes" keeps the old behaviour.
      */
     private fun probe(): Boolean {
         val viaMedia3 = media3Decoders()
@@ -157,17 +204,14 @@ object DeviceCodecs {
         }.map {
             it.isNotEmpty()
         }.getOrElse {
-            TrackLog.w(TAG, "could not read the codec list; assuming Dolby Atmos plays — ${it.message}")
+            TrackLog.w(TAG, "could not read the codec list; assuming a hardware Dolby Atmos decoder exists — ${it.message}")
             true
         }
     }
 
     /**
      * The decoders Media3 itself would offer the renderer for an Atmos stream,
-     * by name, or null if the query failed and the caller should fall back to
-     * the platform's own list.
-     *
-     * Isolated so the unstable-API surface is one function wide.
+     * by name, or null if the query failed.
      */
     @UnstableApi
     private fun media3Decoders(): List<String>? = runCatching {

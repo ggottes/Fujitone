@@ -17,6 +17,8 @@ import app.fujitone.core.CoreException
 import app.fujitone.core.FujitoneCore
 import app.fujitone.core.PcmInfo
 import app.fujitone.data.AppleQualityPolicy
+import app.fujitone.data.NerdStats
+import app.fujitone.data.TrackLog
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.nio.ByteBuffer
@@ -145,6 +147,21 @@ internal class PcmWavLayout(val info: PcmInfo) {
     val bytesPerFrame: Int = channels * 4
     val blockAlign: Int = bytesPerFrame
 
+    /** More than two channels need WAVEFORMATEXTENSIBLE to carry speaker positions. */
+    val extensible: Boolean = channels > 2
+
+    /** WAVEFORMATEXTENSIBLE speaker mask (WAV bit order) for [channels]. */
+    val channelMask: Int = if (!extensible) {
+        if (channels == 1) MASK_MONO else MASK_STEREO
+    } else {
+        val reported = info.channelMask
+        if (reported != 0 && (reported ushr 18) == 0 && Integer.bitCount(reported) == channels) {
+            reported
+        } else {
+            defaultChannelMask(channels)
+        }
+    }
+
     /**
      * The advertised frame count. FLAC without STREAMINFO total samples
      * reports -1, so fall back to duration; if both are absent the data size
@@ -164,9 +181,10 @@ internal class PcmWavLayout(val info: PcmInfo) {
         else -> -1L
     }
 
-    val rf64: Boolean = dataBytes > MAX_RIFF_DATA_BYTES
+    val rf64: Boolean = dataBytes > (MAX_RIFF_DATA_BYTES - if (extensible) EXTENSIBLE_EXTRA_BYTES else 0)
 
-    val headerSize: Int = if (rf64) RF64_HEADER_BYTES else RIFF_HEADER_BYTES
+    val headerSize: Int = (if (rf64) RF64_HEADER_BYTES else RIFF_HEADER_BYTES) +
+        if (extensible) EXTENSIBLE_EXTRA_BYTES else 0
 
     val header: ByteArray = buildHeader()
 
@@ -192,19 +210,25 @@ internal class PcmWavLayout(val info: PcmInfo) {
             buffer.putInt(0)
         } else {
             buffer.put(ascii("RIFF"))
-            val riffSize = if (dataBytes >= 0) 36L + dataBytes else 0xFFFFFFFFL
+            val riffSize = if (dataBytes >= 0) headerSize.toLong() - 8L + dataBytes else 0xFFFFFFFFL
             buffer.putInt(riffSize.toInt())
             buffer.put(ascii("WAVE"))
         }
         buffer.put(ascii("fmt "))
-        buffer.putInt(16)
-        buffer.putShort(3) // WAVE_FORMAT_IEEE_FLOAT
+        buffer.putInt(if (extensible) 40 else 16)
+        buffer.putShort(if (extensible) 0xFFFE.toShort() else 3) // WAVE_FORMAT_EXTENSIBLE / IEEE_FLOAT
         buffer.putShort(channels.toShort())
         buffer.putInt(sampleRate)
         val byteRate = sampleRate.toLong() * bytesPerFrame
         buffer.putInt(byteRate.toInt())
         buffer.putShort(blockAlign.toShort())
         buffer.putShort(32)
+        if (extensible) {
+            buffer.putShort(22) // cbSize
+            buffer.putShort(32) // wValidBitsPerSample == wBitsPerSample, required by Media3
+            buffer.putInt(channelMask)
+            buffer.put(FLOAT_SUBFORMAT_GUID)
+        }
         buffer.put(ascii("data"))
         if (rf64) {
             buffer.putInt(0xFFFFFFFF.toInt())
@@ -220,8 +244,34 @@ internal class PcmWavLayout(val info: PcmInfo) {
         const val RIFF_HEADER_BYTES = 44
         const val RF64_HEADER_BYTES = 80
 
+        /** Extra fmt bytes a WAVEFORMATEXTENSIBLE header carries over canonical WAV. */
+        const val EXTENSIBLE_EXTRA_BYTES = 24
+
+        const val MASK_MONO = 0x4
+        const val MASK_STEREO = 0x3
+
+        /** KSDATAFORMAT_SUBTYPE_IEEE_FLOAT in GUID on-disk byte order. */
+        private val FLOAT_SUBFORMAT_GUID = byteArrayOf(
+            0x03, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x10, 0x00,
+            -0x80, 0x00, 0x00, -0x56, 0x00, 0x38, -0x65, 0x71,
+        )
+
         /** Largest data chunk that still fits a RIFF header's 32-bit RIFF size. */
         const val MAX_RIFF_DATA_BYTES = 0xFFFFFFFFL - 36L
+
+        /** Standard WAV speaker layouts matching the Go PCM engine's defaults. */
+        fun defaultChannelMask(channels: Int): Int = when (channels) {
+            1 -> 0x4
+            2 -> 0x3
+            3 -> 0x7
+            4 -> 0x33
+            5 -> 0x37
+            6 -> 0x60f
+            7 -> 0x70f
+            8 -> 0x63f
+            else -> 0
+        }
     }
 }
 
@@ -272,6 +322,15 @@ internal class PcmSession(
                     info = opened
                     handle = opened.handle
                     decoderFrame = 0L
+                    val mode = NerdStats.renderedLabel(opened.renderedAs) ?: "Stereo"
+                    TrackLog.i(
+                        "DECODE",
+                        "PCM $trackId <- ${NerdStats.sourceMimeType(opened.codec) ?: opened.codec} " +
+                            "${opened.quality.ifBlank { opened.requestedQuality }} " +
+                            "renderedAs=$mode ${opened.sampleRate}Hz ${opened.channels}ch " +
+                            "mask=0x${Integer.toHexString(opened.channelMask)}",
+                        about = trackId,
+                    )
                     opened
                 }
             }).also { opening = it }

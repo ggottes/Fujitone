@@ -324,4 +324,41 @@ class AudioPipelineTest {
         assertEquals("Resampler", type)
         assertEquals("Resampled", quality)
     }
+
+    @Test
+    fun `rendered playback mode names the Atmos mode in format and stats`() {
+        val binaural = StreamFormat(codec = "aac-binaural", renderedAs = "binaural")
+        assertTrue(binaural.isDolbyAtmos)
+        assertEquals("Dolby Atmos \u00b7 Binaural", binaural.summary)
+
+        val ec3 = StreamFormat(codec = "ec3", renderedAs = "downmix")
+        assertTrue(ec3.isDolbyAtmos)
+        assertEquals("Dolby Atmos \u00b7 Downmix", ec3.summary)
+
+        val multichannel = StreamFormat(codec = "ec3", renderedAs = "multichannel")
+        assertEquals("Dolby Atmos \u00b7 Multichannel", multichannel.summary)
+
+        assertEquals("binaural", NerdStats.sourceRenderedAs("aac-binaural", "atmos-binaural"))
+        assertEquals("downmix", NerdStats.sourceRenderedAs("aac-downmix", "atmos-downmix"))
+        assertEquals("", NerdStats.sourceRenderedAs("ec3", "lossless+headphones"))
+        assertEquals("Binaural", NerdStats.renderedLabel("binaural"))
+        assertEquals("Multichannel", NerdStats.renderedLabel("multichannel"))
+
+        val snapshot = NerdStats.Snapshot(
+            mimeType = "audio/eac3-joc",
+            bitrateKbps = 256,
+            sampleRateHz = 48_000,
+            channels = 2,
+            renderedAs = "binaural",
+        )
+        assertTrue(snapshot.isDolbyAtmos)
+        assertFalse(snapshot.isLossless)
+        assertEquals(
+            "audio/mp4a-latm",
+            NerdStats.displayMimeType(
+                "audio/raw",
+                StreamFormat(codec = "aac-binaural", renderedAs = "binaural"),
+            ),
+        )
+    }
 }

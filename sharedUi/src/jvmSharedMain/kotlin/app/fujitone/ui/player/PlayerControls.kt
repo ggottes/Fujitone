@@ -2357,7 +2357,8 @@ private fun LosslessOrStats(
             modifier = modifier,
         )
         nerdStats?.isDolbyAtmos == true -> LosslessLabel(
-            text = "Dolby Atmos",
+            text = NerdStats.renderedLabel(nerdStats.renderedAs)
+                ?.let { "Dolby Atmos \u00b7 $it" } ?: "Dolby Atmos",
             animated = true,
             iconPainter = painterResource(Res.drawable.ic_dolby_atmos),
             modifier = modifier,
@@ -2534,6 +2535,7 @@ private fun ShimmerText(
 private fun NerdStats.Snapshot.describe(): String? {
     val parts = buildList {
         codecLabel(mimeType)?.let(::add)
+        NerdStats.renderedLabel(renderedAs)?.let(::add)
         bitDepth?.let { add(stringResource(Res.string.bit_depth, it)) }
         sampleRateHz?.let { add(NerdStats.megahertzLabel(it) ?: "%.1f kHz".format(Locale.ROOT, it / 1000f)) }
         bitrateKbps?.let { add("$it kbps") }
@@ -2559,6 +2561,10 @@ private fun codecLabel(mimeType: String?): String? = when {
     mimeType.endsWith("mpeg") -> "MP3"
     mimeType.endsWith("flac") -> "FLAC"
     mimeType.endsWith("alac") -> "ALAC"
+    mimeType.endsWith("eac3-joc") || mimeType.endsWith("ec3-joc") -> "Dolby Atmos"
+    mimeType.endsWith("eac3") || mimeType.endsWith("ec3") || mimeType.endsWith("/ac3") -> "Dolby Digital"
+    mimeType.endsWith("ac4") -> "AC-4"
+    mimeType.endsWith("dsd") -> "DSD"
     else -> mimeType.substringAfter('/').uppercase(Locale.ROOT)
 }
 
