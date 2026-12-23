@@ -150,6 +150,24 @@ object DownloadStore {
     fun availableBytes(context: Context): Long = StatFs(freeSpacePath(context)).availableBytes
 
     /**
+     * Size of one saved download, for the storage breakdown in Settings.
+     *
+     * A file:// download answers from the filesystem; a MediaStore row answers
+     * from its open descriptor, whose length is the column Android filled in
+     * when the row was committed. Anything that cannot answer counts as zero
+     * rather than failing the whole breakdown.
+     */
+    fun sizeOf(context: Context, uri: Uri): Long = runCatching {
+        if (uri.scheme == "file") {
+            uri.path?.let { File(it).length() }?.coerceAtLeast(0L) ?: 0L
+        } else {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
+                descriptor.length.coerceAtLeast(0L)
+            } ?: 0L
+        }
+    }.getOrDefault(0L)
+
+    /**
      * Fail a transfer that cannot finish, before it writes the bytes it would
      * have to throw away.
      *

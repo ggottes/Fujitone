@@ -3391,7 +3391,6 @@ private fun BitChordApp(
                                     onSignIn = {
                                         navigator.clear()
                                     },
-                                    onSignOut = { viewModel.signOut() },
                                     onAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
                                     onEqualizer = { navigator.push(AppRoute.Equalizer) },
                                     onOpenReplay = {
@@ -3411,6 +3410,12 @@ private fun BitChordApp(
                                     onEditProxy = { showProxyEditor = true },
                                     onConfirmBitPerfect = { confirmBitPerfect = it },
                                     onConfirmFixedVolume = { confirmFixedVolume = true },
+                                    onHistory = {
+                                        navigator.push(AppRoute.History)
+                                        viewModel.loadHistory()
+                                    },
+                                    onDriveDevices = { navigator.push(AppRoute.DriveDevices) },
+                                    onShowUpdate = { showUpdateDialog = true },
                                     contentPadding = listPadding,
                                 )
                             } else if (page != null) {

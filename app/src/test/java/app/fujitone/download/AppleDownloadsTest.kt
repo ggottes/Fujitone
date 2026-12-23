@@ -45,6 +45,40 @@ class AppleDownloadsTest {
         assertEquals("efficient", AppleDownloads.qualityFor(DownloadQuality.STANDARD))
         assertEquals("high", AppleDownloads.qualityFor(DownloadQuality.HIGH))
         assertEquals("lossless", AppleDownloads.qualityFor(DownloadQuality.LOSSLESS))
+        assertEquals("hires", AppleDownloads.qualityFor(DownloadQuality.HIRES))
+    }
+
+    @Test
+    fun downloadAskFollowsQualityAndAtmosMode() {
+        assertEquals("lossless", AppleDownloads.qualityAskFor(DownloadQuality.LOSSLESS, app.fujitone.data.settings.AtmosMode.OFF, true))
+        assertEquals(
+            "hires+headphones",
+            AppleDownloads.qualityAskFor(DownloadQuality.HIRES, app.fujitone.data.settings.AtmosMode.HEADPHONES, true),
+        )
+        assertEquals(
+            "lossless+speakers",
+            AppleDownloads.qualityAskFor(DownloadQuality.LOSSLESS, app.fujitone.data.settings.AtmosMode.SPEAKERS, false),
+        )
+        assertEquals(
+            "lossless+ec3",
+            AppleDownloads.qualityAskFor(DownloadQuality.LOSSLESS, app.fujitone.data.settings.AtmosMode.DOLBY_ATMOS, true),
+        )
+        assertEquals(
+            "lossless",
+            AppleDownloads.qualityAskFor(DownloadQuality.LOSSLESS, app.fujitone.data.settings.AtmosMode.DOLBY_ATMOS, false),
+        )
+    }
+
+    @Test
+    fun formatBadgeNamesAtmosAndHiRes() {
+        assertEquals(
+            "Atmos",
+            AppleDownloads.formatBadge(StreamTarget(url = "http://127.0.0.1:9/a", codec = "eac3", quality = "atmos-binaural")),
+        )
+        assertEquals(
+            "Hi-Res",
+            AppleDownloads.formatBadge(StreamTarget(url = "http://127.0.0.1:9/a", codec = "pcm", bitDepth = 24, sampleRate = 96000)),
+        )
     }
 
     @Test

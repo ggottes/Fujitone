@@ -13,6 +13,7 @@ import app.fujitone.data.TrackLog
 import app.fujitone.data.model.Song
 import app.fujitone.data.settings.AppSettings
 import app.fujitone.data.settings.AudioQuality
+import app.fujitone.data.settings.QualityPolicyMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -344,23 +345,41 @@ object AppleStreamResolver {
      * (CD-rate for Lossless, 192 kHz for Hi-Res). Lossy rungs have no ALAC
      * ceiling; their tier already names the rung.
      */
-    fun policyFor(quality: AudioQuality): AppleQualityPolicy = when (quality) {
-        AudioQuality.LOSSLESS -> AppleQualityPolicy(maxSampleRate = 48_000, maxBitDepth = 24)
-        AudioQuality.HIRES -> AppleQualityPolicy(maxSampleRate = 192_000, maxBitDepth = 24)
-        else -> AppleQualityPolicy()
+    fun policyFor(
+        quality: AudioQuality,
+        mode: QualityPolicyMode = AppSettings.qualityPolicyMode.value,
+    ): AppleQualityPolicy {
+        val policyMode = mode.appleMode()
+        return when (quality) {
+            AudioQuality.LOSSLESS -> AppleQualityPolicy(mode = policyMode, maxSampleRate = 48_000, maxBitDepth = 24)
+            AudioQuality.HIRES -> AppleQualityPolicy(mode = policyMode, maxSampleRate = 192_000, maxBitDepth = 24)
+            else -> AppleQualityPolicy(mode = policyMode)
+        }
     }
 
     /**
      * The same policy for an Apple quality string carried by a playback URI
      * (`lossless`, `lossless+headphones`, `hires`, `atmos-binaural`, ...).
      */
-    fun policyForQuality(quality: String): AppleQualityPolicy {
+    fun policyForQuality(
+        quality: String,
+        mode: QualityPolicyMode = AppSettings.qualityPolicyMode.value,
+    ): AppleQualityPolicy {
         val base = quality.substringBefore('+').substringBefore('-').trim().lowercase()
+        val policyMode = mode.appleMode()
         return when {
-            base == "lossless" || base == "lossless-fallback" -> AppleQualityPolicy(maxSampleRate = 48_000, maxBitDepth = 24)
-            base == "hires" || base == "hi-res" -> AppleQualityPolicy(maxSampleRate = 192_000, maxBitDepth = 24)
-            else -> AppleQualityPolicy()
+            base == "lossless" || base == "lossless-fallback" ->
+                AppleQualityPolicy(mode = policyMode, maxSampleRate = 48_000, maxBitDepth = 24)
+            base == "hires" || base == "hi-res" ->
+                AppleQualityPolicy(mode = policyMode, maxSampleRate = 192_000, maxBitDepth = 24)
+            else -> AppleQualityPolicy(mode = policyMode)
         }
+    }
+
+    /** `""` is the core's "prefer quality" and `"strict"` refuses a fallback. */
+    private fun QualityPolicyMode.appleMode(): String = when (this) {
+        QualityPolicyMode.AUTO -> ""
+        QualityPolicyMode.STRICT -> "strict"
     }
 
     fun qualityPolicy(): AppleQualityPolicy = policyFor(AppSettings.effectiveAudioQuality)
@@ -379,6 +398,8 @@ object AppleStreamResolver {
         // plain level so the song actually plays as ALAC.
         val lossless = base == "lossless" || base == "hires"
         val atmos = !lossless && DeviceCodecs.atmosWanted
-        return if (atmos) "$base+headphones" else base
+        if (!atmos) return base
+        val suffix = AppSettings.atmosMode.value.ask
+        return if (suffix.isEmpty()) base else "$base+$suffix"
     }
 }

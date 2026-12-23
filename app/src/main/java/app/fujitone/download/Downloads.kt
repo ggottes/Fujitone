@@ -129,6 +129,9 @@ object Downloads {
 
     private val _savedMetadata = MutableStateFlow<Map<String, SavedSongMetadata>>(emptyMap())
 
+    /** Display metadata for every saved download, read by Settings' storage breakdown. */
+    internal val savedMetadata: StateFlow<Map<String, SavedSongMetadata>> = _savedMetadata.asStateFlow()
+
     private val _collections = MutableStateFlow<Map<String, SavedCollection>>(emptyMap())
 
     /**
@@ -553,6 +556,41 @@ object Downloads {
 
     private fun forget(videoId: String) {
         record(saved = { it - videoId }, meta = { it - videoId })
+    }
+
+    /**
+     * Removes every saved download and queues it again at the quality and
+     * Atmos mode selected in Settings. The old files go first so [enqueueNow]
+     * does not mistake them for up-to-date copies. Returns how many tracks
+     * were queued.
+     */
+    suspend fun upgradeAll(context: Context): Int = withContext(Dispatchers.IO) {
+        val metadata = _savedMetadata.value
+        val entries = metadata.values.distinctBy { it.uri }
+        var queued = 0
+        for (entry in entries) {
+            val uri = runCatching { entry.uri.toUri() }.getOrNull() ?: continue
+            if (!DownloadStore.delete(context, uri)) continue
+            val aliases = (
+                _saved.value.filterValues { it == entry.uri }.keys +
+                    metadata.filterValues { it.uri == entry.uri }.keys
+                ).toSet()
+            record(
+                saved = { saved -> saved - aliases },
+                meta = { meta -> meta - aliases },
+            )
+            val song = Song(
+                videoId = entry.videoId,
+                title = entry.title,
+                artist = entry.artist,
+                thumbnailUrl = entry.thumbnailUrl,
+                durationText = entry.durationText,
+                albumName = entry.albumName,
+            )
+            enqueue(context.applicationContext, song)
+            queued++
+        }
+        queued
     }
 
     /**
@@ -1489,7 +1527,7 @@ object Downloads {
         track: Song,
         quality: DownloadQuality,
     ): Route {
-        val appleQuality = AppleDownloads.qualityFor(quality)
+        val appleQuality = AppleDownloads.qualityAskFor(quality)
         val target = AppleRepository.resolveStream(track.videoId, appleQuality).getOrElse { e ->
             if (e is CancellationException) throw e
             throw IllegalStateException(

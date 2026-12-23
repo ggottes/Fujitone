@@ -235,6 +235,27 @@ object TrackLog {
      * track nothing was ever filed against — one served whole from the disk
      * cache, or the track a cold start resumes on.
      */
+    /**
+     * Everything currently held, for the settings page's "Share diagnostics"
+     * row. Lines were redacted as they were recorded, so the paste is safe to
+     * send without another pass; the header names the build, device and what
+     * the player last reported.
+     */
+    fun fullLog(stats: NerdStats.Snapshot?): String {
+        val held = synchronized(lines) { lines.toList() }
+        return buildString {
+            appendLine("Fujitone diagnostics log")
+            appendLine("playing: ${stats.describe()}")
+            sourcesLine()?.let(::appendLine)
+            headerLines().forEach(::appendLine)
+            appendLine("lines=${held.size}")
+            held.forEach { line ->
+                val track = line.track?.let { " [$it]" }.orEmpty()
+                appendLine("${CLOCK.format(Date(line.at))} ${line.level}$track ${line.text}")
+            }
+        }
+    }
+
     suspend fun forTrack(song: Song, stats: NerdStats.Snapshot?): String = withContext(Dispatchers.Default) {
         val held = synchronized(lines) { lines.toList() }
         val from = listOfNotNull(

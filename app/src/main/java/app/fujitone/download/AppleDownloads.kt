@@ -1,8 +1,11 @@
 package app.fujitone.download
 
+import app.fujitone.data.DeviceCodecs
 import app.fujitone.data.StreamTarget
 import app.fujitone.data.TrackLog
 import app.fujitone.data.model.Song
+import app.fujitone.data.settings.AppSettings
+import app.fujitone.data.settings.AtmosMode
 import app.fujitone.data.settings.DownloadQuality
 import app.fujitone.playback.ChunkedRange
 import app.fujitone.playback.StreamRetryPolicy
@@ -43,12 +46,31 @@ internal object AppleDownloads {
         DownloadQuality.STANDARD -> "efficient"
         DownloadQuality.HIGH -> "high"
         DownloadQuality.LOSSLESS -> "lossless"
+        DownloadQuality.HIRES -> "hires"
+    }
+
+    /**
+     * The ask for a download: the quality rung plus the chosen Atmos rendering.
+     * An E-AC-3/JOC ask is only made on a device that has a Dolby decoder;
+     * elsewhere the song downloads in the selected quality, exactly as the
+     * Settings row promises when that option is greyed out.
+     */
+    fun qualityAskFor(
+        quality: DownloadQuality,
+        atmos: AtmosMode = AppSettings.downloadAtmosMode.value,
+        atmosSupported: Boolean = DeviceCodecs.playsDolbyAtmos,
+    ): String {
+        val base = qualityFor(quality)
+        val mode = if (atmos == AtmosMode.DOLBY_ATMOS && !atmosSupported) AtmosMode.OFF else atmos
+        return if (mode == AtmosMode.OFF) base else "$base+${mode.ask}"
     }
 
     /** The short badge the Downloads page shows for a premium rendition. */
     fun formatBadge(target: StreamTarget): String? {
         val codec = target.codec.trim().lowercase()
+        val quality = target.quality.lowercase()
         return when {
+            quality.contains("atmos") || codec.contains("eac3") || codec.contains("ec-3") -> "Atmos"
             codec.contains("alac") -> "ALAC"
             target.bitDepth >= 24 || target.sampleRate >= 96000 -> "Hi-Res"
             else -> null

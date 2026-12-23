@@ -4,6 +4,7 @@ import android.media.MediaCodecList
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import app.fujitone.data.settings.AppSettings
+import app.fujitone.data.settings.AtmosMode
 import app.fujitone.playback.audio.bitperfect.BitPerfectOutput
 import java.util.Locale
 
@@ -107,12 +108,25 @@ object DeviceCodecs {
      * bit-perfect instead.
      */
     val atmosWanted: Boolean
-        get() = playsDolbyAtmos && AppSettings.dolbyAtmos.value && !BitPerfectOutput.ready.value
+        get() = atmosModeAllowed && !BitPerfectOutput.ready.value
+
+    /**
+     * Whether the chosen [AtmosMode] can be honoured by this phone at all.
+     * Binaural and downmix are stereo AAC, which every device plays; the native
+     * E-AC-3/JOC mode needs the Dolby decoder [playsDolbyAtmos] probes for.
+     */
+    private val atmosModeAllowed: Boolean
+        get() {
+            val mode = AppSettings.atmosMode.value
+            return mode != AtmosMode.OFF && (mode != AtmosMode.DOLBY_ATMOS || playsDolbyAtmos)
+        }
 
     /** Why [atmosWanted] is false, for logs. */
     fun atmosRefusal(): String = when {
-        !playsDolbyAtmos -> "which this device has no decoder for"
         BitPerfectOutput.ready.value -> "which bit-perfect output cannot carry"
+        AppSettings.atmosMode.value == AtmosMode.OFF -> "which is switched off in Settings"
+        AppSettings.atmosMode.value == AtmosMode.DOLBY_ATMOS && !playsDolbyAtmos ->
+            "which this device has no decoder for"
         else -> "which is switched off in Settings"
     }
 

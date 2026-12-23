@@ -121,7 +121,42 @@ enum class DownloadQuality(
         "~35 MB",
         true,
     ),
+    HIRES(
+        Int.MAX_VALUE,
+        "Hi-Res Lossless",
+        "Up to 192 kHz/24-bit ALAC when the source has it",
+        "~120 MB",
+        true,
+    ),
 }
+
+/**
+ * How a track that has a Dolby Atmos version is asked for and rendered.
+ *
+ * Persisted by name, so the order is free to change. [ask] is the suffix the
+ * core joins to a quality level (`high+headphones`, `high+speakers`,
+ * `high+ec3`); [OFF] asks for nothing extra. [DOLBY_ATMOS] is the native
+ * E-AC-3/JOC stream and only plays on a device with a Dolby decoder;
+ * [HEADPHONES] and [SPEAKERS] are stereo AAC renders and play anywhere.
+ *
+ * See [app.fujitone.data.DeviceCodecs] and
+ * [app.fujitone.playback.AppleStreamResolver.quality].
+ */
+enum class AtmosMode(val ask: String) {
+    OFF(""),
+    HEADPHONES("headphones"),
+    SPEAKERS("speakers"),
+    DOLBY_ATMOS("ec3"),
+}
+
+/**
+ * What happens when the requested streaming rung isn't on offer.
+ *
+ * [AUTO] prefers the quality asked for and then accepts the nearest native
+ * alternative (with the fallback named in diagnostics). [STRICT] refuses a
+ * downgrade and reports it instead; Hi-Res must actually exceed 48 kHz.
+ */
+enum class QualityPolicyMode { AUTO, STRICT }
 
 enum class ThemeMode(val label: String) {
     SYSTEM("System"), LIGHT("Light"), DARK("Dark")
@@ -399,6 +434,34 @@ object AppSettings {
      * quietly rewriting itself.
      */
     val dolbyAtmos = MutableStateFlow(true)
+
+    /**
+     * How songs with a Dolby Atmos version are asked for. Replaces the older
+     * [dolbyAtmos] boolean, which is kept in step for older builds reading the
+     * same preferences (`true` is [AtmosMode.HEADPHONES]) and for backups that
+     * predate this setting.
+     */
+    val atmosMode = MutableStateFlow(AtmosMode.HEADPHONES)
+
+    /**
+     * The Atmos rendering a download should ask for, independent of streaming:
+     * a download is kept, and the listener may want the stereo ALAC on the
+     * player even while a binaural copy is saved for the commute. Off by
+     * default, which is what downloads did before the option existed.
+     */
+    val downloadAtmosMode = MutableStateFlow(AtmosMode.OFF)
+
+    /** Auto (prefer the requested rung, then the nearest native fallback) or Strict. */
+    val qualityPolicyMode = MutableStateFlow(QualityPolicyMode.AUTO)
+
+    /**
+     * Let playback resolve and warm up the next tracks and cache what it has
+     * received. On by default, which is what playback already did.
+     */
+    val prefetchEnabled = MutableStateFlow(true)
+
+    /** Experimental switches tucked away under Advanced & Diagnostics. Off by default. */
+    val experimentalFeatures = MutableStateFlow(false)
 
     /**
      * Play a YouTube-queued track straight from an addon ranked above YouTube,
@@ -1232,7 +1295,17 @@ object AppSettings {
         convertForLimitedDac.value = prefs.getBoolean(KEY_CONVERT_FOR_LIMITED_DAC, false)
         loudnessNormalization.value = prefs.getBoolean(KEY_LOUDNESS_NORMALIZATION, true)
         loudnessOffOnSpeaker.value = prefs.getBoolean(KEY_LOUDNESS_OFF_ON_SPEAKER, true)
-        dolbyAtmos.value = prefs.getBoolean(KEY_DOLBY_ATMOS, true)
+        migrateAtmosMode()
+        atmosMode.value = readAtmosMode(KEY_ATMOS_MODE, AtmosMode.HEADPHONES)
+        dolbyAtmos.value = prefs.getBoolean(KEY_DOLBY_ATMOS, atmosMode.value != AtmosMode.OFF)
+        downloadAtmosMode.value = readAtmosMode(KEY_DOWNLOAD_ATMOS_MODE, AtmosMode.OFF)
+        qualityPolicyMode.value = runCatching {
+            QualityPolicyMode.valueOf(
+                prefs.getString(KEY_QUALITY_POLICY_MODE, null) ?: QualityPolicyMode.AUTO.name,
+            )
+        }.getOrDefault(QualityPolicyMode.AUTO)
+        prefetchEnabled.value = prefs.getBoolean(KEY_PREFETCH_ENABLED, true)
+        experimentalFeatures.value = prefs.getBoolean(KEY_EXPERIMENTAL_FEATURES, false)
         directSourceStream.value = prefs.getBoolean(KEY_DIRECT_SOURCE_STREAM, false)
         youtubePremiumAudio.value = prefs.getBoolean(KEY_YOUTUBE_PREMIUM_AUDIO, false)
         spatialAudio.value = prefs.getBoolean(KEY_SPATIAL_AUDIO, false)
@@ -1473,6 +1546,28 @@ object AppSettings {
         return runCatching { DownloadQuality.valueOf(stored) }.getOrDefault(DownloadQuality.LOSSLESS)
     }
 
+    private fun readAtmosMode(key: String, fallback: AtmosMode): AtmosMode {
+        val stored = prefs.getString(key, null) ?: return fallback
+        return runCatching { AtmosMode.valueOf(stored) }.getOrDefault(fallback)
+    }
+
+    /**
+     * Carry an installation (or an imported backup) that only knows the old
+     * `dolby_atmos` boolean into the [AtmosMode] world without changing what
+     * it hears: `true` becomes [AtmosMode.HEADPHONES], which is the binaural
+     * ask the boolean used to produce, and `false` becomes [AtmosMode.OFF].
+     *
+     * Written down once so the old key and the new one cannot drift apart if
+     * the old one is later touched by an older build.
+     */
+    internal fun migrateAtmosMode() {
+        if (prefs.contains(KEY_ATMOS_MODE)) return
+        val legacy = prefs.getBoolean(KEY_DOLBY_ATMOS, true)
+        prefs.edit()
+            .putString(KEY_ATMOS_MODE, if (legacy) AtmosMode.HEADPHONES.name else AtmosMode.OFF.name)
+            .apply()
+    }
+
     /**
      * Track the active network so [effectiveAudioQuality] can answer without
      * touching ConnectivityManager. Stream resolution happens off the main
@@ -1614,8 +1709,42 @@ object AppSettings {
     }
 
     fun setDolbyAtmos(value: Boolean) {
-        dolbyAtmos.value = value
-        prefs.edit().putBoolean(KEY_DOLBY_ATMOS, value).apply()
+        val next = if (value) {
+            atmosMode.value.takeIf { it != AtmosMode.OFF } ?: AtmosMode.HEADPHONES
+        } else {
+            AtmosMode.OFF
+        }
+        setAtmosMode(next)
+    }
+
+    fun setAtmosMode(value: AtmosMode) {
+        atmosMode.value = value
+        val on = value != AtmosMode.OFF
+        dolbyAtmos.value = on
+        prefs.edit()
+            .putString(KEY_ATMOS_MODE, value.name)
+            .putBoolean(KEY_DOLBY_ATMOS, on)
+            .apply()
+    }
+
+    fun setDownloadAtmosMode(value: AtmosMode) {
+        downloadAtmosMode.value = value
+        prefs.edit().putString(KEY_DOWNLOAD_ATMOS_MODE, value.name).apply()
+    }
+
+    fun setQualityPolicyMode(value: QualityPolicyMode) {
+        qualityPolicyMode.value = value
+        prefs.edit().putString(KEY_QUALITY_POLICY_MODE, value.name).apply()
+    }
+
+    fun setPrefetchEnabled(value: Boolean) {
+        prefetchEnabled.value = value
+        prefs.edit().putBoolean(KEY_PREFETCH_ENABLED, value).apply()
+    }
+
+    fun setExperimentalFeatures(value: Boolean) {
+        experimentalFeatures.value = value
+        prefs.edit().putBoolean(KEY_EXPERIMENTAL_FEATURES, value).apply()
     }
 
     fun setDirectSourceStream(value: Boolean) {
@@ -2675,6 +2804,11 @@ object AppSettings {
     private const val KEY_LOUDNESS_NORMALIZATION = "loudness_normalization"
     private const val KEY_LOUDNESS_OFF_ON_SPEAKER = "loudness_off_on_speaker"
     private const val KEY_DOLBY_ATMOS = "dolby_atmos"
+    private const val KEY_ATMOS_MODE = "atmos_mode"
+    private const val KEY_DOWNLOAD_ATMOS_MODE = "download_atmos_mode"
+    private const val KEY_QUALITY_POLICY_MODE = "quality_policy_mode"
+    private const val KEY_PREFETCH_ENABLED = "prefetch_enabled"
+    private const val KEY_EXPERIMENTAL_FEATURES = "experimental_features"
     private const val KEY_DIRECT_SOURCE_STREAM = "direct_source_stream"
     private const val KEY_YOUTUBE_PREMIUM_AUDIO = "youtube_premium_audio"
     private const val KEY_SPATIAL_AUDIO = "spatial_audio"

@@ -54,6 +54,51 @@ class AppleStreamResolverTest {
     private fun target(id: String, quality: String = "high") = AppleStreamResolver.target(id, quality)
 
     @Test
+    fun qualityPolicyFollowsRungAndBehavior() {
+        val lossless = AppleStreamResolver.policyFor(
+            app.fujitone.data.settings.AudioQuality.LOSSLESS,
+            app.fujitone.data.settings.QualityPolicyMode.AUTO,
+        )
+        assertEquals("", lossless.mode)
+        assertEquals(48_000, lossless.maxSampleRate)
+        assertEquals(24, lossless.maxBitDepth)
+
+        val hires = AppleStreamResolver.policyFor(
+            app.fujitone.data.settings.AudioQuality.HIRES,
+            app.fujitone.data.settings.QualityPolicyMode.STRICT,
+        )
+        assertEquals("strict", hires.mode)
+        assertEquals(192_000, hires.maxSampleRate)
+        assertEquals(24, hires.maxBitDepth)
+
+        val high = AppleStreamResolver.policyFor(
+            app.fujitone.data.settings.AudioQuality.HIGH,
+            app.fujitone.data.settings.QualityPolicyMode.AUTO,
+        )
+        assertEquals(0, high.maxSampleRate)
+        assertEquals(0, high.maxBitDepth)
+
+        assertEquals(
+            48_000,
+            AppleStreamResolver.policyForQuality("lossless+headphones").maxSampleRate,
+        )
+        assertEquals(
+            192_000,
+            AppleStreamResolver.policyForQuality(
+                "hires+ec3",
+                app.fujitone.data.settings.QualityPolicyMode.STRICT,
+            ).maxSampleRate,
+        )
+        assertEquals(
+            "strict",
+            AppleStreamResolver.policyForQuality(
+                "hires",
+                app.fujitone.data.settings.QualityPolicyMode.STRICT,
+            ).mode,
+        )
+    }
+
+    @Test
     fun targetIsCachedPerTrackAndQuality() {
         val first = target("111", "high")
         val second = target("111", "high")
