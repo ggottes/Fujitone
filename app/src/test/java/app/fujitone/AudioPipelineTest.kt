@@ -152,6 +152,25 @@ class AudioPipelineTest {
     }
 
     @Test
+    fun `PCM engine carrier displays its declared source codec instead of RAW`() {
+        val alac = StreamFormat(codec = "alac", sampleRateHz = 96_000, bitDepth = 24)
+        assertEquals("audio/alac", NerdStats.displayMimeType("audio/raw", alac))
+        assertEquals("ALAC", NerdStats.codecLabel(NerdStats.displayMimeType("audio/raw", alac)))
+
+        val flac = StreamFormat(codec = "flac")
+        assertEquals("audio/flac", NerdStats.displayMimeType("audio/wav", flac))
+
+        val ec3 = StreamFormat(codec = "ec3")
+        assertEquals("audio/eac3-joc", NerdStats.displayMimeType("audio/raw", ec3))
+        assertEquals("E-AC-3 JOC", NerdStats.codecLabel(NerdStats.displayMimeType("audio/raw", ec3)))
+
+        // A genuinely raw stream with no declared codec keeps its own name.
+        assertEquals("audio/raw", NerdStats.displayMimeType("audio/raw", null))
+        // Non-carrier codecs are never rewritten by a claim.
+        assertEquals("audio/opus", NerdStats.displayMimeType("audio/opus", alac))
+    }
+
+    @Test
     fun `AC-4 carries the Dolby Atmos tag like E-AC-3`() {
         assertTrue(NerdStats.isDolbyAtmosMime("audio/eac3-joc"))
         assertTrue(NerdStats.isDolbyAtmosMime("audio/eac3"))

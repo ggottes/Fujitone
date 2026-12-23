@@ -5579,7 +5579,12 @@ class PlaybackService : MediaLibraryService() {
         // 176.4 kHz PCM it became.
         val dsd = format?.codecs?.takeIf { it.startsWith("dsd") }
         val dsdRateHz = dsd?.removePrefix("dsd")?.toIntOrNull()?.times(44_100)
-        val isLossless = dsd != null || NerdStats.isLosslessMime(format?.sampleMimeType)
+        // The Apple PCM engine wraps decoded samples in a virtual WAV, so the
+        // renderer's format is always audio/raw. Name the codec the stream
+        // actually carries (ALAC, FLAC, EC-3) instead of RAW/PCM.
+        val declared = NerdStats.declaredFormat(mediaId)
+        val displayMime = NerdStats.displayMimeType(format?.sampleMimeType, declared)
+        val isLossless = dsd != null || NerdStats.isLosslessMime(displayMime)
         val isRawPcm = NerdStats.isRawPcm(format?.sampleMimeType)
         val pcmDataRate = measured?.pcmBitrateKbps
 
@@ -5598,14 +5603,16 @@ class PlaybackService : MediaLibraryService() {
         }
 
         NerdStats.publish(NerdStats.Snapshot(
-            mimeType = dsd?.let { "audio/$it" } ?: format?.sampleMimeType,
+            mimeType = dsd?.let { "audio/$it" } ?: displayMime,
             bitrateKbps = bitrate,
             bitrateProvenance = provenance,
             pcmDataRateKbps = if (isLossless) pcmDataRate else null,
             sampleRateHz = dsdRateHz ?: measured?.sampleRateHz,
             channels = measured?.channels,
-            bitDepth = if (dsd != null) 1 else if (isLossless) measured?.bitDepth else null,
-            claimed = NerdStats.declaredFormat(mediaId),
+            // Float WAV gives no source depth, so the PCM engine's declared
+            // ALAC/FLAC depth stands in where the renderer leaves it blank.
+            bitDepth = if (dsd != null) 1 else if (isLossless) measured?.bitDepth ?: declared?.bitDepth else null,
+            claimed = declared,
             sourceName = currentSourceName(mediaId, player.currentMediaItem),
             container = when (format?.containerMimeType) {
                 "audio/x-dsf" -> "DSF"

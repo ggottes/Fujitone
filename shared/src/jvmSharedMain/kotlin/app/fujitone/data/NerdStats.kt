@@ -197,6 +197,38 @@ object NerdStats {
         mimeType != null && (mimeType == "audio/raw" || mimeType.endsWith("wav", ignoreCase = true) || mimeType == "audio/x-wav")
 
     /**
+     * The MIME name of a source codec the core reported (Apple's `alac`,
+     * `flac`, `ec3`, ...), so a decoded PCM carrier can still name what the
+     * listener actually chose.
+     */
+    fun sourceMimeType(codec: String?): String? {
+        val c = codec?.trim()?.lowercase() ?: return null
+        if (c.isEmpty()) return null
+        return when (c) {
+            "alac" -> "audio/alac"
+            "flac" -> "audio/flac"
+            "aac", "mp4a", "mp4a-latm" -> "audio/mp4a-latm"
+            "ec3", "ec-3", "eac3", "eac3-joc", "ec3-joc", "atmos-ec3", "dolby-atmos", "ec-3-joc" -> "audio/eac3-joc"
+            "ac3", "ac-3" -> "audio/ac3"
+            "opus" -> "audio/opus"
+            "mp3" -> "audio/mpeg"
+            "vorbis" -> "audio/vorbis"
+            else -> "audio/$c"
+        }
+    }
+
+    /**
+     * The codec label to show for [decoderMime] when [declared] is the source
+     * the player was handed. The PCM engine feeds Media3 a virtual WAV, whose
+     * decoder format is always `audio/raw`; showing that as "RAW" or "PCM"
+     * would hide the ALAC/FLAC/E-AC-3 the stream actually carries.
+     */
+    fun displayMimeType(decoderMime: String?, declared: StreamFormat?): String? {
+        if (!isRawPcm(decoderMime)) return decoderMime
+        return sourceMimeType(declared?.codec) ?: decoderMime
+    }
+
+    /**
      * The upper bound in kbps for a low-bitrate / data-saver lossy stream.
      */
     const val LOW_QUALITY_MAX_KBPS = 80
