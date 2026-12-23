@@ -74,9 +74,5 @@ func (c *Core) playbackSession(accountID string) (*amsdk.Session, error) {
 // resolvePlayback resolves trackID on the account's TCP-backed playback
 // session.
 func (c *Core) resolvePlayback(ctx context.Context, accountID, trackID, quality string) (*playback.Stream, error) {
-	s, err := c.playbackSession(accountID)
-	if err != nil {
-		return nil, err
-	}
-	return s.Resolve(ctx, streamRequest(trackID, quality))
+	return c.resolvePlaybackPolicy(ctx, accountID, trackID, quality, playback.QualityPolicy{})
 }

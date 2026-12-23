@@ -58,6 +58,9 @@ internal object StreamRetryPolicy {
      * rejection of the bytes themselves.
      */
     fun isTransientIo(error: Throwable?): Boolean {
+        // A PCM failure wrapped in an IOException must be classified by its
+        // core code, not by the plain IOException around it.
+        pcmException(error)?.let { return isTransientPcmCode(it.pcmCode) }
         var current: Throwable? = error
         var depth = 0
         while (current != null && depth < CAUSE_DEPTH) {
@@ -69,6 +72,36 @@ internal object StreamRetryPolicy {
         }
         return false
     }
+
+    /** The PCM engine failure hiding anywhere in [error]'s cause chain, or null. */
+    fun pcmException(error: Throwable?): PcmPlaybackException? {
+        var current: Throwable? = error
+        var depth = 0
+        while (current != null && depth < CAUSE_DEPTH) {
+            if (current is PcmPlaybackException) return current
+            current = current.cause
+            depth++
+        }
+        return null
+    }
+
+    /** A PCM failure that retrying the same ask cannot fix. */
+    fun isPermanentPcmCode(code: String?): Boolean = when (code) {
+        "quality",
+        "no_account",
+        "no_subscription",
+        "unavailable",
+        "song_id",
+        "credentials",
+        "auth_failed",
+        "session_expired",
+        "closed",
+        -> true
+        else -> false
+    }
+
+    /** A PCM failure that should be retried (usually with backoff). */
+    fun isTransientPcmCode(code: String?): Boolean = !isPermanentPcmCode(code)
 }
 
 /** The few HTTP status codes the retry rules name. */

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/SyngUp/amcore-hiro-go/ampapi/browse"
+	"github.com/SyngUp/amcore-hiro-go/playback"
 )
 
 // Call runs one catalogue endpoint by name. argsJSON is a JSON object holding
@@ -118,14 +119,42 @@ func (c *Core) Call(method, argsJSON string) *Result {
 		return c.catalogAccount(a.AccountID)
 	case "streamUrl":
 		var a struct {
-			AccountID string `json:"accountId"`
-			TrackID   string `json:"trackId"`
-			Quality   string `json:"quality"`
+			AccountID string             `json:"accountId"`
+			TrackID   string             `json:"trackId"`
+			Quality   string             `json:"quality"`
+			Policy    *qualityPolicyJSON `json:"policy"`
 		}
 		if err := decodeArgs(raw, &a); err != nil {
 			return fail(err)
 		}
-		return c.streamURL(a.AccountID, a.TrackID, a.Quality)
+		var policy playback.QualityPolicy
+		if a.Policy != nil {
+			var perr error
+			policy, perr = a.Policy.toPlayback()
+			if perr != nil {
+				return fail(perr)
+			}
+		}
+		return c.streamURLPolicy(a.AccountID, a.TrackID, a.Quality, policy)
+	case "resolve":
+		var a struct {
+			AccountID string             `json:"accountId"`
+			TrackID   string             `json:"trackId"`
+			Quality   string             `json:"quality"`
+			Policy    *qualityPolicyJSON `json:"policy"`
+		}
+		if err := decodeArgs(raw, &a); err != nil {
+			return fail(err)
+		}
+		var policy playback.QualityPolicy
+		if a.Policy != nil {
+			var perr error
+			policy, perr = a.Policy.toPlayback()
+			if perr != nil {
+				return fail(perr)
+			}
+		}
+		return c.resolvePolicyArgs(a.AccountID, a.TrackID, a.Quality, policy)
 	case "page", "pageMore":
 		// "pageMore" is the same dispatch with the continuation cursor (Next)
 		// filled in; both share one cached entry per distinct request.

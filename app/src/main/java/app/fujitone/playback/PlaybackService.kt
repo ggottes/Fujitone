@@ -56,6 +56,8 @@ import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import app.fujitone.core.FujitoneCore
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
@@ -763,7 +765,7 @@ class PlaybackService : MediaLibraryService() {
     private val playbackHaptics by lazy { hapticsFor(this) }
 
     /** Shared with the crossfade's tail player, so both read the same disk cache. */
-    private var mediaSourceFactory: DefaultMediaSourceFactory? = null
+    private var mediaSourceFactory: MediaSource.Factory? = null
 
     /** Last sampled position of the playing track, in seconds. */
     private var lastPositionSeconds = 0L
@@ -1684,11 +1686,20 @@ class PlaybackService : MediaLibraryService() {
         // DsdExtractorsFactory: the stock extractors plus DSF/DFF, which Media3
         // cannot open at all. A DSD file leaves the extractor as float PCM.
         val playbackDataSourceFactory = DefaultDataSource.Factory(this, resolvingFactory(reopenManifests = true))
-        mediaSourceFactory = DefaultMediaSourceFactory(
+        val loadErrorPolicy = PermanentAwareLoadErrorPolicy()
+        val fallbackMediaSourceFactory = DefaultMediaSourceFactory(
             MusicOnlyPlayback.holdingFactory(AudioCache.playbackFactory(playbackDataSourceFactory)),
             DsdExtractorsFactory(),
         )
-            .setLoadErrorHandlingPolicy(PermanentAwareLoadErrorPolicy())
+            .setLoadErrorHandlingPolicy(loadErrorPolicy)
+        // Finite Apple tracks play through the Go PCM engine as a virtual
+        // float WAV; everything else (videos, local files, other sources)
+        // keeps the existing dataset/extractor/cache chain unchanged.
+        mediaSourceFactory = PcmMediaSourceFactory(
+            fallback = fallbackMediaSourceFactory,
+            engineFactory = { CorePcmEngine(FujitoneCore.get(this)) },
+            loadErrorPolicy = loadErrorPolicy,
+        )
         // The watch, when it is the speaker, reads tracks through this same chain.
         WearBridge.attachStreams(AudioCache.playbackFactory(defaultDataSourceFactory))
 
@@ -4328,7 +4339,7 @@ class PlaybackService : MediaLibraryService() {
         mediaItem?.let { AudioCache.notePlayed(it.toSong(), it.localConfiguration?.uri) }
         // Resolve the stream target (and start the core bridge's decode) while
         // the player is still setting up, so the first open is a cache hit.
-        warmAppleStream(mediaItem?.mediaId)
+        warmAppleStream(mediaItem?.mediaId, mediaItem)
         scheduleForeignCachePurge()
         mediaItem?.mediaId?.let { id ->
             resolveLocalBitrate(id, mediaItem)
@@ -4574,6 +4585,15 @@ class PlaybackService : MediaLibraryService() {
         override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
             val error = loadErrorInfo.exception
             if (error is ManifestSourceRequired) return C.TIME_UNSET
+            val pcmError = StreamRetryPolicy.pcmException(error)
+            if (pcmError != null) {
+                if (StreamRetryPolicy.isPermanentPcmCode(pcmError.pcmCode)) {
+                    TrackLog.w("FujitoneStream", "PCM playback failed (${pcmError.pcmCode}); not retrying")
+                    return C.TIME_UNSET
+                }
+                if (pcmError.pcmCode == "interrupted") return 0L
+                return StreamRetryPolicy.retryDelayMs(loadErrorInfo.errorCount)
+            }
             val status = StreamRetryPolicy.httpStatus(error)
             if (status != null) {
                 if (StreamRetryPolicy.isAuthStatus(status)) {
@@ -4652,6 +4672,7 @@ class PlaybackService : MediaLibraryService() {
         error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
             error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
             error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
+            StreamRetryPolicy.pcmException(error)?.pcmCode in setOf("network", "timeout", "rate_limited") ||
             AudioCache.isOffline()
 
     /**
@@ -5080,8 +5101,19 @@ class PlaybackService : MediaLibraryService() {
      * what the resolver actually threw. A shallow `is` check sees only the
      * outermost of those three.
      */
-    @Suppress("UNUSED_PARAMETER")
-    private fun permanentReason(error: Throwable?): String? = null
+    private fun permanentReason(error: Throwable?): String? {
+        val pcm = StreamRetryPolicy.pcmException(error) ?: return null
+        if (!StreamRetryPolicy.isPermanentPcmCode(pcm.pcmCode)) return null
+        return pcm.message?.takeIf { it.isNotBlank() } ?: when (pcm.pcmCode) {
+            "quality" -> "This song is not available in the requested quality."
+            "no_account" -> "No Apple Account is signed in."
+            "no_subscription" -> "This Apple Account does not have an active Apple Music subscription."
+            "session_expired" -> "Your session expired. Sign in again."
+            "unavailable" -> "This item is not available in your storefront."
+            "song_id" -> "This song cannot be played."
+            else -> "This song cannot be played."
+        }
+    }
 
     /**
      * The track whose item this service is about to replace under it, so that
@@ -5929,9 +5961,12 @@ class PlaybackService : MediaLibraryService() {
      * without blocking. Failures are only logged: the player's own resolver
      * will retry when the track actually opens.
      */
-    private fun warmAppleStream(trackId: String?) {
+    private fun warmAppleStream(trackId: String?, item: MediaItem? = null) {
         val id = trackId?.trim().orEmpty()
         if (id.isEmpty() || id.startsWith("content://") || id.startsWith("file://")) return
+        // A PCM track resolves inside Go when its MediaSource opens. Warming
+        // the old loopback bridge target for it would resolve the track twice.
+        if (item != null && isPcmPlaybackItem(item)) return
         scope.launch(TrackLog.about(id)) {
             runCatching { AppleStreamResolver.prepare(id) }
                 .onFailure { e ->
@@ -5948,16 +5983,20 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun prefetchAround(player: ExoPlayer) {
         val nextIndex = player.nextMediaItemIndex
-        val upcomingSongs = if (nextIndex != C.INDEX_UNSET) {
+        val upcomingItems = if (nextIndex != C.INDEX_UNSET) {
             val end = (nextIndex + AudioCache.QUEUE_DEPTH - 1).coerceAtMost(player.mediaItemCount - 1)
             // A video about to be converted plays under another id, so every
-            // byte warmed for it now would be wasted.
+            // byte warmed for it now would be wasted. PCM tracks decode
+            // inside Go and never write to AudioCache either; prefetching
+            // them here would download the whole track a second time through
+            // the old loopback bridge.
             (nextIndex..end).map(player::getMediaItemAt)
                 .filterNot(MusicOnlyPlayback::wants)
-                .map { it.toSong() }
+                .filterNot(::isPcmPlaybackItem)
         } else {
             emptyList()
         }
+        val upcomingSongs = upcomingItems.map { it.toSong() }
         // So whatever read-ahead writes for these can be named in the Cached
         // songs folder; its own requests carry nothing but an id.
         AudioCache.noteSongs(upcomingSongs)
@@ -5965,7 +6004,7 @@ class PlaybackService : MediaLibraryService() {
         // Warm the next tracks' stream targets (and their core bridge decodes)
         // even when the read-ahead request hasn't changed: prepare is cached
         // and single-flight, so repeating it costs a map lookup.
-        upcomingSongs.take(2).forEach { warmAppleStream(it.videoId) }
+        upcomingItems.take(2).forEach { warmAppleStream(it.mediaId, it) }
         if (request == preferredPrefetchRequest) return
         preferredPrefetchRequest = request
 
@@ -5977,6 +6016,10 @@ class PlaybackService : MediaLibraryService() {
 
         warm(upcomingSongs)
     }
+
+    /** Whether [item] is a finite Apple track the Go PCM engine plays. */
+    private fun isPcmPlaybackItem(item: MediaItem): Boolean =
+        item.localConfiguration?.uri?.let(PcmEligibility::askFor) != null
 
     /** Audio-version lookups running for "Replace music videos with tracks", by video id. */
     private val musicOnlyLookups = HashMap<String, Job>()

@@ -300,8 +300,29 @@ internal data class AppleLibraryContinuation(
     val limit: Int = 0,
 )
 
+/**
+ * The quality policy the Go core's resolver runs under. An empty [mode] means
+ * "prefer quality"; [maxSampleRate]/[maxBitDepth]/[maxBitRate] are ceilings
+ * (0 = no limit). Encoded with defaults omitted so an empty policy is `{}`.
+ */
 @Serializable
-internal data class AppleStreamArgs(val trackId: String, val quality: String)
+data class AppleQualityPolicy(
+    val mode: String = "",
+    val maxSampleRate: Int = 0,
+    val maxBitDepth: Int = 0,
+    val maxBitRate: Int = 0,
+) {
+    fun toJson(): String = ApplePolicyJson.encodeToString(serializer(), this)
+}
+
+private val ApplePolicyJson = Json { encodeDefaults = false }
+
+@Serializable
+internal data class AppleStreamArgs(
+    val trackId: String,
+    val quality: String,
+    val policy: AppleQualityPolicy? = null,
+)
 
 @Serializable
 internal data class AppleTrackArgs(val trackId: String)
@@ -431,6 +452,7 @@ internal data class AppleStreamUrlDto(
     val noAtmos: Boolean = false,
     val durationMs: Long = 0,
     val size: Long = 0,
+    val policyMode: String = "",
     val soundCheckGainDb: Double = 0.0,
     val loudnessLkfs: Double = 0.0,
 )
@@ -448,6 +470,10 @@ data class StreamTarget(
     val atmos: Boolean = false,
     val durationMs: Long = 0,
     val size: Long = 0,
+    /** Whether the ask deliberately avoided Atmos (lossless/Hi-Res ask). */
+    val noAtmos: Boolean = false,
+    /** The quality policy mode the selection ran under; empty for prefer-quality. */
+    val policyMode: String = "",
     /** Apple's Sound Check normalization gain in dB; 0 when Apple sent no loudness metadata. */
     val soundCheckGainDb: Double = 0.0,
     /** The track's measured loudness in LKFS; 0 when unknown. */

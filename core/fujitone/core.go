@@ -43,6 +43,8 @@ const (
 	CodeSong            = "song"
 	CodeClosed          = "closed"
 	CodePlayback        = "playback"
+	CodeQuality         = "quality" // requested quality/policy could not be satisfied
+	CodeInterrupted     = "interrupted"
 	CodeTimeout         = "timeout"
 )
 
@@ -96,6 +98,8 @@ func wrapErr(err error) *Error {
 		msg = "The player was closed."
 	case errors.Is(err, amsdk.ErrSongID):
 		msg = "This song cannot be played."
+	case errors.Is(err, playback.ErrQualityUnavailable), errQualityCode(err):
+		msg = "This song is not available in the requested quality."
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
 		msg = "The request timed out. Check your connection and try again."
 	}
@@ -127,6 +131,8 @@ func wrapErr(err error) *Error {
 		code = CodeUnavailable
 	case errors.Is(err, amsdk.ErrSongID):
 		code = CodeSongID
+	case errors.Is(err, playback.ErrQualityUnavailable), errQualityCode(err):
+		code = CodeQuality
 	case errors.Is(err, os.ErrClosed), errors.Is(err, amsdk.ErrClosed):
 		code = CodeClosed
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
@@ -290,8 +296,7 @@ func (c *Core) Close() {
 	}
 	c.mu.Unlock()
 	for _, h := range handles {
-		h.cancel()
-		_ = h.dec.Close()
+		h.release()
 	}
 	bridge.Close()
 	c.starts.Wait()

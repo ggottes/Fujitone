@@ -151,6 +151,10 @@ data class StreamInfo(
     val bitRate: Int,
     val atmos: Boolean,
     val durationMs: Long,
+    val noAtmos: Boolean = false,
+    val policyMode: String = "",
+    val soundCheckGainDb: Double = 0.0,
+    val loudnessLkfs: Double = 0.0,
 )
 
 data class PcmInfo(
@@ -167,6 +171,12 @@ data class PcmInfo(
     val durationMs: Long,
     val frames: Long,
     val sampleFormat: String,
+    val sourceBitRate: Int = 0,
+    val atmos: Boolean = false,
+    val noAtmos: Boolean = false,
+    val policyMode: String = "",
+    val soundCheckGainDb: Double = 0.0,
+    val loudnessLkfs: Double = 0.0,
 )
 
 /**
@@ -335,42 +345,70 @@ class FujitoneCore private constructor(private val core: Core) {
     }
 
     suspend fun resolve(accountId: String, trackId: String, quality: String): CoreResult<StreamInfo> = io {
-        parseResult(core.resolve(accountId, trackId, quality)) { o ->
-            StreamInfo(
-                id = o.optString("id"),
-                requestedQuality = o.optString("requestedQuality"),
-                quality = o.optString("quality"),
-                fallbackReason = o.optString("fallbackReason"),
-                type = o.optString("type"),
-                codec = o.optString("codec"),
-                sampleRate = o.optInt("sampleRate"),
-                bitDepth = o.optInt("bitDepth"),
-                bitRate = o.optInt("bitRate"),
-                atmos = o.optBoolean("atmos"),
-                durationMs = o.optLong("durationMs"),
-            )
-        }
+        parseResult(core.resolve(accountId, trackId, quality)) { parseStreamInfo(it) }
     }
 
-    /** Opens a decoded PCM stream. Blocking; call off the main thread. */
-    fun pcmOpenBlocking(accountId: String, trackId: String, quality: String): PcmInfo {
-        val o = resultOrThrowBlocking(core.pcmOpen(accountId, trackId, quality))
-        return PcmInfo(
-            handle = o.optLong("handle"),
-            id = o.optString("id"),
-            codec = o.optString("codec"),
-            container = o.optString("container"),
-            requestedQuality = o.optString("requestedQuality"),
-            quality = o.optString("quality"),
-            fallbackReason = o.optString("fallbackReason"),
-            sampleRate = o.optInt("sampleRate"),
-            channels = o.optInt("channels", 2),
-            sourceBitDepth = o.optInt("sourceBitDepth"),
-            durationMs = o.optLong("durationMs"),
-            frames = o.optLong("frames"),
-            sampleFormat = o.optString("sampleFormat"),
-        )
+    suspend fun resolvePolicy(
+        accountId: String,
+        trackId: String,
+        quality: String,
+        policyJson: String,
+    ): CoreResult<StreamInfo> = io {
+        parseResult(core.resolvePolicy(accountId, trackId, quality, policyJson)) { parseStreamInfo(it) }
     }
+
+    private fun parseStreamInfo(o: JSONObject): StreamInfo = StreamInfo(
+        id = o.optString("id"),
+        requestedQuality = o.optString("requestedQuality"),
+        quality = o.optString("quality"),
+        fallbackReason = o.optString("fallbackReason"),
+        type = o.optString("type"),
+        codec = o.optString("codec"),
+        sampleRate = o.optInt("sampleRate"),
+        bitDepth = o.optInt("bitDepth"),
+        bitRate = o.optInt("bitRate"),
+        atmos = o.optBoolean("atmos"),
+        durationMs = o.optLong("durationMs"),
+        noAtmos = o.optBoolean("noAtmos"),
+        policyMode = o.optString("policyMode"),
+        soundCheckGainDb = o.optDouble("soundCheckGainDb", 0.0),
+        loudnessLkfs = o.optDouble("loudnessLkfs", 0.0),
+    )
+
+    /** Opens a decoded PCM stream. Blocking; call off the main thread. */
+    fun pcmOpenBlocking(accountId: String, trackId: String, quality: String): PcmInfo =
+        parsePcmInfo(resultOrThrowBlocking(core.pcmOpen(accountId, trackId, quality)))
+
+    /** Opens a decoded PCM stream under an explicit quality policy JSON document. */
+    fun pcmOpenBlockingPolicy(
+        accountId: String,
+        trackId: String,
+        quality: String,
+        policyJson: String,
+    ): PcmInfo =
+        parsePcmInfo(resultOrThrowBlocking(core.pcmOpenPolicy(accountId, trackId, quality, policyJson)))
+
+    private fun parsePcmInfo(o: JSONObject): PcmInfo = PcmInfo(
+        handle = o.optLong("handle"),
+        id = o.optString("id"),
+        codec = o.optString("codec"),
+        container = o.optString("container"),
+        requestedQuality = o.optString("requestedQuality"),
+        quality = o.optString("quality"),
+        fallbackReason = o.optString("fallbackReason"),
+        sampleRate = o.optInt("sampleRate"),
+        channels = o.optInt("channels", 2),
+        sourceBitDepth = o.optInt("sourceBitDepth"),
+        durationMs = o.optLong("durationMs"),
+        frames = o.optLong("frames"),
+        sampleFormat = o.optString("sampleFormat"),
+        sourceBitRate = o.optInt("sourceBitRate"),
+        atmos = o.optBoolean("atmos"),
+        noAtmos = o.optBoolean("noAtmos"),
+        policyMode = o.optString("policyMode"),
+        soundCheckGainDb = o.optDouble("soundCheckGainDb", 0.0),
+        loudnessLkfs = o.optDouble("loudnessLkfs", 0.0),
+    )
 
     /**
      * Blocks until up to [maxFrames] frames of interleaved little-endian
@@ -403,6 +441,10 @@ class FujitoneCore private constructor(private val core: Core) {
         "timeout" -> "The request timed out. Check your connection and try again."
         "unavailable" -> "This item is not available in your storefront."
         "no_subscription" -> "This Apple Account does not have an active Apple Music subscription."
+        "quality" -> fallback.substringBefore(" (").ifBlank { "The requested quality is not available." }
+        "interrupted" -> "Playback was interrupted."
+        "network" -> "Check your connection and try again."
+        "rate_limited" -> "Apple Music is rate limiting requests. Try again shortly."
         "playback" -> fallback.substringBefore(" (").ifBlank { "Playback failed." }
         else -> fallback.substringBefore(" (").ifBlank { "Playback failed." }
     }

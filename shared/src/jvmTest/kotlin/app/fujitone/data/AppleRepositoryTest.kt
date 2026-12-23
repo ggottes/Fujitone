@@ -288,6 +288,45 @@ class AppleRepositoryTest {
     }
 
     @Test
+    fun resolveStreamSendsQualityPolicyAndReadsSelectionFacts(): Unit = runBlocking {
+        val bridge = FakeBridge(
+            replies = mapOf(
+                "streamUrl" to """
+                    {"id":"1440857781","url":"http://127.0.0.1:4321/song.m4a","codec":"alac",
+                     "quality":"lossless","requestedQuality":"hires","noAtmos":true,"policyMode":"strict",
+                     "sampleRate":48000,"bitDepth":24}
+                """.trimIndent(),
+            ),
+        )
+        CoreBridgeRegistry.install(bridge)
+        val policy = AppleQualityPolicy(mode = "strict", maxSampleRate = 48_000, maxBitDepth = 24)
+        val target = AppleRepository.resolveStream("1440857781", "hires", policy).getOrThrow()
+        val args = bridge.calls.last().second
+        assertTrue(args.contains("\"policy\""), "policy must be sent on the streamUrl call: $args")
+        assertTrue(args.contains("\"mode\":\"strict\""))
+        assertTrue(args.contains("\"maxSampleRate\":48000"))
+        assertTrue(args.contains("\"maxBitDepth\":24"))
+        assertFalse(args.contains("\"maxBitRate\""), "zero limits are omitted")
+        assertTrue(target.noAtmos)
+        assertEquals("strict", target.policyMode)
+        assertEquals("lossless", target.quality)
+
+        val plainBridge = FakeBridge(
+            replies = mapOf(
+                "streamUrl" to """{"id":"1440857781","url":"http://127.0.0.1:4321/song.m4a","quality":"high"}""",
+            ),
+        )
+        CoreBridgeRegistry.install(plainBridge)
+        val plain = AppleRepository.resolveStream("1440857781", "high").getOrThrow()
+        assertEquals("", plain.policyMode)
+        assertFalse(plain.noAtmos)
+        assertFalse(
+            plainBridge.calls.last().second.contains("\"policy\""),
+            "no policy object when the caller did not ask for one",
+        )
+    }
+
+    @Test
     fun libraryMapsLikedSongsShelvesAndLikedCard(): Unit = runBlocking {
         val bridge = FakeBridge(
             replies = mapOf(

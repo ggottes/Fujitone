@@ -2,6 +2,8 @@ package app.fujitone.playback
 
 import android.net.Uri
 import androidx.media3.datasource.DataSpec
+import app.fujitone.core.PcmInfo
+import app.fujitone.data.AppleQualityPolicy
 import app.fujitone.data.AppleRepository
 import app.fujitone.data.DeviceCodecs
 import app.fujitone.data.NerdStats
@@ -76,7 +78,7 @@ object AppleStreamResolver {
     /** The core call behind a resolve; replaceable in unit tests. */
     @Volatile
     internal var resolveStream: suspend (String, String) -> Result<StreamTarget> = { trackId, quality ->
-        AppleRepository.resolveStream(trackId, quality)
+        AppleRepository.resolveStream(trackId, quality, qualityPolicy())
     }
 
     /** Wall clock for cache freshness; replaceable in unit tests. */
@@ -224,18 +226,52 @@ object AppleStreamResolver {
      * back to the legacy YouTube label for any `bitchord://watch` URI.
      */
     private fun recordSource(trackId: String, target: StreamTarget) {
-        val codec = target.codec.trim().lowercase().ifEmpty { null }
+        recordSourceFacts(
+            trackId = trackId,
+            codec = target.codec,
+            sourceBitRate = target.bitRate,
+            sampleRate = target.sampleRate,
+            sourceBitDepth = target.bitDepth,
+            soundCheckGainDb = target.soundCheckGainDb,
+        )
+    }
+
+    /**
+     * Records what the Go PCM engine opened for the Signal Path and Sound
+     * Check screens. The PCM open resolves inside Go, so this is the only
+     * place the Kotlin side learns the format and loudness facts.
+     */
+    internal fun recordPcmSource(trackId: String, info: PcmInfo) {
+        recordSourceFacts(
+            trackId = trackId,
+            codec = info.codec,
+            sourceBitRate = info.sourceBitRate,
+            sampleRate = info.sampleRate,
+            sourceBitDepth = info.sourceBitDepth,
+            soundCheckGainDb = info.soundCheckGainDb,
+        )
+    }
+
+    private fun recordSourceFacts(
+        trackId: String,
+        codec: String,
+        sourceBitRate: Int,
+        sampleRate: Int,
+        sourceBitDepth: Int,
+        soundCheckGainDb: Double,
+    ) {
+        val normalized = codec.trim().lowercase().ifEmpty { null }
         val format = StreamFormat(
-            codec = codec,
-            kbps = target.bitRate.takeIf { it > 0 }?.let { (it + 500) / 1000 },
-            sampleRateHz = target.sampleRate.takeIf { it > 0 },
-            bitDepth = target.bitDepth.takeIf { it > 0 },
+            codec = normalized,
+            kbps = sourceBitRate.takeIf { it > 0 }?.let { (it + 500) / 1000 },
+            sampleRateHz = sampleRate.takeIf { it > 0 },
+            bitDepth = sourceBitDepth.takeIf { it > 0 },
         )
         NerdStats.onSourceStream(trackId, format, "Apple Music")
         NerdStats.recordSource(trackId, "Apple Music")
-        val gain = target.soundCheckGainDb
-        if (gain.isFinite() && gain != 0.0) {
-            soundCheckMb[trackId] = (gain * 100.0).roundToInt().coerceIn(-SOUND_CHECK_MAX_MB, SOUND_CHECK_MAX_MB)
+        if (soundCheckGainDb.isFinite() && soundCheckGainDb != 0.0) {
+            soundCheckMb[trackId] = (soundCheckGainDb * 100.0).roundToInt()
+                .coerceIn(-SOUND_CHECK_MAX_MB, SOUND_CHECK_MAX_MB)
         } else {
             soundCheckMb.remove(trackId)
         }
@@ -301,6 +337,33 @@ object AppleStreamResolver {
                 }
             }
         }
+
+    /**
+     * The quality policy that goes with the connection and settings in hand:
+     * prefer quality, with ALAC capped to the ceiling the listener picked
+     * (CD-rate for Lossless, 192 kHz for Hi-Res). Lossy rungs have no ALAC
+     * ceiling; their tier already names the rung.
+     */
+    fun policyFor(quality: AudioQuality): AppleQualityPolicy = when (quality) {
+        AudioQuality.LOSSLESS -> AppleQualityPolicy(maxSampleRate = 48_000, maxBitDepth = 24)
+        AudioQuality.HIRES -> AppleQualityPolicy(maxSampleRate = 192_000, maxBitDepth = 24)
+        else -> AppleQualityPolicy()
+    }
+
+    /**
+     * The same policy for an Apple quality string carried by a playback URI
+     * (`lossless`, `lossless+headphones`, `hires`, `atmos-binaural`, ...).
+     */
+    fun policyForQuality(quality: String): AppleQualityPolicy {
+        val base = quality.substringBefore('+').substringBefore('-').trim().lowercase()
+        return when {
+            base == "lossless" || base == "lossless-fallback" -> AppleQualityPolicy(maxSampleRate = 48_000, maxBitDepth = 24)
+            base == "hires" || base == "hi-res" -> AppleQualityPolicy(maxSampleRate = 192_000, maxBitDepth = 24)
+            else -> AppleQualityPolicy()
+        }
+    }
+
+    fun qualityPolicy(): AppleQualityPolicy = policyFor(AppSettings.effectiveAudioQuality)
 
     /** The Apple quality string for the connection and settings in hand. */
     fun quality(): String {

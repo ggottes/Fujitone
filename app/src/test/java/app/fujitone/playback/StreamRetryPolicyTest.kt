@@ -66,6 +66,23 @@ class StreamRetryPolicyTest {
         assertFalse(StreamRetryPolicy.isTransientIo(http))
     }
 
+    @Test
+    fun pcmErrorsAreClassifiedByTheirCoreCode() {
+        for (code in listOf("quality", "no_account", "no_subscription", "session_expired", "unavailable", "closed")) {
+            val error = PcmPlaybackException(code, "failed")
+            assertTrue("$code should be permanent", StreamRetryPolicy.isPermanentPcmCode(code))
+            assertFalse("$code is not transient", StreamRetryPolicy.isTransientIo(IOException("wrapped", error)))
+            assertEquals(code, StreamRetryPolicy.pcmException(IOException("wrapped", error))?.pcmCode)
+        }
+        for (code in listOf("network", "timeout", "rate_limited", "interrupted", "playback")) {
+            val error = PcmPlaybackException(code, "failed")
+            assertFalse("$code should be retryable", StreamRetryPolicy.isPermanentPcmCode(code))
+            assertTrue("$code should be transient", StreamRetryPolicy.isTransientIo(error))
+        }
+        assertNull(StreamRetryPolicy.pcmException(IOException("plain")))
+        assertNull(StreamRetryPolicy.pcmException(null))
+    }
+
     private fun invalidResponse(code: Int): HttpDataSource.InvalidResponseCodeException =
         HttpDataSource.InvalidResponseCodeException(
             code,

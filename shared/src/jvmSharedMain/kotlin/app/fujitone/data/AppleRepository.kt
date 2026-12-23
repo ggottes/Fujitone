@@ -395,9 +395,13 @@ object AppleRepository {
      * level names, optionally with an Atmos suffix such as
      * `lossless+headphones`). The URL is the core's loopback stream endpoint.
      */
-    suspend fun resolveStream(trackId: String, quality: String): Result<StreamTarget> {
+    suspend fun resolveStream(
+        trackId: String,
+        quality: String,
+        policy: AppleQualityPolicy? = null,
+    ): Result<StreamTarget> {
         if (trackId.isBlank()) return Result.failure(IllegalArgumentException("This song cannot be played."))
-        val args = AppleStreamArgs(trackId = trackId, quality = quality)
+        val args = AppleStreamArgs(trackId = trackId, quality = quality, policy = policy)
         return callResult("streamUrl", encodeArgs(AppleStreamArgs.serializer(), args)) { raw ->
             val dto = AppleJson.decodeFromString(AppleStreamUrlDto.serializer(), raw)
             StreamTarget(
@@ -412,6 +416,8 @@ object AppleRepository {
                 atmos = dto.atmos,
                 durationMs = dto.durationMs,
                 size = dto.size,
+                noAtmos = dto.noAtmos,
+                policyMode = dto.policyMode,
                 soundCheckGainDb = dto.soundCheckGainDb,
                 loudnessLkfs = dto.loudnessLkfs,
             )
