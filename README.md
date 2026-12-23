@@ -43,6 +43,22 @@ Built on **[BitChord](https://github.com/kushagrasinghx/BitChord)** — thank yo
       <br/><sub><b>Now Playing</b> — Dolby Atmos, synced lyrics, and output info</sub>
     </td>
   </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/radio.jpg" alt="Fujitone Radio screen" width="330" />
+      <br/><sub><b>Radio</b> — Apple Music 1, live stations, and latest episodes</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/search.jpg" alt="Fujitone Search screen" width="330" />
+      <br/><sub><b>Search</b> — songs, albums, artists, and playlists</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2" width="100%">
+      <img src="docs/screenshots/artist.jpg" alt="Fujitone Artist screen" width="330" />
+      <br/><sub><b>Artist</b> — essential albums, singles, and more</sub>
+    </td>
+  </tr>
 </table>
 
 </div>
