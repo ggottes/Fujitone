@@ -486,16 +486,16 @@ abstract class BundleWearApk : DefaultTask() {
     }
 }
 
-// Release ships arm64-v8a only. The universal packaging and the x86_64 split
-// are development conveniences (emulator, old sideloads); the prod release
-// keeps just the phone ABI so the published APK is the small one.
+// Release ships the arm64-v8a split and the universal APK (for devices whose
+// ABI is not covered by the arm64 split). The x86_64 split stays a development
+// convenience for the emulator.
 androidComponents.onVariants { variant ->
     if (variant.buildType != "release") return@onVariants
     variant.outputs.forEach { output ->
         val abi = output.filters
             .firstOrNull { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }
             ?.identifier
-        if (abi != "arm64-v8a") output.enabled.set(false)
+        if (abi != null && abi != "arm64-v8a") output.enabled.set(false)
     }
 }
 

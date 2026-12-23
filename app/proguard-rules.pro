@@ -45,6 +45,11 @@
 -keep,includedescriptorclasses class androidx.media3.decoder.ffmpeg.FfmpegAudioDecoder {
     private java.nio.ByteBuffer growOutputBuffer(androidx.media3.decoder.SimpleDecoderOutputBuffer, int);
 }
+# The Go core's audio decoder links the mygo runtime, whose JNI_OnLoad looks up
+# dev.mygo.Host and dev.mygo.Native by name before returning. Nothing in Java
+# references these stubs, so R8 removes them - and without them
+# System.loadLibrary("gojni") fails in release builds while debug still works.
+-keep class dev.mygo.** { *; }
 
 # ---- Serialization --------------------------------------------------------------
 # protobuf-lite reads its generated messages' fields reflectively.

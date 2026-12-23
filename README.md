@@ -112,7 +112,8 @@ Built on **[BitChord](https://github.com/kushagrasinghx/BitChord)** — thank yo
 
 Grab the latest APK from the **[Releases](https://github.com/ggottes/Fujitone/releases)** page:
 
-- `Fujitone-0.7.0-beta_arm64-v8a.apk` — signed release build for modern 64-bit ARM phones.
+- `Fujitone-0.7.0-beta_arm64-v8a.apk` - signed release build for modern 64-bit ARM phones (smaller download).
+- `Fujitone-0.7.0-beta_universal.apk` - signed release build containing all packaged ABIs; use this if the arm64 build does not install on your device.
 
 **Requirements:** Android 8.0 (API 26) or newer, an active Apple Music subscription, and an internet connection for streaming (unless you have downloaded your music).
 
