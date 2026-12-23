@@ -8,6 +8,8 @@
 
 **Lossless. Spatial. Beautiful.**
 
+Built on **[BitChord](https://github.com/kushagrasinghx/BitChord)** — thank you to Kushagra Singh and the BitChord contributors.
+
 <br/>
 
 [![Latest release](https://img.shields.io/github/v/release/ggottes/Fujitone?include_prereleases&style=for-the-badge&labelColor=0d1117)](https://github.com/ggottes/Fujitone/releases)
@@ -166,9 +168,9 @@ Fujitone is in **beta**. Expect rough edges and occasional regressions as newer 
 
 <div align="center">
 
-<h1 id="credits" align="center">Credits</h1>
+<h1 id="credits" align="center">Built on BitChord</h1>
 
-Fujitone is a fork and continuation of **[BitChord](https://github.com/kushagrasinghx/BitChord)**, with a complete Apple Music playback stack, Go PCM engine and redesigned UX. Thank you to the BitChord authors and all upstream contributors.
+Fujitone is a fork and continuation of **[BitChord](https://github.com/kushagrasinghx/BitChord)** by Kushagra Singh, with a complete Apple Music playback stack, Go PCM engine and a redesigned UX added on top. BitChord is the base of this app — thank you to Kushagra Singh and all upstream contributors.
 
 Lyrics provider and open-source credits are preserved in the source headers and in the app's About screen.
 
