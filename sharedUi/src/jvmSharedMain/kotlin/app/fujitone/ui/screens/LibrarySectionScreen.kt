@@ -157,7 +157,7 @@ fun LibrarySectionScreen(
     val playlistsLabel = stringResource(Res.string.playlists)
     val artistsLabel = stringResource(Res.string.artists)
     val songsLabel = stringResource(Res.string.library_songs)
-    val emptyLabel = stringResource(Res.string.search_library_empty)
+    val emptyLabel = stringResource(Res.string.library_empty)
     val noResultsLabel = stringResource(Res.string.search_library_no_results)
 
     LazyColumn(
@@ -236,7 +236,7 @@ fun LibrarySectionScreen(
             pageLoaded && pageItems.isEmpty() -> item(key = "section:empty") {
                 MessageState(
                     message = stringResource(
-                        if (debouncedTerm.isBlank()) Res.string.search_library_empty else Res.string.search_library_no_results,
+                        if (debouncedTerm.isBlank()) Res.string.library_empty else Res.string.search_library_no_results,
                     ),
                 )
             }
@@ -432,7 +432,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.localFilesPage(
     }
     if (localLinks.isEmpty() && deviceItems.isEmpty()) {
         item(key = "local:empty") {
-            MessageState(message = stringResource(Res.string.search_library_empty))
+            MessageState(message = stringResource(Res.string.library_empty))
         }
         return
     }

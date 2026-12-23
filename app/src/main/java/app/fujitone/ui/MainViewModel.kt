@@ -727,11 +727,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // Liked Music is now out of date either way.
                     libraryStale = true
                     if (status != LikeStatus.LIKE) dropFromLikedLists(videoId)
-                    // Clearing the heart means forgetting the song, not
-                    // demoting it — see [forgetFromLibrary].
-                    val unliked = previous == LikeStatus.LIKE &&
-                        status == LikeStatus.INDIFFERENT
-                    if (unliked) forgetFromLibrary(videoId)
+                    // Clearing the heart only clears the favorite. The song
+                    // stays in the library: liking and saving are separate,
+                    // and an unlike must never delete a saved song.
                 },
                 onFailure = {
                     LikeState.set(videoId, previous)
@@ -739,31 +737,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 },
             )
         }
-    }
-
-    /**
-     * Takes an un-liked track out of the library as well, and reports whether
-     * it did.
-     *
-     * Liking and saving are two independent flags on YouTube's side, and
-     * clearing only the first leaves the song saved — still feeding the
-     * Library tab's Artists shelf, still in the library feeds, with nowhere
-     * left in this app to reach it and finish the job. Clearing the heart
-     * reads as "forget this song", so it clears both.
-     *
-     * The token is fetched here rather than taken from [songMenu] because the
-     * heart in the player never opens a menu, so there is often nothing
-     * cached to take. One extra request, on an action nobody performs in bulk.
-     * A song that was never saved has no removal token and this is a no-op.
-     */
-    private suspend fun forgetFromLibrary(videoId: String): Boolean {
-        val menu = AppleRepository.songMenu(videoId).getOrNull() ?: return false
-        val token = menu.removeFromLibraryToken?.takeIf { menu.inLibrary } ?: return false
-        if (AppleRepository.setLibraryStatus(token).isFailure) return false
-        // The menu may be the one on screen; don't leave it offering a
-        // removal that has already happened.
-        _songMenu.value = _songMenu.value?.copy(inLibrary = false)
-        return true
     }
 
     /**
@@ -1305,31 +1278,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Drops [song] from the playlist page it is being read on, and takes the
      * row out from under the reader rather than waiting for a re-fetch.
      */
-    fun removeFromPlaylist(browseId: String, song: Song) {
+    fun removeFromPlaylist(
+        browseId: String,
+        song: Song,
+        onFailure: (() -> Unit)? = null,
+    ) {
         val setVideoId = song.setVideoId ?: return
         if (!requireSignIn()) return
         val playlistId = browseId.removePrefix("VL")
         viewModelScope.launch {
+            // Optimistic: the row leaves the page on the tap, and comes back
+            // if the source refuses the removal.
+            _detailStack.value = _detailStack.value.map { page ->
+                val songs = (page.songs as? UiState.Success)?.data
+                if (page.browseId != browseId || songs == null) {
+                    page
+                } else {
+                    page.copy(
+                        songs = UiState.Success(
+                            songs.filterNot { it.setVideoId == setVideoId },
+                        ),
+                    )
+                }
+            }
             AppleRepository.removeFromPlaylist(
                 playlistId,
                 listOf(setVideoId to song.videoId),
             ).fold(
-                onSuccess = {
-                    libraryStale = true
+                onSuccess = { libraryStale = true },
+                onFailure = {
                     _detailStack.value = _detailStack.value.map { page ->
                         val songs = (page.songs as? UiState.Success)?.data
-                        if (page.browseId != browseId || songs == null) {
+                        if (page.browseId != browseId || songs == null || songs.any { it.setVideoId == setVideoId }) {
                             page
                         } else {
-                            page.copy(
-                                songs = UiState.Success(
-                                    songs.filterNot { it.setVideoId == setVideoId },
-                                ),
-                            )
+                            page.copy(songs = UiState.Success(songs + song))
                         }
                     }
+                    onFailure?.invoke()
                 },
-                onFailure = {},
             )
         }
     }
@@ -1428,17 +1415,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * own page or its card, so there is always something on screen still
      * showing the old name.
      */
-    fun renamePlaylist(playlist: UserPlaylist, title: String) {
+    fun renamePlaylist(
+        playlist: UserPlaylist,
+        title: String,
+        onFailure: (() -> Unit)? = null,
+    ) {
         if (!requireSignIn()) return
         val name = title.trim()
         if (name.isBlank() || name == playlist.title) return
+        val before = playlist.title
+        setPlaylistTitle(playlist, name)
         viewModelScope.launch {
             AppleRepository.renamePlaylist(playlist.playlistId, name).fold(
-                onSuccess = {
-                    setPlaylistTitle(playlist, name)
-                    libraryStale = true
+                onSuccess = { libraryStale = true },
+                onFailure = {
+                    setPlaylistTitle(playlist, before)
+                    onFailure?.invoke()
                 },
-                onFailure = {},
             )
         }
     }
@@ -1489,28 +1482,85 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun deletePlaylist(playlist: UserPlaylist) {
+    /**
+     * Moves one row of [playlist] up or down by one place. The page reorders on
+     * the tap and rolls back if Apple refuses the move.
+     */
+    fun movePlaylistTrack(
+        playlist: UserPlaylist,
+        song: Song,
+        delta: Int,
+        onFailure: (() -> Unit)? = null,
+    ) {
         if (!requireSignIn()) return
+        val page = _detailStack.value.firstOrNull { it.browseId == playlist.browseId } ?: return
+        val songs = (page.songs as? UiState.Success)?.data ?: return
+        val from = songs.indexOfFirst { it.setVideoId != null && it.setVideoId == song.setVideoId }
+        val to = from + delta
+        if (from < 0 || to !in songs.indices) return
+        val moved = songs.toMutableList().apply {
+            val item = removeAt(from)
+            add(to, item)
+        }
+        _detailStack.value = _detailStack.value.map { p ->
+            if (p.browseId != playlist.browseId || p.songs !is UiState.Success) p
+            else p.copy(songs = UiState.Success(moved))
+        }
+        viewModelScope.launch {
+            AppleRepository.reorderPlaylist(
+                playlist.playlistId,
+                current = songs.mapNotNull { it.setVideoId },
+                target = moved.mapNotNull { it.setVideoId },
+            ).fold(
+                onSuccess = { libraryStale = true },
+                onFailure = {
+                    _detailStack.value = _detailStack.value.map { p ->
+                        if (p.browseId != playlist.browseId || p.songs !is UiState.Success) p
+                        else p.copy(songs = UiState.Success(songs))
+                    }
+                    onFailure?.invoke()
+                },
+            )
+        }
+    }
+
+    fun deletePlaylist(
+        playlist: UserPlaylist,
+        onFailure: (() -> Unit)? = null,
+        onDeleted: (() -> Unit)? = null,
+    ) {
+        if (!requireSignIn()) return
+        fun dropLocally() {
+            _playlists.value = _playlists.value
+                .filterNot { it.playlistId == playlist.playlistId }
+            // The card in the library tab, which is the surface the
+            // deletion was almost certainly ordered from - and which the
+            // re-fetch that used to stand in for this left in place; see
+            // [editPlaylistShelf].
+            editPlaylistShelf { items ->
+                items.filterNot { it.browseId == playlist.browseId }
+            }
+            // Its page may be the one open; a deleted playlist has
+            // nothing left to show.
+            _detailStack.value = _detailStack.value
+                .filterNot { it.browseId == playlist.browseId }
+            navigator.onDetailStackShrunk(_detailStack.value.size)
+            // A pinned deleted playlist must not stay on the pin shelf.
+            _libraryPins.value = _libraryPins.value.filterNot {
+                it.browseId == playlist.browseId || it.libraryId == playlist.playlistId
+            }
+        }
+        // Optimistic: the card and its page go on the tap.
+        dropLocally()
+        libraryStale = true
         viewModelScope.launch {
             AppleRepository.deletePlaylist(playlist.playlistId).fold(
-                onSuccess = {
-                    _playlists.value = _playlists.value
-                        .filterNot { it.playlistId == playlist.playlistId }
-                    // The card in the library tab, which is the surface the
-                    // deletion was almost certainly ordered from — and which the
-                    // re-fetch that used to stand in for this left in place; see
-                    // [editPlaylistShelf].
-                    editPlaylistShelf { items ->
-                        items.filterNot { it.browseId == playlist.browseId }
-                    }
-                    // Its page may be the one open; a deleted playlist has
-                    // nothing left to show.
-                    _detailStack.value = _detailStack.value
-                        .filterNot { it.browseId == playlist.browseId }
-                    navigator.onDetailStackShrunk(_detailStack.value.size)
+                onSuccess = { onDeleted?.invoke() },
+                onFailure = {
+                    // The next library load brings the card and page back.
                     libraryStale = true
+                    onFailure?.invoke()
                 },
-                onFailure = {},
             )
         }
     }
@@ -1728,6 +1778,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 is CoreResult.Ok -> {
                     _accountMessage.value = null
                     activeAccountId = accountId
+                    // The engine, caches and prefetch work are scoped to the
+                    // account that was playing: drop them before the new
+                    // listener's pages load so nothing from the old account
+                    // (or its storefront) can be played back from disk.
+                    AudioCache.clear()
                     clearListenerState()
                     reloadForAccount()
                     loadAccounts()

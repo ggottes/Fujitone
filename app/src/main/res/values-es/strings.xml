@@ -1795,4 +1795,11 @@
     <string name="settings_secrets_not_backed_up">Passwords and sign-ins are never included in backups</string>
     <string name="listening_history_subtitle">Review and manage what you\'ve played</string>
     <string name="direct_source_stream_subtitle">Stream directly from the source that was selected instead of buffering it first</string>
+    <string name="playlist_rename_failed">Couldn\'t rename the playlist. Try again later.</string>
+    <string name="playlist_delete_failed">Couldn\'t delete the playlist. Try again later.</string>
+    <string name="playlist_deleted">Playlist deleted</string>
+    <string name="playlist_remove_failed">Couldn\'t remove it from the playlist. Try again later.</string>
+    <string name="playlist_move_failed">Couldn\'t move the song. Try again later.</string>
+    <string name="move_up">Move Up</string>
+    <string name="move_down">Move Down</string>
 </resources>

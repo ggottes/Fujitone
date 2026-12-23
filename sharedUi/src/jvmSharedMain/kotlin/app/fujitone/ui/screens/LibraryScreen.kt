@@ -352,7 +352,7 @@ fun LibraryScreen(
                     item(key = "downloads:empty") {
                         MessageState(
                             message = stringResource(
-                                if (debouncedTerm.isBlank()) Res.string.search_library_empty else Res.string.search_library_no_results,
+                                if (debouncedTerm.isBlank()) Res.string.library_empty else Res.string.search_library_no_results,
                             ),
                         )
                     }
@@ -401,7 +401,7 @@ fun LibraryScreen(
                     pageLoaded && pageItems.isEmpty() -> item(key = "chip:empty") {
                         MessageState(
                             message = stringResource(
-                                if (debouncedTerm.isBlank()) Res.string.search_library_empty else Res.string.search_library_no_results,
+                                if (debouncedTerm.isBlank()) Res.string.library_empty else Res.string.search_library_no_results,
                             ),
                         )
                     }
@@ -784,7 +784,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.libraryAllItems(
     }
     if (page.shelves.isEmpty() && page.likedSongs.isEmpty() && page.librarySongs.isEmpty() && pins.isEmpty()) {
         item(key = "library:empty") {
-            MessageState(message = stringResource(Res.string.search_library_empty))
+            MessageState(message = stringResource(Res.string.library_empty))
         }
     }
 }

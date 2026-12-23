@@ -129,6 +129,9 @@ fun SongActionsMenu(
     onOpenArtist: (List<ArtistRef>) -> Unit,
     modifier: Modifier = Modifier,
     onRemoveFromPlaylist: (() -> Unit)? = null,
+    /** Moves this row up/down in an owned playlist; null hides the row. */
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
     /**
      * Takes this track out of the song cache. Null hides the row — the caller
      * passes one only while the cache actually holds some of it.
@@ -357,6 +360,22 @@ fun SongActionsMenu(
                 ActionRow(
                     icon = SfIcons.RemoveFromPlaylist,
                     label = stringResource(R.string.remove_from_playlist),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            onMoveUp?.let {
+                ActionRow(
+                    icon = SfIcons.Upload,
+                    label = stringResource(R.string.move_up),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            onMoveDown?.let {
+                ActionRow(
+                    icon = SfIcons.Download,
+                    label = stringResource(R.string.move_down),
                     accent = palette.accent,
                     onClick = it,
                 )

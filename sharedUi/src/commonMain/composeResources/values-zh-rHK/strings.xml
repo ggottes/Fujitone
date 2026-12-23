@@ -244,4 +244,5 @@
     <string name="search_top_result">最佳配對</string>
     <string name="search_discover">發掘</string>
     <string name="local_files">Local Files</string>
+    <string name="library_empty">Nothing in your library yet</string>
 </resources>

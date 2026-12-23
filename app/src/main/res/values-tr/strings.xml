@@ -1685,7 +1685,7 @@
     <string name="remove_device_body">%1$s, %2$s hesabının cihaz yuvalarından kaldırılsın mı?</string>
     <string name="sort_artist_ascending">Artist A–Z</string>
     <string name="sort_artist_descending">Artist Z–A</string>
-    <string name="library_pin_failed">Couldn\'t update your library. Try again.</string>
+    <string name="library_pin_failed">Sabitlemeleriniz değiştirilemedi. Daha sonra tekrar deneyin.</string>
     <string name="settings_category_account_subtitle">Hesap, scrobbling ve Birlikte Dinle</string>
     <string name="settings_category_audio">Ses ve Oynatma</string>
     <string name="settings_category_audio_subtitle">Kalite, Atmos, oynatma davranışı ve ses çıkışı</string>
@@ -1775,4 +1775,11 @@
     <string name="settings_secrets_not_backed_up">Parolalar ve oturumlar yedeklere asla dahil edilmez</string>
     <string name="listening_history_subtitle">Dinlediklerinizi gözden geçirin ve yönetin</string>
     <string name="direct_source_stream_subtitle">Önce tamponlamak yerine seçilen kaynaktan doğrudan akıt</string>
+    <string name="playlist_rename_failed">Çalma listesi yeniden adlandırılamadı. Daha sonra tekrar deneyin.</string>
+    <string name="playlist_delete_failed">Çalma listesi silinemedi. Daha sonra tekrar deneyin.</string>
+    <string name="playlist_deleted">Çalma listesi silindi</string>
+    <string name="playlist_remove_failed">Çalma listesinden çıkarılamadı. Daha sonra tekrar deneyin.</string>
+    <string name="playlist_move_failed">Şarkı taşınamadı. Daha sonra tekrar deneyin.</string>
+    <string name="move_up">Yukarı Taşı</string>
+    <string name="move_down">Aşağı Taşı</string>
 </resources>

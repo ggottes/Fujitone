@@ -4709,6 +4709,10 @@ private fun BitChordApp(
             // carries the per-entry id a removal is expressed in.
             val editable = viewModel.editablePlaylist(detail?.browseId)
                 ?.takeIf { !fromPlayer && song.setVideoId != null }
+            val editableSongs = (detail?.songs as? UiState.Success)?.data.orEmpty()
+            val editableIndex = if (editable != null) {
+                editableSongs.indexOfFirst { it.setVideoId == song.setVideoId }
+            } else -1
             // Asked of the cache's index off the main thread as the menu opens,
             // so "Remove from cache" is only offered for a track it holds.
             // Re-asked when the cache changes, which is what drops the row
@@ -4772,7 +4776,11 @@ private fun BitChordApp(
                 onRemoveFromPlaylist = editable?.let {
                     {
                         songActions = null
-                        viewModel.removeFromPlaylist(it.browseId, song)
+                        viewModel.removeFromPlaylist(it.browseId, song) {
+                            scope.launch {
+                                showQueueNotice(context.getString(R.string.playlist_remove_failed))
+                            }
+                        }
                     }
                 } ?: detail?.browseId
                     ?.takeIf { !fromPlayer && song.localUri != null && OfflinePlaylists.isOfflinePlaylist(it) }
@@ -4790,6 +4798,30 @@ private fun BitChordApp(
                             viewModel.reloadLocalDetail(id)
                         }
                     },
+                onMoveUp = editable?.takeIf { editableIndex > 0 }?.let { p ->
+                    {
+                        songActions = null
+                        viewModel.movePlaylistTrack(p, song, -1) {
+                            Toast.makeText(
+                                context,
+                                R.string.playlist_move_failed,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                },
+                onMoveDown = editable?.takeIf { editableIndex in 0 until editableSongs.lastIndex }?.let { p ->
+                    {
+                        songActions = null
+                        viewModel.movePlaylistTrack(p, song, 1) {
+                            Toast.makeText(
+                                context,
+                                R.string.playlist_move_failed,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                },
                 onRemoveFromCache = if (inCache) {
                     {
                         songActions = null
@@ -5608,7 +5640,13 @@ private fun BitChordApp(
                 onRename = playlist?.let { p ->
                     { name: String ->
                         browseActions = null
-                        viewModel.renamePlaylist(p, name)
+                        viewModel.renamePlaylist(p, name) {
+                            Toast.makeText(
+                                context,
+                                R.string.playlist_rename_failed,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
                     }
                 } ?: offlineEditable?.let { p ->
                     { name: String ->
@@ -5653,7 +5691,23 @@ private fun BitChordApp(
                 onDelete = playlist?.let { p ->
                     {
                         browseActions = null
-                        viewModel.deletePlaylist(p)
+                        viewModel.deletePlaylist(
+                            p,
+                            onFailure = {
+                                Toast.makeText(
+                                    context,
+                                    R.string.playlist_delete_failed,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                            onDeleted = {
+                                Toast.makeText(
+                                    context,
+                                    R.string.playlist_deleted,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                        )
                     }
                 } ?: offlineEditable?.let { p ->
                     {
